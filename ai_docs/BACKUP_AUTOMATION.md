@@ -230,13 +230,22 @@ migration history, and trusted schedules (`schedule-restore-sql`).
 6. Create two GitHub Environments restricted via **Selected branches and tags**
    to exact branch `main`:
    - `backup-export`: contains only `SUPABASE_DB_URL` (percent-encoded Supabase
-     session-pooler URL usable by GitHub's IPv4 runner).
+     session-pooler URL usable by GitHub's IPv4 runner). **Verify the source
+     project ref before the first export:** profile `production-38` verifies
+     schema structure, not which Supabase project the URL points to — confirm
+     the `SUPABASE_DB_URL` project identifier matches the independently verified
+     production project (`semaarjjdmbjwzgvbenu`) so a staging/test copy with the
+     same 38 migrations cannot silently pass instead of production.
    - `backup-decrypt`: contains only `BACKUP_AGE_IDENTITY`.
      Do not create repository-level copies of either secret. If Environment
      approval is the independent review gate, enable prevent self-review and
      disallow administrator bypass.
 7. Manually run `Supabase Encrypted Backup` (`production-38`) on `main`; both
-   jobs must pass.
+   jobs must pass. **Retry rule:** if `encrypted-export` creates an artifact but
+   `authenticated-read-back` fails, start a **new full manual workflow run**
+   rather than using GitHub's **Re-run failed jobs** button — re-running changes
+   `github.run_attempt`, so strict provenance verification intentionally rejects
+   the previous attempt's artifact (do not weaken that check).
 8. Manually run `Backup Restore Drill` (`production-38`) on `main`; all PASS
    lines must appear, including `Restored authorization behavior: PASS`.
 9. Download the ciphertext into independent owner custody and perform a second
@@ -282,6 +291,17 @@ Until every step above has hosted evidence, hosted backup status remains
 - Logical backups provide discrete restore points, not PITR. Local or hosted
   drill success proves SQL portability into the pinned Supabase-local target,
   not a production restore or measured RTO.
+- Source identity vs schema parity: `production-38` verifies migration and
+  schema invariants, not Supabase project identity; mispointing
+  `SUPABASE_DB_URL` at a test copy with the same schema would still pass schema
+  checks unless the project ref (`semaarjjdmbjwzgvbenu`) is verified separately.
+- Foreign-key validation limit: single-transaction data replay temporarily sets
+  `session_replication_role = replica` (suppressing foreign-key trigger checks
+  during `COPY`), so subsequent row-count parity alone does not prove every
+  foreign-key reference across tables is intact.
+- Provenance attempt strictness: `authenticated-read-back` binds verification to
+  the exact `github.run_attempt`; recovering from a failed read-back requires a
+  fresh full manual run of `backup.yml` instead of **Re-run failed jobs**.
 
 ## Manual non-production restore
 
