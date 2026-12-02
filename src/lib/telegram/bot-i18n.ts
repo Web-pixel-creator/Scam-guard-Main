@@ -26,7 +26,7 @@ export const bot_dict: BotDict = {
 
   // ── «Ещё разделы» submenu (secondary sections + inline hint) ──────────────
   more_menu: {
-    ru: "Ishonch Guard · Ещё разделы\n\nВыберите нужный раздел ниже.\n\nВ любом чате можно набрать @scamguard_bot и вставить номер или ссылку — проверка появится прямо там.",
+    ru: "Ishonch Guard · Ещё разделы\n\nВыберите нужный раздел ниже.\n\nВ любом чате напишите @scamguard_bot и вставьте номер или ссылку — проверка появится прямо там.",
     uz: "Ishonch Guard · Boshqa bo‘limlar\n\nKerakli bo‘limni pastdan tanlang.\n\nIstalgan chatda @scamguard_bot yozib, raqam yoki havolani kiriting — tekshiruv shu yerda chiqadi.",
     en: "Ishonch Guard · More sections\n\nChoose a section below.\n\nIn any chat, type @scamguard_bot and paste a number or link — the check will appear right there.",
   },
@@ -737,9 +737,9 @@ export const bot_dict: BotDict = {
     en: "Language / Til",
   },
   btn_quick_how: {
-    ru: "Как я решаю",
-    uz: "Qanday tekshiraman",
-    en: "How I decide",
+    ru: "Что умеет бот",
+    uz: "Bot nimalar qila oladi",
+    en: "What the bot can do",
   },
   btn_quick_digest: {
     ru: "Схемы недели",

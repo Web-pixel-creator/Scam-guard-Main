@@ -697,7 +697,7 @@ export async function handleCallback(
   }
 
   if (data === CB.howItWorks) {
-    await sendI18n(ctx.chatId, "meta_how_do_you_check", lang);
+    await sendI18n(ctx.chatId, "meta_what_can_you_do", lang);
     return;
   }
 

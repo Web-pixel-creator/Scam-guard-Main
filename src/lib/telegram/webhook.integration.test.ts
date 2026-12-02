@@ -1797,6 +1797,15 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
         );
         expect(res.status).toBe(200);
         expect(h.sendCalls.length).toBeGreaterThanOrEqual(1);
+        if (cb === CB.howItWorks) {
+          expect(h.sendCalls[0].text.replace(/\\/g, "")).toMatch(
+            lang === "ru"
+              ? /помогаю проверить/u
+              : lang === "uz"
+                ? /tekshirishga yordam beraman/u
+                : /I help check/u,
+          );
+        }
       }
     },
   );

@@ -101,6 +101,14 @@ describe("/start main menu and «More sections» submenu", () => {
         expect(btn.style).toBeUndefined();
       }
       expect(flat[flat.length - 1].text.startsWith("← ")).toBe(true);
+      const aboutBtn = flat.find((btn) => btn.callback_data === CB.howItWorks);
+      expect(aboutBtn?.text).toBe(
+        lang === "ru"
+          ? "Что умеет бот"
+          : lang === "uz"
+            ? "Bot nimalar qila oladi"
+            : "What the bot can do",
+      );
     },
   );
 });
