@@ -854,6 +854,46 @@ export const bot_dict: BotDict = {
     uz: "👪 Yaqinni chaqirish",
     en: "👪 Notify trusted person",
   },
+  family_btn_pin_shortcut: {
+    ru: "📌 Закрепить «Позвать» наверху",
+    uz: "📌 «Chaqirish»ni yuqoriga mahkamlash",
+    en: "📌 Pin “Alert now” at the top",
+  },
+  family_btn_unpin_shortcut: {
+    ru: "Открепить кнопку",
+    uz: "Tugmani yechish",
+    en: "Unpin button",
+  },
+  family_btn_pin_call: {
+    ru: "Позвать",
+    uz: "Chaqirish",
+    en: "Alert now",
+  },
+  family_pinned_card_text: {
+    ru: "Близкий рядом · нужна помощь?\n\nЕсли сомневаетесь или вам звонят — нажмите кнопку ниже, чтобы позвать близкого.",
+    uz: "Yaqin kishi · yordam kerakmi?\n\nShubhalansangiz yoki hozir qo‘ng‘iroq qilishayotgan bo‘lsa, pastdagi tugmani bosing.",
+    en: "Trusted helper · need help?\n\nIf you are unsure or on a suspicious call, tap the button below to alert your trusted contact.",
+  },
+  family_pin_ok: {
+    ru: "Готово: карточка «Позвать» закреплена вверху чата. Если передумаете — можно открепить кнопкой ниже.",
+    uz: "Tayyor: «Chaqirish» kartasi chat yuqorisiga mahkamlandi. Fikringiz o‘zgarsa, pastdagi tugma bilan yechishingiz mumkin.",
+    en: "Done: the “Alert now” card is pinned at the top of this chat. You can unpin it any time below.",
+  },
+  family_pin_failed: {
+    ru: "Не удалось закрепить сообщение наверху чата. Кнопка «Позвать близкого» всё равно доступна в карточке выше и в разделе «Близкий рядом».",
+    uz: "Xabarni chat yuqorisiga mahkamlab bo‘lmadi. «Yaqinni chaqirish» tugmasi yuqoridagi kartada va «Yaqin kishi» bo‘limida baribir ishlaydi.",
+    en: "Could not pin the message at the top of the chat. The “Notify trusted person” button is still available above and in “Trusted helper”.",
+  },
+  family_unpin_ok: {
+    ru: "Закреплённая карточка снята.",
+    uz: "Mahkamlangan karta yechildi.",
+    en: "Pinned card removed.",
+  },
+  family_unpin_failed: {
+    ru: "Не удалось снять закреплённую карточку. Вы можете открепить её вручную вверху чата.",
+    uz: "Mahkamlangan kartani yechib bo‘lmadi. Uni chat yuqorisidan qo‘lda yechishingiz mumkin.",
+    en: "Could not unpin the card. You can unpin it manually from the top bar.",
+  },
   family_btn_codeword: {
     ru: "🎙️ Как проверить голос",
     uz: "🎙️ Ovozni tekshirish",

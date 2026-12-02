@@ -19,6 +19,8 @@ export const FAMILY_CB = {
   menu: "family:menu",
   invite: "family:invite",
   notify: "family:notify",
+  pinShortcut: "family:pin",
+  unpinShortcut: "family:unpin",
   codewordGuide: "family:codeword",
   revoke: "family:revoke",
   guardianAutoEnable: "family:guardian_auto_on",
@@ -31,6 +33,7 @@ export const FAMILY_CB = {
 
 type StaticFamilyCallback = (typeof FAMILY_CB)[keyof typeof FAMILY_CB];
 type ScopedFamilyCallback =
+  | `${typeof FAMILY_CB.unpinShortcut}:${string}`
   | `${typeof FAMILY_CB.trustedOptOut}:${string}`
   | `${typeof FAMILY_CB.trustedAutoEnable}:${string}`
   | `${typeof FAMILY_CB.trustedAutoDisable}:${string}`;
@@ -166,9 +169,24 @@ export function parseFamilyStartArg(arg: string): string | null {
   return /^[A-Za-z0-9_-]{16,80}$/.test(token) ? token : null;
 }
 
+const PIN_MESSAGE_ID_PATTERN = /^[1-9]\d{0,12}$/;
+
+export function familyPinMessageIdFromCallback(data: string): number | null {
+  const prefix = `${FAMILY_CB.unpinShortcut}:`;
+  if (!data.startsWith(prefix)) return null;
+  const raw = data.slice(prefix.length);
+  if (!PIN_MESSAGE_ID_PATTERN.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
 export function parseFamilyCallback(data: string): FamilyCallback | null {
   if (Object.values(FAMILY_CB).includes(data as StaticFamilyCallback)) {
     return data as StaticFamilyCallback;
+  }
+
+  if (familyPinMessageIdFromCallback(data) !== null) {
+    return data as ScopedFamilyCallback;
   }
 
   for (const prefix of [
@@ -307,6 +325,26 @@ export async function acceptFamilyInvite(args: {
   } catch {
     console.error("family shield invite accept threw", "storage_exception");
     return { ok: false, reason: "storage_unavailable" };
+  }
+}
+
+export async function hasActiveFamilyLink(
+  guardianTelegramUserId: number,
+): Promise<"linked" | "not_linked" | "storage_unavailable"> {
+  try {
+    const { data, error } = await familyTable()
+      .select("id")
+      .eq("guardian_telegram_user_id", guardianTelegramUserId)
+      .eq("status", "active")
+      .maybeSingle();
+    if (error) {
+      console.error("family shield active check failed", "storage_error");
+      return "storage_unavailable";
+    }
+    return data ? "linked" : "not_linked";
+  } catch {
+    console.error("family shield active check threw", "storage_exception");
+    return "storage_unavailable";
   }
 }
 
@@ -614,6 +652,7 @@ export function buildFamilyInviteKeyboard(inviteUrl: string, lang: Lang): Inline
 export function buildFamilyAlreadyLinkedKeyboard(lang: Lang): InlineKeyboard {
   return [
     [{ text: bt("family_btn_notify", lang), callback_data: FAMILY_CB.notify }],
+    [{ text: bt("family_btn_pin_shortcut", lang), callback_data: FAMILY_CB.pinShortcut }],
     [
       {
         text: bt("family_btn_guardian_auto_enable", lang),
@@ -628,6 +667,23 @@ export function buildFamilyAlreadyLinkedKeyboard(lang: Lang): InlineKeyboard {
     ],
     [{ text: bt("family_btn_codeword", lang), callback_data: FAMILY_CB.codewordGuide }],
     [{ text: bt("family_btn_revoke", lang), callback_data: FAMILY_CB.revoke }],
+  ];
+}
+
+export function buildFamilyPinnedCardKeyboard(lang: Lang): InlineKeyboard {
+  return [
+    [{ text: bt("family_btn_pin_call", lang), callback_data: FAMILY_CB.notify, style: "primary" }],
+  ];
+}
+
+export function buildFamilyUnpinKeyboard(lang: Lang, messageId: number): InlineKeyboard {
+  return [
+    [
+      {
+        text: bt("family_btn_unpin_shortcut", lang),
+        callback_data: `${FAMILY_CB.unpinShortcut}:${messageId}`,
+      },
+    ],
   ];
 }
 

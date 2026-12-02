@@ -31,6 +31,8 @@
 import {
   sendMessage,
   editMessageText,
+  pinChatMessage,
+  unpinChatMessage,
   answerCallbackQuery,
   escapeMarkdownV2,
   type InlineKeyboard,
@@ -131,10 +133,14 @@ import {
   buildFamilyAlreadyLinkedKeyboard,
   buildFamilyCodewordGuideText,
   buildFamilyInviteKeyboard,
+  buildFamilyPinnedCardKeyboard,
   buildFamilySetupKeyboard,
+  buildFamilyUnpinKeyboard,
   createFamilyInvite,
   FAMILY_CB,
   familyIdFromCallback,
+  familyPinMessageIdFromCallback,
+  hasActiveFamilyLink,
   notifyTrustedContact,
   parseFamilyCallback,
   revokeFamilyShield,
@@ -372,6 +378,56 @@ async function handleFamilyCallback(data: string, ctx: HandlerCtx): Promise<bool
 
   if (action === FAMILY_CB.notify) {
     await sendTrustedNotificationOrSetup(ctx);
+    return true;
+  }
+
+  if (action === FAMILY_CB.pinShortcut) {
+    const linkStatus = await hasActiveFamilyLink(ctx.userId);
+    if (linkStatus === "not_linked") {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(bt("family_not_linked", lang)),
+        keyboard: buildFamilySetupKeyboard(lang),
+      });
+      return true;
+    }
+    if (linkStatus === "storage_unavailable") {
+      await sendI18n(ctx.chatId, "family_storage_error", lang);
+      return true;
+    }
+    const card = await sendMessage({
+      chatId: ctx.chatId,
+      text: escapeMarkdownV2(bt("family_pinned_card_text", lang)),
+      keyboard: buildFamilyPinnedCardKeyboard(lang),
+    });
+    if (!card.ok || card.messageId === undefined) {
+      await sendI18n(ctx.chatId, "family_pin_failed", lang);
+      return true;
+    }
+    const pinned = await pinChatMessage({
+      chatId: ctx.chatId,
+      messageId: card.messageId,
+      disableNotification: true,
+    });
+    if (!pinned.ok) {
+      await sendI18n(ctx.chatId, "family_pin_failed", lang);
+      return true;
+    }
+    await sendMessage({
+      chatId: ctx.chatId,
+      text: escapeMarkdownV2(bt("family_pin_ok", lang)),
+      keyboard: buildFamilyUnpinKeyboard(lang, card.messageId),
+    });
+    return true;
+  }
+
+  const unpinMessageId = familyPinMessageIdFromCallback(action);
+  if (unpinMessageId !== null) {
+    const unpinned = await unpinChatMessage({
+      chatId: ctx.chatId,
+      messageId: unpinMessageId,
+    });
+    await sendI18n(ctx.chatId, unpinned.ok ? "family_unpin_ok" : "family_unpin_failed", lang);
     return true;
   }
 

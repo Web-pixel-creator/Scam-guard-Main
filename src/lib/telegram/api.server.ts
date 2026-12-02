@@ -475,6 +475,39 @@ export async function answerCallbackQuery(callbackQueryId: string, text?: string
   await callBotApi("answerCallbackQuery", body);
 }
 
+/**
+ * Закрепление конкретного сообщения в чате (используется по явному нажатию
+ * пользователя, например для кнопки быстрого вызова близкого). Best-effort;
+ * никогда не бросает (R13.4).
+ */
+export async function pinChatMessage(opts: {
+  chatId: number;
+  messageId: number;
+  disableNotification?: boolean;
+}): Promise<{ ok: boolean }> {
+  const res = await callBotApi("pinChatMessage", {
+    chat_id: opts.chatId,
+    message_id: opts.messageId,
+    disable_notification: opts.disableNotification ?? true,
+  });
+  return { ok: res?.ok === true };
+}
+
+/**
+ * Снятие закрепления строго с конкретного `messageId` (никогда не вызывает
+ * `unpinAllChatMessages`, чтобы не трогать чужие закрепы пользователя).
+ */
+export async function unpinChatMessage(opts: {
+  chatId: number;
+  messageId: number;
+}): Promise<{ ok: boolean }> {
+  const res = await callBotApi("unpinChatMessage", {
+    chat_id: opts.chatId,
+    message_id: opts.messageId,
+  });
+  return { ok: res?.ok === true };
+}
+
 /** Answer an inline-mode query with compact article results. Best-effort. */
 export async function answerInlineQuery(
   opts: AnswerInlineQueryOptions,

@@ -73,6 +73,9 @@ const h = vi.hoisted(() => ({
   // Bot API capture
   sendCalls: [] as { chatId: number; text: string; keyboard?: unknown; messageId: number }[],
   editCalls: [] as { chatId: number; messageId: number; text: string; keyboard?: unknown }[],
+  pinCalls: [] as { chatId: number; messageId: number; disableNotification?: boolean }[],
+  unpinCalls: [] as { chatId: number; messageId: number }[],
+  familyRow: null as unknown,
   editResult: { ok: true } as
     | { ok: true; notModified?: true }
     | {
@@ -159,6 +162,16 @@ vi.mock("@/lib/telegram/api.server", async (importActual) => {
         return h.editResult;
       },
     ),
+    pinChatMessage: vi.fn(
+      async (opts: { chatId: number; messageId: number; disableNotification?: boolean }) => {
+        h.pinCalls.push(opts);
+        return { ok: true };
+      },
+    ),
+    unpinChatMessage: vi.fn(async (opts: { chatId: number; messageId: number }) => {
+      h.unpinCalls.push(opts);
+      return { ok: true };
+    }),
     sendChatAction: vi.fn(async (chatId: number) => {
       h.chatActionCalls.push(chatId);
     }),
@@ -188,6 +201,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
       eq: () => b,
       maybeSingle: async () => {
         if (table === "entities") return { data: h.entityRow, error: null };
+        if (table === "telegram_family_shield") return { data: h.familyRow, error: null };
         if (table === "telegram_sessions") {
           return { data: h.sessionRow, error: h.sessionSelectError };
         }
@@ -745,6 +759,9 @@ beforeEach(() => {
   __resetTelegramUserUpdateQueuesForTests();
   h.sendCalls.length = 0;
   h.editCalls.length = 0;
+  h.pinCalls.length = 0;
+  h.unpinCalls.length = 0;
+  h.familyRow = null;
   h.editResult = { ok: true };
   h.chatActionCalls.length = 0;
   h.answerCalls.length = 0;
@@ -1680,6 +1697,51 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.sendCalls).toHaveLength(0);
     expect(h.inserts.filter((entry) => entry.table === "reports")).toHaveLength(0);
     expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+  });
+
+  it("pins and unpins the Family Shield shortcut card only when linked and only by exact message_id", async () => {
+    const userId = 1170;
+    const chatId = 5170;
+
+    // 1) Unlinked user tapping family:pin must NOT pin anything.
+    h.familyRow = null;
+    await handleTelegramWebhook(
+      webhookRequest(callbackUpdate({ userId, chatId, data: "family:pin", id: "cb-pin-unlinked" })),
+    );
+    expect(h.pinCalls).toHaveLength(0);
+    expect(h.sendCalls).toHaveLength(1);
+    expect(callbackData(h.sendCalls[0].keyboard)).toContain("family:invite");
+
+    // 2) Linked user tapping family:pin gets a 1-button card pinned silently + targeted unpin button.
+    h.sendCalls.length = 0;
+    h.familyRow = { id: "fam-1" };
+    await handleTelegramWebhook(
+      webhookRequest(callbackUpdate({ userId, chatId, data: "family:pin", id: "cb-pin-linked" })),
+    );
+    expect(h.sendCalls).toHaveLength(2);
+    const pinnedCard = h.sendCalls[0];
+    const confirmCard = h.sendCalls[1];
+    expect(callbackData(pinnedCard.keyboard)).toEqual(["family:notify"]);
+    expect(h.pinCalls).toEqual([
+      { chatId, messageId: pinnedCard.messageId, disableNotification: true },
+    ]);
+    expect(callbackData(confirmCard.keyboard)).toEqual([`family:unpin:${pinnedCard.messageId}`]);
+
+    // 3) Tapping family:unpin:<id> unpins ONLY that exact message_id.
+    h.sendCalls.length = 0;
+    await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({
+          userId,
+          chatId,
+          data: `family:unpin:${pinnedCard.messageId}`,
+          id: "cb-unpin-exact",
+        }),
+      ),
+    );
+    expect(h.unpinCalls).toEqual([{ chatId, messageId: pinnedCard.messageId }]);
+    expect(h.sendCalls).toHaveLength(1);
+    expect(h.sendCalls[0].text).toContain("снята");
   });
 
   it("keeps /start family invite deep links working instead of falling through to the main menu", async () => {

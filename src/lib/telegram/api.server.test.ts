@@ -24,9 +24,11 @@ import {
   answerInlineQuery,
   editMessageText,
   getUpdates,
+  pinChatMessage,
   sendAudioFile,
   sendMessage,
   setWebhook,
+  unpinChatMessage,
 } from "./api.server";
 
 // Мокаем источник токена. Фабрика hoisted наверх — реализацию переопределяем
@@ -753,5 +755,43 @@ describe("editMessageText", () => {
       ok: false,
       certainty: "ambiguous",
     });
+  });
+});
+
+describe("pinChatMessage / unpinChatMessage", () => {
+  it("pins a specific message silently via pinChatMessage", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true, result: true }), { status: 200 }),
+    );
+
+    await expect(pinChatMessage({ chatId: 42, messageId: 77 })).resolves.toEqual({ ok: true });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`https://api.telegram.org/bot${TOKEN}/pinChatMessage`);
+    expect(JSON.parse(init.body)).toEqual({
+      chat_id: 42,
+      message_id: 77,
+      disable_notification: true,
+    });
+  });
+
+  it("unpins ONLY the exact message_id via unpinChatMessage", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true, result: true }), { status: 200 }),
+    );
+
+    await expect(unpinChatMessage({ chatId: 42, messageId: 77 })).resolves.toEqual({ ok: true });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`https://api.telegram.org/bot${TOKEN}/unpinChatMessage`);
+    expect(JSON.parse(init.body)).toEqual({
+      chat_id: 42,
+      message_id: 77,
+    });
+  });
+
+  it("degrades cleanly to { ok: false } when Telegram rejects pin/unpin", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: false, error_code: 400 }), { status: 400 }),
+    );
+    await expect(unpinChatMessage({ chatId: 42, messageId: 99 })).resolves.toEqual({ ok: false });
   });
 });

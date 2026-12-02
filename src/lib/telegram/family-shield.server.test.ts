@@ -227,12 +227,16 @@ import {
   buildFamilyAlreadyLinkedKeyboard,
   buildFamilyCodewordGuideText,
   buildFamilyInviteKeyboard,
+  buildFamilyPinnedCardKeyboard,
   buildFamilySetupKeyboard,
+  buildFamilyUnpinKeyboard,
   buildTrustedConsentKeyboard,
   buildTrustedAlertText,
   createFamilyInvite,
   FAMILY_CB,
   familyIdFromCallback,
+  familyPinMessageIdFromCallback,
+  hasActiveFamilyLink,
   notifyTrustedContact,
   parseFamilyCallback,
   parseFamilyStartArg,
@@ -684,5 +688,49 @@ describe("Family Shield v1", () => {
     expect(text).toContain("кодовое слово");
     expect(text).toContain("сохранённому номеру");
     expect(text).not.toMatch(/мошенник|точно скам/i);
+  });
+
+  it("offers optional pin/unpin shortcut controls only after linking with strict message_id validation", async () => {
+    expect(await hasActiveFamilyLink(2401)).toBe("not_linked");
+
+    const invite = await createFamilyInvite(2401);
+    expect(invite.ok).toBe(true);
+    if (!invite.ok) return;
+    const token = parseFamilyStartArg(invite.inviteUrl.split("start=")[1] ?? "");
+    expect(token).toBeTruthy();
+    await acceptFamilyInvite({
+      token: token!,
+      trustedTelegramUserId: 3401,
+      trustedChatId: 4401,
+    });
+
+    expect(await hasActiveFamilyLink(2401)).toBe("linked");
+
+    for (const lang of ["ru", "uz", "en"] as const) {
+      const linkedCbs = buildFamilyAlreadyLinkedKeyboard(lang)
+        .flat()
+        .map((button) => button.callback_data);
+      expect(linkedCbs).toContain(FAMILY_CB.pinShortcut);
+
+      // Pinned card has exactly 1 compact button so Telegram renders it in the top pinned bar.
+      const pinnedButtons = buildFamilyPinnedCardKeyboard(lang).flat();
+      expect(pinnedButtons).toHaveLength(1);
+      expect(pinnedButtons[0].callback_data).toBe(FAMILY_CB.notify);
+      expect(pinnedButtons[0].style).toBe("primary");
+
+      const unpinButtons = buildFamilyUnpinKeyboard(lang, 9001).flat();
+      expect(unpinButtons).toHaveLength(1);
+      expect(unpinButtons[0].callback_data).toBe(`${FAMILY_CB.unpinShortcut}:9001`);
+    }
+
+    expect(parseFamilyCallback(FAMILY_CB.pinShortcut)).toBe(FAMILY_CB.pinShortcut);
+    expect(parseFamilyCallback(`${FAMILY_CB.unpinShortcut}:9001`)).toBe(
+      `${FAMILY_CB.unpinShortcut}:9001`,
+    );
+    expect(familyPinMessageIdFromCallback(`${FAMILY_CB.unpinShortcut}:9001`)).toBe(9001);
+    expect(familyPinMessageIdFromCallback(`${FAMILY_CB.unpinShortcut}:0`)).toBeNull();
+    expect(familyPinMessageIdFromCallback(`${FAMILY_CB.unpinShortcut}:-5`)).toBeNull();
+    expect(familyPinMessageIdFromCallback(`${FAMILY_CB.unpinShortcut}:abc`)).toBeNull();
+    expect(parseFamilyCallback(`${FAMILY_CB.unpinShortcut}:../1`)).toBeNull();
   });
 });
