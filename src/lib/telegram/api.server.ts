@@ -103,7 +103,10 @@ export type EditMessageResult =
   | {
       ok: false;
       certainty: "definitive" | "ambiguous";
+      /** True only when Telegram confirmed the target message cannot be edited or no longer exists. */
+      cannotEdit?: true;
       errorCode?: number;
+      retryAfterSec?: number;
     };
 
 export interface InlineQueryResultArticle {
@@ -384,6 +387,9 @@ export async function sendAudioFile(opts: SendAudioFileOptions): Promise<SendAud
   return messageId === undefined ? { ok: true } : { ok: true, messageId };
 }
 
+const CANNOT_EDIT_MESSAGE_RE =
+  /message (?:can't be edited|to edit not found|identifier is not specified)|message_id_invalid/i;
+
 /**
  * Редактирование существующего сообщения (inline-клавиатура pagination и т.п.).
  * Следует той же конвенции, что и `sendMessage`: никогда не бросает (R13.4).
@@ -391,7 +397,9 @@ export async function sendAudioFile(opts: SendAudioFileOptions): Promise<SendAud
  * Ответ Telegram `400 Bad Request: message is not modified` (например, при
  * двойном нажатии на ту же кнопку меню) считается идемпотентным успехом
  * (`{ ok: true, notModified: true }`), чтобы вызывающий код не отправлял
- * дублирующее сообщение.
+ * дублирующее сообщение. Флаг `cannotEdit: true` ставится только когда
+ * Telegram явно подтвердил, что исходное сообщение отсутствует или не
+ * редактируется — при 429/5xx/сетевых сбоях он не выставляется.
  */
 export async function editMessageText(opts: EditMessageOptions): Promise<EditMessageResult> {
   const body: Record<string, unknown> = {
@@ -429,10 +437,20 @@ export async function editMessageText(opts: EditMessageOptions): Promise<EditMes
       : undefined;
   const httpCode = call.httpStatus >= 400 ? call.httpStatus : undefined;
   const errorCode = envelopeCode ?? httpCode;
+  const retryAfterSec =
+    Number.isSafeInteger(res.parameters?.retry_after) && (res.parameters?.retry_after ?? 0) > 0
+      ? res.parameters?.retry_after
+      : undefined;
+  const cannotEdit =
+    (errorCode === 400 || errorCode === 404) &&
+    typeof res.description === "string" &&
+    CANNOT_EDIT_MESSAGE_RE.test(res.description);
   return {
     ok: false,
     certainty: "definitive",
+    ...(cannotEdit ? { cannotEdit: true } : {}),
     ...(errorCode === undefined ? {} : { errorCode }),
+    ...(retryAfterSec === undefined ? {} : { retryAfterSec }),
   };
 }
 

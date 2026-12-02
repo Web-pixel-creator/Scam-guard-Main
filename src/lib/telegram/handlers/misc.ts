@@ -460,9 +460,10 @@ export async function handleMetaIntent(
 /**
  * Switch the menu screen in place (`Ещё разделы` ↔ `← Назад`) without touching
  * session scenario state. Double-clicks (`message is not modified`) resolve as
- * `{ ok: true, notModified: true }` and never spawn a duplicate message; a new
- * message is sent only when the old one cannot be edited (missing `messageId`
- * or definitive Bot API edit rejection).
+ * `{ ok: true, notModified: true }` and never spawn a duplicate message. A new
+ * message is sent ONLY when there is no `messageId` or Telegram confirmed the
+ * source message cannot be edited / no longer exists (`cannotEdit: true`); rate
+ * limits (429), 5xx, and ambiguous failures do NOT trigger a second request.
  */
 async function showMenuScreen(
   ctx: HandlerCtx,
@@ -475,7 +476,7 @@ async function showMenuScreen(
       text: screen.text,
       keyboard: screen.keyboard,
     });
-    if (edited.ok || edited.certainty === "ambiguous") return;
+    if (edited.ok || !edited.cannotEdit) return;
   }
   await sendMessage({
     chatId: ctx.chatId,

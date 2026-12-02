@@ -692,22 +692,57 @@ describe("editMessageText", () => {
     });
   });
 
-  it("returns definitive failure when the message cannot be edited", async () => {
-    fetchMock.mockResolvedValue(
+  it("returns definitive cannotEdit failure when the message cannot be edited or is missing", async () => {
+    for (const description of [
+      "Bad Request: message can't be edited",
+      "Bad Request: message to edit not found",
+      "Bad Request: MESSAGE_ID_INVALID",
+    ]) {
+      fetchMock.mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: false, error_code: 400, description }), { status: 400 }),
+      );
+
+      await expect(
+        editMessageText({ chatId: 42, messageId: 77, text: "updated" }),
+      ).resolves.toEqual({
+        ok: false,
+        certainty: "definitive",
+        cannotEdit: true,
+        errorCode: 400,
+      });
+    }
+  });
+
+  it("does not set cannotEdit on 429 rate-limit or 5xx errors", async () => {
+    fetchMock.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           ok: false,
-          error_code: 400,
-          description: "Bad Request: message can't be edited",
+          error_code: 429,
+          description: "Too Many Requests: retry after 30",
+          parameters: { retry_after: 30 },
         }),
-        { status: 400 },
+        { status: 429 },
       ),
     );
 
     await expect(editMessageText({ chatId: 42, messageId: 77, text: "updated" })).resolves.toEqual({
       ok: false,
       certainty: "definitive",
-      errorCode: 400,
+      errorCode: 429,
+      retryAfterSec: 30,
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: false, error_code: 500, description: "Internal error" }), {
+        status: 500,
+      }),
+    );
+
+    await expect(editMessageText({ chatId: 42, messageId: 77, text: "updated" })).resolves.toEqual({
+      ok: false,
+      certainty: "definitive",
+      errorCode: 500,
     });
   });
 

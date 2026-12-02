@@ -27,6 +27,7 @@
 import { z } from "zod";
 import { getTelegramBotUsername } from "@/lib/config.server";
 import { classifyMetaIntent, type MetaIntent } from "@/lib/meta-intent";
+import { CB } from "@/lib/telegram/format";
 import { classifyLastCheckFollowUp } from "@/lib/telegram/check-followup";
 import type { GuardianAngelSnapshot } from "@/lib/telegram/guardian-angel";
 import {
@@ -821,6 +822,21 @@ export type Dispatch = (update: TelegramUpdate) => Promise<void>;
  * dispatch in try/catch, logs without Sensitive_Data and returns 200 so
  * Telegram does not retry (R12.5).
  */
+const PASSIVE_MENU_CALLBACKS: ReadonlySet<string> = new Set([CB.moreMenu, CB.mainMenu]);
+
+/**
+ * True for purely informational menu views (`/menu`, «Ещё разделы`, `← Назад`)
+ * that should never abort an active private-chat scenario.
+ */
+function isPassiveMenuNavigation(update: TelegramUpdate): boolean {
+  if (update.callback_query) {
+    return PASSIVE_MENU_CALLBACKS.has(update.callback_query.data);
+  }
+  const text = update.message?.text;
+  if (!text) return false;
+  return parseCommand(text)?.command === "/menu";
+}
+
 export async function dispatchUpdate(
   update: TelegramUpdate,
   deps?: Partial<DispatchDeps>,
@@ -850,15 +866,23 @@ export async function dispatchUpdate(
   const langHint =
     update.message?.from?.language_code ?? update.callback_query?.from?.language_code;
   let session = await loadSession(userId, langHint);
+  const passiveMenu = isPassiveMenuNavigation(update);
   if (!isSessionStateScopedToChat(session, chatId, chatType)) {
-    await resetScenario(userId);
+    // Viewing a reference menu (`/menu`, `menu:more`, `menu:main`) in another
+    // chat must neither abort active private-chat help nor leak private
+    // scenarioData into that other chat.
+    if (!passiveMenu) {
+      await resetScenario(userId);
+    }
     session = { ...session, scenario: "none", scenarioStep: 0, scenarioData: {} };
   }
   const action = decideRoute(update, session);
 
-  // R15.4 — a command aborts any active scenario before being handled.
+  // R15.4 — a command aborts any active scenario before being handled,
+  // except passive `/menu` which only shows the menu without interrupting help.
   if (
-    (action.kind === "command" || action.kind === "unknownCommand") &&
+    ((action.kind === "command" && action.command.command !== "/menu") ||
+      action.kind === "unknownCommand") &&
     session.scenario !== "none"
   ) {
     await resetScenario(userId);

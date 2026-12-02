@@ -75,7 +75,13 @@ const h = vi.hoisted(() => ({
   editCalls: [] as { chatId: number; messageId: number; text: string; keyboard?: unknown }[],
   editResult: { ok: true } as
     | { ok: true; notModified?: true }
-    | { ok: false; certainty: "definitive" | "ambiguous"; errorCode?: number },
+    | {
+        ok: false;
+        certainty: "definitive" | "ambiguous";
+        cannotEdit?: true;
+        errorCode?: number;
+        retryAfterSec?: number;
+      },
   chatActionCalls: [] as number[],
   answerCalls: [] as string[],
   inlineAnswerCalls: [] as Array<{ inlineQueryId: string; results: unknown[] }>,
@@ -1527,7 +1533,24 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.sendCalls).toHaveLength(0);
     expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
 
-    // 4) Ambiguous edit error (timeout) must NOT blindly spawn a duplicate.
+    // 4) Rate-limit (429 Too Many Requests), 5xx, and ambiguous edit errors must NOT
+    //    fire a second sendMessage request.
+    h.editResult = { ok: false, certainty: "definitive", errorCode: 429, retryAfterSec: 30 };
+    await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-429", messageId: 777 }),
+      ),
+    );
+    expect(h.sendCalls).toHaveLength(0);
+
+    h.editResult = { ok: false, certainty: "definitive", errorCode: 500 };
+    await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-500", messageId: 777 }),
+      ),
+    );
+    expect(h.sendCalls).toHaveLength(0);
+
     h.editResult = { ok: false, certainty: "ambiguous" };
     await handleTelegramWebhook(
       webhookRequest(
@@ -1536,8 +1559,8 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     );
     expect(h.sendCalls).toHaveLength(0);
 
-    // 5) Definitive edit failure (old/uneditable message) DOES fall back to sendMessage.
-    h.editResult = { ok: false, certainty: "definitive", errorCode: 400 };
+    // 5) Genuine uneditable/missing message (`cannotEdit: true`) DOES fall back to sendMessage.
+    h.editResult = { ok: false, certainty: "definitive", cannotEdit: true, errorCode: 400 };
     const fallbackEdit = await handleTelegramWebhook(
       webhookRequest(
         callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-fail", messageId: 777 }),
@@ -1566,6 +1589,43 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.editCalls).toHaveLength(0);
     expect(h.sendCalls).toHaveLength(1);
     expect(callbackData(h.sendCalls[0].keyboard)).toContain(CB.moreMenu);
+
+    // 7) Active private scenario survives BOTH `/menu` in the private chat AND
+    //    tapping `Ещё разделы` / `← Назад` in an old group-chat menu (with zero DB reset).
+    h.sendCalls.length = 0;
+    h.editCalls.length = 0;
+    h.upserts.length = 0;
+    h.sessionRow = {
+      telegram_user_id: userId,
+      lang: "ru",
+      scenario: "report_desc",
+      scenario_step: 1,
+      scenario_data: {
+        value: "+998901112233",
+        lastPanicId: 3,
+        chatScope: { chatId, chatType: "private" },
+      },
+      updated_at: new Date().toISOString(),
+    };
+    await handleTelegramWebhook(webhookRequest(textUpdate({ userId, chatId, text: "/menu" })));
+    expect(h.sendCalls).toHaveLength(1);
+    expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+
+    await handleTelegramWebhook(
+      webhookRequest({
+        update_id: nextSyntheticUpdateId(),
+        callback_query: {
+          id: "cb-group-more",
+          from: { id: userId },
+          message: { chat: { id: -100999, type: "supergroup" }, message_id: 888 },
+          data: CB.moreMenu,
+        },
+      }),
+    );
+    expect(h.editCalls).toHaveLength(1);
+    expect(h.editCalls[0].chatId).toBe(-100999);
+    expect(h.editCalls[0].text).not.toContain("901112233");
+    expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
   });
 
   it("keeps /start family invite deep links working instead of falling through to the main menu", async () => {
@@ -1609,16 +1669,44 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
       expect(h.sendCalls).toHaveLength(1);
       expect(callbackData(h.sendCalls[0].keyboard)).toContain("livecall:hangup");
 
-      // Urgent path 2: «Срочная помощь» -> panic menu covering code (panic:1),
-      // money transfer (panic:2), and installed APK/app (panic:4)
+      // Urgent path 2: «Срочная помощь» -> panic menu covering SMS code (panic:1),
+      // installed APK/app (panic:2), money transfer (panic:3), and card data (panic:4)
       h.sendCalls.length = 0;
       await handleTelegramWebhook(
         webhookRequest(callbackUpdate({ userId: baseId, chatId, data: CB.emergency })),
       );
       expect(h.sendCalls).toHaveLength(1);
       expect(callbackData(h.sendCalls[0].keyboard)).toEqual(
-        expect.arrayContaining(["panic:1", "panic:2", "panic:4"]),
+        expect.arrayContaining(["panic:1", "panic:2", "panic:3", "panic:4"]),
       );
+
+      // Tap each of the three main urgent triggers and verify the exact first advice:
+      // 1 = SMS code, 2 = APK, 3 = money transfer.
+      const expectedFirstAdvice: Record<"ru" | "uz" | "en", Array<[string, RegExp]>> = {
+        ru: [
+          ["panic:1", /ЗАБЛОКИРУЙТЕ КАРТУ/u],
+          ["panic:2", /АВИАРЕЖИМ/u],
+          ["panic:3", /ЗАМОРОЗИТЬ ПЕРЕВОД/u],
+        ],
+        uz: [
+          ["panic:1", /KARTANI BLOKLANG/u],
+          ["panic:2", /AVIAREJIM/u],
+          ["panic:3", /O'TKAZMANI MUZLATISH/u],
+        ],
+        en: [
+          ["panic:1", /BLOCK THE CARD/u],
+          ["panic:2", /AIRPLANE MODE/u],
+          ["panic:3", /FREEZE THE TRANSFER/u],
+        ],
+      };
+      for (const [panicCb, expectedHeadline] of expectedFirstAdvice[lang]) {
+        h.sendCalls.length = 0;
+        await handleTelegramWebhook(
+          webhookRequest(callbackUpdate({ userId: baseId, chatId, data: panicCb })),
+        );
+        expect(h.sendCalls).toHaveLength(1);
+        expect(h.sendCalls[0].text).toMatch(expectedHeadline);
+      }
 
       // Primary button: «Проверить сообщение»
       h.sendCalls.length = 0;
@@ -1705,14 +1793,65 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.sendCalls[0].text).toContain(RISK_EMOJI.high_risk);
     expect(h.inserts.some((entry) => entry.table === "checks")).toBe(true);
 
-    // 3) User immediately sends a screenshot after /start without clicking any button
+    // 3) In webhook mode after /start, screenshot stays fail-closed (no OCR, no consent buttons)
+    //    and offers a working text-copy path instead.
     await handleTelegramWebhook(webhookRequest(textUpdate({ userId, chatId, text: "/start" })));
     loadLatestSessionUpsert(userId);
     h.sendCalls.length = 0;
+    const webhookPhotoRes = await handleTelegramWebhook(
+      webhookRequest(photoUpdate({ userId, chatId, providerConsent: false })),
+    );
+    expect(webhookPhotoRes.status).toBe(200);
+    expect(h.getFileCalls).toHaveLength(0);
+    expect(h.ocrCalls).toHaveLength(0);
+    expect(h.sendCalls).toHaveLength(1);
+    expect(callbackData(h.sendCalls[0].keyboard)).toEqual([]);
+    expect(h.sendCalls[0].text).toContain("Если у вас скриншот");
+    expect(h.sendCalls[0].text).toContain("скопируйте из него текст и пришлите сюда");
+
+    // 4) In polling mode after /start, a fresh user WITHOUT prior consent gets asked for
+    //    explicit consent first, approves it, then resends the screenshot for OCR + risk check.
+    const freshUserId = 1161;
+    const freshChatId = 5161;
+    await dispatchPollingRequest(
+      webhookRequest(textUpdate({ userId: freshUserId, chatId: freshChatId, text: "/start" })),
+    );
+    loadLatestSessionUpsert(freshUserId);
+    h.sendCalls.length = 0;
     h.ocrText = "Посылка не доставлена, оплатите 27000 сум: uzpost-pay.top";
 
-    const photoRes = await dispatchPollingRequest(webhookRequest(photoUpdate({ userId, chatId })));
-    expect(photoRes.status).toBe(200);
+    const firstPhoto = await dispatchPollingRequest(
+      webhookRequest(
+        photoUpdate({ userId: freshUserId, chatId: freshChatId, providerConsent: false }),
+      ),
+    );
+    expect(firstPhoto.status).toBe(200);
+    expect(h.ocrCalls).toHaveLength(0);
+    expect(h.sendCalls).toHaveLength(1);
+    const consentPromptId = h.sendCalls[0].messageId;
+    expect(callbackData(h.sendCalls[0].keyboard)).toContain("media_consent:image");
+
+    h.sendCalls.length = 0;
+    const approve = await dispatchPollingRequest(
+      webhookRequest(
+        callbackUpdate({
+          userId: freshUserId,
+          chatId: freshChatId,
+          data: "media_consent:image",
+          messageId: consentPromptId,
+        }),
+      ),
+    );
+    expect(approve.status).toBe(200);
+    expect(h.sendCalls).toHaveLength(1);
+
+    h.sendCalls.length = 0;
+    const secondPhoto = await dispatchPollingRequest(
+      webhookRequest(
+        photoUpdate({ userId: freshUserId, chatId: freshChatId, providerConsent: false }),
+      ),
+    );
+    expect(secondPhoto.status).toBe(200);
     expect(h.ocrCalls).toHaveLength(1);
     expect(h.sendCalls.length).toBeGreaterThanOrEqual(1);
     expect(h.sendCalls[0].text).toContain(RISK_EMOJI.high_risk);

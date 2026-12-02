@@ -671,7 +671,7 @@ export async function handleScenarioImage(
     };
     const saved = await saveSession(ctx.userId, { scenarioData });
     if (!saved.ok) {
-      await sendMediaProviderConsentFailure(ctx, "storage");
+      await sendMediaProviderConsentFailure(ctx, "storage", "report_image");
       return;
     }
     ctx.session.scenarioData = scenarioData;
@@ -684,7 +684,7 @@ export async function handleScenarioImage(
     return;
   }
   if (consent === "storage") {
-    await sendMediaProviderConsentFailure(ctx, "storage");
+    await sendMediaProviderConsentFailure(ctx, "storage", "report_image");
     return;
   }
 

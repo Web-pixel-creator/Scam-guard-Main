@@ -1802,7 +1802,7 @@ export async function handleImage(
     const consent = await consumeMediaProviderConsent(ctx, "image");
     if (consent === "stale") return;
     if (consent === "storage") {
-      await sendMediaProviderConsentFailure(ctx, "storage");
+      await sendMediaProviderConsentFailure(ctx, "storage", "image");
       return;
     }
 

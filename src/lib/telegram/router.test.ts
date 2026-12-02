@@ -1321,6 +1321,64 @@ describe("dispatchUpdate chat-scopes Telegram session state", () => {
       session: { scenario: "none", scenarioStep: 0, scenarioData: {} },
     });
   });
+
+  it("keeps an active private scenario intact when /menu is called in the same private chat", async () => {
+    const activeSession = makeSession({
+      scenario: "report_desc",
+      scenarioStep: 1,
+      scenarioData: withSessionChatScope({ value: "+998901112233" }, 100, "private"),
+    });
+    const { deps, calls, resetScenario } = makeDeps(activeSession);
+
+    await dispatchUpdate(
+      messageUpdate({ text: "/menu" }, { userId: 100, chatId: 100, chatType: "private" }),
+      deps,
+    );
+
+    expect(resetScenario).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].name).toBe("handleCommand");
+    expect(calls[0].arg).toEqual({ command: "/menu", arg: "" });
+  });
+
+  it("does not abort private help or leak private state when menu:more, menu:main, or /menu is used in a group", async () => {
+    const activeSession = makeSession({
+      scenario: "report_desc",
+      scenarioStep: 1,
+      scenarioData: withSessionChatScope(
+        { value: "+998901112233", lastPanicId: 3 },
+        100,
+        "private",
+      ),
+    });
+
+    for (const update of [
+      callbackUpdate("menu:more", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      callbackUpdate("menu:main", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      messageUpdate({ text: "/menu" }, { userId: 100, chatId: -100777, chatType: "supergroup" }),
+    ]) {
+      const { deps, calls, resetScenario } = makeDeps(activeSession);
+      await dispatchUpdate(update, deps);
+
+      expect(resetScenario).not.toHaveBeenCalled();
+      expect(calls).toHaveLength(1);
+      expect(calls[0].ctx).toMatchObject({
+        chatId: -100777,
+        chatType: "supergroup",
+        session: { scenario: "none", scenarioStep: 0, scenarioData: {} },
+      });
+    }
+  });
 });
 
 describe("dispatchUpdate — forwarded message routed as a check (R11.5)", () => {
