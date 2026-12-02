@@ -1409,6 +1409,40 @@ describe("dispatchUpdate chat-scopes Telegram session state", () => {
       });
     }
   });
+
+  it("ignores Telegram pinned_message service updates before touching session or advancing an active report", async () => {
+    const activeReportSession = makeSession({
+      scenario: "report_amount",
+      scenarioStep: 4,
+      scenarioData: withSessionChatScope(
+        {
+          target: { type: "phone", hash: "h1", display: "+998 90 ••• 33", incidentOnly: false },
+          description: "scam description",
+        },
+        100,
+        "private",
+      ),
+    });
+
+    const privatePinUpdate = messageUpdate(
+      { pinned_message: { message_id: 55, text: "pinned" } },
+      { userId: 100, chatId: 100, chatType: "private" },
+    );
+    const groupPinUpdate = messageUpdate(
+      { pinned_message: { message_id: 56, text: "pinned in group" } },
+      { userId: 100, chatId: -100777, chatType: "supergroup" },
+    );
+
+    expect(decideRoute(privatePinUpdate, activeReportSession)).toEqual({ kind: "ignore" });
+
+    for (const update of [privatePinUpdate, groupPinUpdate]) {
+      const { deps, calls, loadSession, resetScenario } = makeDeps(activeReportSession);
+      await dispatchUpdate(update, deps);
+      expect(loadSession).not.toHaveBeenCalled();
+      expect(resetScenario).not.toHaveBeenCalled();
+      expect(calls).toHaveLength(0);
+    }
+  });
 });
 
 describe("dispatchUpdate — forwarded message routed as a check (R11.5)", () => {

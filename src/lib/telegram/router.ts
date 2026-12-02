@@ -178,6 +178,7 @@ const messageSchema = z.object({
   audio: audioSchema.optional(),
   video: videoSchema.optional(),
   sticker: z.unknown().optional(),
+  pinned_message: z.unknown().optional(),
   reply_markup: z
     .object({
       inline_keyboard: z.array(z.array(inlineKeyboardButtonSchema)).optional(),
@@ -621,6 +622,9 @@ export function decideRoute(update: TelegramUpdate, session: Session): RouteActi
 
   const m = update.message;
   if (!m) return { kind: "ignore" };
+  // Service notifications (such as Telegram's `pinned_message` notice) carry no
+  // user intent and must never advance an active scenario or trigger a fallback.
+  if (m.pinned_message !== undefined) return { kind: "ignore" };
   const source = forwardSourceFromMessage(m);
 
   // 2) Commands (text starting with "/") — beat an active scenario (R15.4).
@@ -870,6 +874,10 @@ export async function dispatchUpdate(
 
   const target = extractTarget(update);
   if (!target) return; // nothing/no-one to respond to
+
+  // Ignore Telegram service notices (e.g. `pinned_message`) BEFORE touching
+  // session state or chat-scoping so pinning never aborts or advances a dialog.
+  if (update.message?.pinned_message !== undefined) return;
 
   const { userId, chatId, chatType, displayName } = target;
   // First contact before /start language pick: fall back to the Telegram

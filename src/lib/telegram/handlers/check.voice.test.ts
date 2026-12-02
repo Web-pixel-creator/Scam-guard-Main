@@ -568,7 +568,7 @@ describe("handleVoice", () => {
     expect(hoisted.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         chatId: 100,
-        text: expect.stringContaining("Я уже отправил SMS-код"),
+        text: expect.stringContaining("Передал код банка"),
       }),
     );
   });

@@ -445,7 +445,7 @@ export function buildGuardianAngelKeyboard(
     ru: {
       next: "🧭 Что дальше",
       done: "✅ Сделал шаг",
-      call: "📞 Позвонить безопасно",
+      call: "📞 Как перезвонить",
       family: "👪 Позвать близкого",
       plan: "📋 Весь план",
       voice: "🔊 Коротко голосом",
@@ -454,7 +454,7 @@ export function buildGuardianAngelKeyboard(
     uz: {
       next: "🧭 Keyingi qadam",
       done: "✅ Qildim",
-      call: "📞 Xavfsiz qo'ng'iroq",
+      call: "📞 Qayta qo‘ng‘iroq",
       family: "👪 Yaqinni chaqirish",
       plan: "📋 To'liq reja",
       voice: "🔊 Qisqa ovoz",
@@ -463,7 +463,7 @@ export function buildGuardianAngelKeyboard(
     en: {
       next: "🧭 Next step",
       done: "✅ I did it",
-      call: "📞 Safe callback",
+      call: "📞 How to call back",
       family: "👪 Call trusted person",
       plan: "📋 Full plan",
       voice: "🔊 Short voice",

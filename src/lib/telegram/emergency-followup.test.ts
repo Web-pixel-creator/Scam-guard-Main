@@ -245,12 +245,13 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     expect(callbackData).not.toContain("share_advice");
     expect(buttons).toHaveLength(6);
     expect(buttons.map((button) => button.text)).toEqual(
-      expect.arrayContaining([
-        "📞 Позвонить безопасно",
-        "💬 Готовая фраза",
-        "🔊 Озвучить главный шаг",
-      ]),
+      expect.arrayContaining(["📞 Как перезвонить", "💬 Готовая фраза", "🔊 Слушать совет"]),
     );
+    // Voice button sits on its own full-width row so it never clips on mobile large fonts.
+    const voiceRow = buildEmergencyFollowUpKeyboard("ru").find((row) =>
+      row.some((button) => button.callback_data === "voiceout:panic"),
+    );
+    expect(voiceRow).toHaveLength(1);
   });
 
   it("can hide the voice-out button in contexts where it would replay the same generic step", () => {
@@ -311,7 +312,7 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     const voiceClone = buildEmergencyFollowUpKeyboard("ru", 11).flat();
     const crypto = buildEmergencyFollowUpKeyboard("ru", 14).flat();
 
-    expect(smsCode.map((button) => button.text)).toContain("📞 Позвонить безопасно");
+    expect(smsCode.map((button) => button.text)).toContain("📞 Как перезвонить");
     expect(callbackData(buildEmergencyFollowUpKeyboard("ru", 1)).slice(0, 2)).toEqual([
       "panicctx:1:more",
       "panicctx:1:contacts",
@@ -322,7 +323,7 @@ describe("Emergency Copilot v2 follow-up routing", () => {
       "family:notify",
       "panicctx:7:contacts",
     ]);
-    expect(blackmail.map((button) => button.text)).not.toContain("📞 Позвонить безопасно");
+    expect(blackmail.map((button) => button.text)).not.toContain("📞 Как перезвонить");
 
     expect(romance.map((button) => button.text)).toContain("🧭 Проверить с близким");
     expect(callbackData(buildEmergencyFollowUpKeyboard("ru", 8)).slice(0, 2)).toEqual([

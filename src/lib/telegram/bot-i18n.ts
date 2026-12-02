@@ -789,9 +789,9 @@ export const bot_dict: BotDict = {
     en: "\u{1F4DE} Call the bank",
   },
   btn_live_sent_code: {
-    ru: "\u{1F4F1} \u042F \u0443\u0436\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u043B SMS-\u043A\u043E\u0434",
-    uz: "\u{1F4F1} SMS-kodni yubordim",
-    en: "\u{1F4F1} I already sent SMS code",
+    ru: "📱 Передал код банка",
+    uz: "📱 Bank kodini aytdim",
+    en: "📱 Shared bank code",
   },
   btn_live_tell_family: {
     ru: "\u{1F46A} \u041F\u043E\u0437\u0432\u0430\u0442\u044C \u0431\u043B\u0438\u0437\u043A\u043E\u0433\u043E",

@@ -1076,9 +1076,9 @@ function isPanicScenarioId(value: number): value is PanicScenarioId {
 /** Short titles for the scenario selection menu (inline buttons). */
 export const PANIC_MENU_TITLES: Record<PanicScenarioId, Record<Lang, string>> = {
   1: {
-    ru: "📱 Я уже отправил SMS-код",
-    uz: "📱 SMS-kodni yubordim",
-    en: "📱 I already sent SMS code",
+    ru: "📱 Передал код банка",
+    uz: "📱 Bank kodini aytdim",
+    en: "📱 Shared bank code",
   },
   2: { ru: "📦 Установил APK", uz: "📦 APK o'rnatdim", en: "📦 Installed APK" },
   3: { ru: "💸 Перевёл деньги", uz: "💸 Pul o'tkazdim", en: "💸 Transferred money" },
@@ -1404,7 +1404,7 @@ const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
       "2. Проверьте операции и оспорьте неизвестные.",
       "3. Если вводили пароль банка — смените его с другого устройства.",
       "",
-      "Нужны номера банков — нажмите «Позвонить безопасно».",
+      "Нужны номера банков — нажмите «Как перезвонить».",
     ],
     uz: [
       "⚡ KARTANI DARHOL BLOKLANG",
@@ -1416,7 +1416,7 @@ const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
       "2. Operatsiyalarni tekshiring va noma'lumlarini bahslashing.",
       "3. Bank parolini kiritgan bo'lsangiz, boshqa qurilmadan almashtiring.",
       "",
-      "Bank raqamlari kerak bo'lsa, «Xavfsiz qo'ng'iroq» tugmasini bosing.",
+      "Bank raqamlari kerak bo'lsa, «Qayta qo‘ng‘iroq» tugmasini bosing.",
     ],
     en: [
       "⚡ BLOCK THE CARD IMMEDIATELY",
@@ -1428,7 +1428,7 @@ const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
       "2. Check transactions and dispute unknown ones.",
       "3. If you entered a banking password, change it from another device.",
       "",
-      "For bank numbers, tap “Safe callback”.",
+      "For bank numbers, tap “How to call back”.",
     ],
   },
   5: {
@@ -2088,7 +2088,7 @@ const FOLLOWUP_NEW_SITUATION_RE =
 
 const FOLLOWUP_BUTTONS: Record<EmergencyFollowUpAction | "voice", Record<Lang, string>> = {
   more: { ru: "🧭 Что дальше", uz: "🧭 Keyingi qadam", en: "🧭 Next step" },
-  contacts: { ru: "📞 Позвонить безопасно", uz: "📞 Xavfsiz qo'ng'iroq", en: "📞 Safe callback" },
+  contacts: { ru: "📞 Как перезвонить", uz: "📞 Qayta qo‘ng‘iroq", en: "📞 How to call back" },
   script: { ru: "💬 Готовая фраза", uz: "💬 Tayyor jumla", en: "💬 Ready phrase" },
   trusted_person: {
     ru: "👪 Позвать близкого",
@@ -2096,9 +2096,9 @@ const FOLLOWUP_BUTTONS: Record<EmergencyFollowUpAction | "voice", Record<Lang, s
     en: "👪 Call someone trusted",
   },
   voice: {
-    ru: "🔊 Озвучить главный шаг",
-    uz: "🔊 Asosiy qadam ovozda",
-    en: "🔊 Read main step",
+    ru: "🔊 Слушать совет",
+    uz: "🔊 Maslahatni tinglash",
+    en: "🔊 Listen to advice",
   },
   full: {
     ru: "📋 Все срочные шаги",
@@ -2376,16 +2376,17 @@ export function buildEmergencyFollowUpKeyboard(
       ];
 
   const keyboard: InlineKeyboard = [firstRow, secondRow];
-  const lastRow = [
-    { text: FOLLOWUP_BUTTONS.full[lang], callback_data: panicContextCallback("full", panicId) },
-  ];
   if (options.includeVoice !== false) {
-    lastRow.unshift({
-      text: FOLLOWUP_BUTTONS.voice[lang],
-      callback_data: panicVoiceOutCallback(panicId, options.voiceAction),
-    });
+    keyboard.push([
+      {
+        text: FOLLOWUP_BUTTONS.voice[lang],
+        callback_data: panicVoiceOutCallback(panicId, options.voiceAction),
+      },
+    ]);
   }
-  keyboard.push(lastRow);
+  keyboard.push([
+    { text: FOLLOWUP_BUTTONS.full[lang], callback_data: panicContextCallback("full", panicId) },
+  ]);
   return keyboard;
 }
 

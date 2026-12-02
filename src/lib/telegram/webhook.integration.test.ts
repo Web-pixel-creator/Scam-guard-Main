@@ -1647,6 +1647,39 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
       expect(h.sendCalls[0].text).not.toContain("901112233");
       expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
     }
+
+    // A Telegram `pinned_message` service update during the final step of `/report`
+    // must be ignored silently: no fallback reply, no session reset, and no premature report submit.
+    h.sendCalls.length = 0;
+    h.inserts.length = 0;
+    h.upserts.length = 0;
+    h.sessionRow = {
+      telegram_user_id: userId,
+      lang: "ru",
+      scenario: "report_amount",
+      scenario_step: 4,
+      scenario_data: {
+        target: { type: "phone", hash: "h-pin", display: "+998 90 ••• 33", incidentOnly: false },
+        description: "scam description",
+        chatScope: { chatId, chatType: "private" },
+      },
+      updated_at: new Date().toISOString(),
+    };
+    const pinServiceRes = await handleTelegramWebhook(
+      webhookRequest({
+        update_id: nextSyntheticUpdateId(),
+        message: {
+          message_id: 901,
+          from: { id: userId },
+          chat: { id: chatId, type: "private" },
+          pinned_message: { message_id: 900, text: "pinned card" },
+        },
+      }),
+    );
+    expect(pinServiceRes.status).toBe(200);
+    expect(h.sendCalls).toHaveLength(0);
+    expect(h.inserts.filter((entry) => entry.table === "reports")).toHaveLength(0);
+    expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
   });
 
   it("keeps /start family invite deep links working instead of falling through to the main menu", async () => {
@@ -1708,17 +1741,17 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
       ).flat();
       const expectedByVisibleLabel: Record<"ru" | "uz" | "en", Array<[RegExp, RegExp]>> = {
         ru: [
-          [/SMS-код/u, /ПОЗВОНИТЕ В БАНК И ЗАБЛОКИРУЙТЕ КАРТУ/u],
+          [/Передал код банка/u, /ПОЗВОНИТЕ В БАНК И ЗАБЛОКИРУЙТЕ КАРТУ/u],
           [/APK/u, /ВКЛЮЧИТЕ АВИАРЕЖИМ/u],
           [/Перевёл деньги/u, /ЗАМОРОЗИТЬ ПЕРЕВОД/u],
         ],
         uz: [
-          [/SMS-kod/u, /BANKKA QO'NG'IROQ QILIB, KARTANI BLOKLANG/u],
+          [/Bank kodini aytdim/u, /BANKKA QO'NG'IROQ QILIB, KARTANI BLOKLANG/u],
           [/APK/u, /AVIAREJIMNI YOQING/u],
           [/Pul o'tkazdim/u, /O'TKAZMANI MUZLATISHNI SO'RANG/u],
         ],
         en: [
-          [/SMS code/u, /CALL YOUR BANK AND BLOCK THE CARD/u],
+          [/Shared bank code/u, /CALL YOUR BANK AND BLOCK THE CARD/u],
           [/APK/u, /TURN ON AIRPLANE MODE/u],
           [/Transferred money/u, /ASK TO FREEZE THE TRANSFER/u],
         ],

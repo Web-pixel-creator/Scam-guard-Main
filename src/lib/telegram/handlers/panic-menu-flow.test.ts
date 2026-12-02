@@ -318,8 +318,9 @@ describe("panic:N — scenario text sent as a new message", () => {
     // Should send a new message
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    // Text should contain scenario content (verified contacts, etc.)
-    expect(h.sendCalls[0].text).toContain("SMS");
+    // Text should contain the bank-code scenario title and card-blocking headline
+    expect(h.sendCalls[0].text).toContain("Передал код банка");
+    expect(h.sendCalls[0].text).toContain("ЗАБЛОКИРУЙТЕ КАРТУ");
   });
 
   it("sends a new message for panic:5 (not edit)", async () => {
