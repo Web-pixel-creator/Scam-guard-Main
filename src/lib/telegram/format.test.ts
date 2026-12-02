@@ -700,12 +700,14 @@ describe("formatCheckResult — Emergency button (R4.6, R20.3)", () => {
     expect(keyboard[2][0]?.style).toBe("danger");
   });
 
-  it("assigns Bot API 9.4 semantic colors to welcome panic and primary buttons", () => {
+  it("assigns Bot API 9.4 semantic colors to welcome primary and single urgent-help button", () => {
     const welcome = formatWelcome("ru");
     const byCb = new Map(welcome.keyboard.flat().map((b) => [b.callback_data, b.style]));
-    expect(byCb.get(CB.liveCall)).toBe("danger");
-    expect(byCb.get(CB.emergency)).toBe("danger");
     expect(byCb.get(CB.checkAnother)).toBe("primary");
+    expect(byCb.get(CB.liveCall)).toBeUndefined();
+    expect(byCb.get(CB.emergency)).toBe("danger");
+    expect(byCb.get(CB.moreMenu)).toBeUndefined();
+    expect(byCb.get(CB.showLang)).toBeUndefined();
   });
 
   it("keyboard layout: Report+CheckAnother in row 1, Why/simple explain in row 2, no row 3 for non-high_risk", () => {

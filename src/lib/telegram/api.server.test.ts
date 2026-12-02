@@ -22,6 +22,7 @@ import {
   getFile,
   downloadFileAsDataUrl,
   answerInlineQuery,
+  editMessageText,
   getUpdates,
   sendAudioFile,
   sendMessage,
@@ -643,5 +644,79 @@ describe("downloadFileAsDataUrl", () => {
 
     expect(result).not.toBeNull();
     expect(result!.startsWith("data:image/png;base64,")).toBe(true);
+  });
+});
+
+describe("editMessageText", () => {
+  it("returns { ok: true } when Telegram edits the message", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, result: { message_id: 77 } }), { status: 200 }),
+    );
+
+    await expect(
+      editMessageText({
+        chatId: 42,
+        messageId: 77,
+        text: "updated",
+        keyboard: [[{ text: "Back", callback_data: "menu:main" }]],
+      }),
+    ).resolves.toEqual({ ok: true });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`https://api.telegram.org/bot${TOKEN}/editMessageText`);
+    expect(JSON.parse(init.body)).toEqual({
+      chat_id: 42,
+      message_id: 77,
+      text: "updated",
+      parse_mode: "MarkdownV2",
+      reply_markup: { inline_keyboard: [[{ text: "Back", callback_data: "menu:main" }]] },
+    });
+  });
+
+  it("treats Telegram 'message is not modified' (double-click) as idempotent ok", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: false,
+          error_code: 400,
+          description:
+            "Bad Request: message is not modified: specified new message content and reply markup are exactly the same",
+        }),
+        { status: 400 },
+      ),
+    );
+
+    await expect(editMessageText({ chatId: 42, messageId: 77, text: "same" })).resolves.toEqual({
+      ok: true,
+      notModified: true,
+    });
+  });
+
+  it("returns definitive failure when the message cannot be edited", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: false,
+          error_code: 400,
+          description: "Bad Request: message can't be edited",
+        }),
+        { status: 400 },
+      ),
+    );
+
+    await expect(editMessageText({ chatId: 42, messageId: 77, text: "updated" })).resolves.toEqual({
+      ok: false,
+      certainty: "definitive",
+      errorCode: 400,
+    });
+  });
+
+  it("returns ambiguous failure when the network request throws mid-flight", async () => {
+    fetchMock.mockRejectedValue(new Error("network drop"));
+
+    await expect(editMessageText({ chatId: 42, messageId: 77, text: "updated" })).resolves.toEqual({
+      ok: false,
+      certainty: "ambiguous",
+    });
   });
 });

@@ -92,6 +92,8 @@ export const CB = {
   why: "why",
   explainSimple: "explain_simple",
   showLang: "show_lang",
+  moreMenu: "menu:more",
+  mainMenu: "menu:main",
   safety: "safety",
   howItWorks: "how_it_works",
   digest: "digest",
@@ -997,53 +999,77 @@ export function formatSafety(lang: Lang): string {
   return escapeMarkdownV2(bt("safety", lang));
 }
 
+function formatMenuText(raw: string): string {
+  const nl = raw.indexOf("\n");
+  if (nl === -1) return escapeMarkdownV2(raw);
+  const title = raw.slice(0, nl);
+  const body = raw.slice(nl);
+  return `*${escapeMarkdownV2(title)}*${escapeMarkdownV2(body)}`;
+}
+
 /**
- * Приветствие /start: текст + кнопки выбора языка (R1.1, R1.5).
- * callback_data — "lang:ru" / "lang:uz" / "lang:en" (см. CB.lang).
+ * Главный экран /start и /menu: спокойный первый экран с 5 кнопками в 4 рядах.
+ * - Ряд 1: «Проверить сообщение» (единственная синяя `primary`)
+ * - Ряд 2: «Мне сейчас звонят» (обычная, на всю ширину, без капслока)
+ * - Ряд 3: «Срочная помощь» (единственная красная `danger`, на всю ширину)
+ * - Ряд 4: «Ещё разделы» · «Язык / Til»
  */
 export function formatWelcome(lang: Lang): { text: string; keyboard: InlineKeyboard } {
   const keyboard: InlineKeyboard = [
     [
       {
-        text: "\u{1F4DE} " + bt("btn_live_call_now", lang),
-        callback_data: CB.liveCall,
-        style: "danger",
-      },
-    ],
-    [
-      {
-        text: "\u{1F50D} " + bt("btn_quick_check", lang),
+        text: bt("btn_quick_check", lang),
         callback_data: CB.checkAnother,
         style: "primary",
       },
+    ],
+    [
       {
-        text: "\u{1F9F5} " + bt("btn_quick_conversation", lang),
-        callback_data: CB.conversationStart,
+        text: bt("btn_live_call_now", lang),
+        callback_data: CB.liveCall,
       },
     ],
     [
       {
-        text: "\u{1F198} " + bt("btn_quick_panic", lang),
+        text: bt("btn_quick_panic", lang),
         callback_data: CB.emergency,
         style: "danger",
       },
-      { text: "\u{1F4E2} " + bt("btn_quick_report", lang), callback_data: CB.report },
     ],
     [
-      { text: "\u{1F46A} " + bt("btn_quick_family", lang), callback_data: CB.familyMenu },
-      { text: "\u{1F3A7} " + bt("btn_quick_trainer", lang), callback_data: CB.trainer },
-    ],
-    [
-      { text: "\u{1F4F0} " + bt("btn_quick_digest", lang), callback_data: CB.digest },
-      { text: "\u{1F6E1} " + bt("btn_quick_safety", lang), callback_data: CB.safety },
-    ],
-    [
-      { text: "\u{2753} " + bt("btn_quick_how", lang), callback_data: CB.howItWorks },
-      { text: "\u{1F310} " + bt("btn_quick_lang", lang), callback_data: CB.showLang },
+      { text: bt("btn_more_sections", lang), callback_data: CB.moreMenu },
+      { text: bt("btn_quick_lang", lang), callback_data: CB.showLang },
     ],
   ];
   return {
-    text: escapeMarkdownV2(bt("welcome", lang)),
+    text: formatMenuText(bt("welcome", lang)),
+    keyboard,
+  };
+}
+
+/**
+ * Подменю «Ещё разделы»: 7 второстепенных разделов, подсказка про inline
+ * (`@scamguard_bot`) и кнопка возврата `← Назад` (`CB.mainMenu`).
+ */
+export function formatMoreMenu(lang: Lang): { text: string; keyboard: InlineKeyboard } {
+  const keyboard: InlineKeyboard = [
+    [
+      { text: bt("btn_quick_conversation", lang), callback_data: CB.conversationStart },
+      { text: bt("btn_quick_report", lang), callback_data: CB.report },
+    ],
+    [
+      { text: bt("btn_quick_family", lang), callback_data: CB.familyMenu },
+      { text: bt("btn_quick_trainer", lang), callback_data: CB.trainer },
+    ],
+    [
+      { text: bt("btn_quick_digest", lang), callback_data: CB.digest },
+      { text: bt("btn_quick_safety", lang), callback_data: CB.safety },
+    ],
+    [{ text: bt("btn_quick_how", lang), callback_data: CB.howItWorks }],
+    [{ text: bt("btn_menu_back", lang), callback_data: CB.mainMenu }],
+  ];
+  return {
+    text: formatMenuText(bt("more_menu", lang)),
     keyboard,
   };
 }

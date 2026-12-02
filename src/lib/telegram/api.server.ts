@@ -98,6 +98,14 @@ export interface EditMessageOptions {
   parseMode?: "MarkdownV2" | "HTML" | "None";
 }
 
+export type EditMessageResult =
+  | { ok: true; notModified?: true }
+  | {
+      ok: false;
+      certainty: "definitive" | "ambiguous";
+      errorCode?: number;
+    };
+
 export interface InlineQueryResultArticle {
   type: "article";
   id: string;
@@ -378,10 +386,14 @@ export async function sendAudioFile(opts: SendAudioFileOptions): Promise<SendAud
 
 /**
  * Редактирование существующего сообщения (inline-клавиатура pagination и т.п.).
- * Следует той же конвенции, что и `sendMessage`: возвращает `{ ok: false }` при
- * ошибке или отсутствии токена, никогда не бросает (R13.4).
+ * Следует той же конвенции, что и `sendMessage`: никогда не бросает (R13.4).
+ *
+ * Ответ Telegram `400 Bad Request: message is not modified` (например, при
+ * двойном нажатии на ту же кнопку меню) считается идемпотентным успехом
+ * (`{ ok: true, notModified: true }`), чтобы вызывающий код не отправлял
+ * дублирующее сообщение.
  */
-export async function editMessageText(opts: EditMessageOptions): Promise<{ ok: boolean }> {
+export async function editMessageText(opts: EditMessageOptions): Promise<EditMessageResult> {
   const body: Record<string, unknown> = {
     chat_id: opts.chatId,
     message_id: opts.messageId,
@@ -393,8 +405,35 @@ export async function editMessageText(opts: EditMessageOptions): Promise<{ ok: b
     body.reply_markup = { inline_keyboard: opts.keyboard };
   }
 
-  const res = await callBotApi("editMessageText", body);
-  return { ok: res?.ok === true };
+  const call = await callBotApiDetailed("editMessageText", body);
+  if (call.kind === "not_sent") {
+    return { ok: false, certainty: "definitive" };
+  }
+  if (call.kind === "ambiguous") {
+    return { ok: false, certainty: "ambiguous" };
+  }
+
+  const res = call.envelope;
+  if (res?.ok === true && call.httpStatus >= 200 && call.httpStatus < 300) {
+    return { ok: true };
+  }
+  if (res?.ok !== false) {
+    return { ok: false, certainty: "ambiguous" };
+  }
+  if (typeof res.description === "string" && /message is not modified/i.test(res.description)) {
+    return { ok: true, notModified: true };
+  }
+  const envelopeCode =
+    Number.isSafeInteger(res.error_code) && (res.error_code ?? 0) > 0
+      ? (res.error_code as number)
+      : undefined;
+  const httpCode = call.httpStatus >= 400 ? call.httpStatus : undefined;
+  const errorCode = envelopeCode ?? httpCode;
+  return {
+    ok: false,
+    certainty: "definitive",
+    ...(errorCode === undefined ? {} : { errorCode }),
+  };
 }
 
 /**

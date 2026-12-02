@@ -19,9 +19,16 @@ type BotDict = Record<string, { ru: string; uz: string; en: string }>;
 export const bot_dict: BotDict = {
   // ── /start: greeting + capabilities (R1.1, R1.5) ──────────────────────────
   welcome: {
-    ru: "🛡 Ishonch Guard\n━━━━━━━━━━━━━━━━━━━━\n\nЯ рядом: помогу спокойно проверить номер, ссылку, username, скриншот, голосовое или сообщение.\n\nЕсли вам звонят прямо сейчас — нажмите «МНЕ ЗВОНЯТ СЕЙЧАС». Если уже сообщили код, установили APK или переводите деньги — нажмите «Помощь сейчас».\n\nВ любом чате можно набрать @scamguard_bot и вставить номер или ссылку — проверка появится прямо там.",
-    uz: "🛡 Ishonch Guard\n━━━━━━━━━━━━━━━━━━━━\n\nMen yoningizdaman: raqam, havola, username, skrinshot, ovozli xabar yoki matnni xotirjam tekshirishga yordam beraman.\n\nAgar hozir qo'ng'iroq qilishayotgan bo'lsa — «HOZIR QO'NG'IROQ»ni bosing. Agar kod yuborgan, APK o'rnatgan yoki pul o'tkazayotgan bo'lsangiz — «Hozir yordam»ni bosing.\n\nIstalgan chatda @scamguard_bot yozib, raqam yoki havolani kiriting — tekshiruv shu yerda chiqadi.",
-    en: "🛡 Ishonch Guard\n━━━━━━━━━━━━━━━━━━━━\n\nI am with you: send a number, link, username, screenshot, voice note, or message and I will help you choose a safe next step.\n\nIf someone is calling right now — tap “CALLING ME NOW”. If you already sent a code, installed an APK, or are transferring money — tap “Help now”.\n\nIn any chat, type @scamguard_bot and paste a number or link — the check will appear right there.",
+    ru: "Ishonch Guard · Проверка на обман\n\nПришлите сообщение, скриншот, номер или ссылку — проверю признаки обмана и подскажу, что делать.\n\nУже назвали код, перевели деньги или установили приложение по чужой просьбе? Нажмите «Срочная помощь».",
+    uz: "Ishonch Guard · Aldovni tekshirish\n\nXabar, skrinshot, raqam yoki havola yuboring — aldov belgilarini tekshirib, nima qilishni aytaman.\n\nKod aytib qo‘ydingizmi, pul o‘tkazdingizmi yoki birovning iltimosi bilan ilova o‘rnatdingizmi? «Shoshilinch yordam» tugmasini bosing.",
+    en: "Ishonch Guard · Scam check\n\nSend a message, screenshot, number, or link — I’ll check for scam signs and tell you what to do.\n\nAlready shared a code, sent money, or installed an app someone asked for? Tap “Urgent help”.",
+  },
+
+  // ── «Ещё разделы» submenu (secondary sections + inline hint) ──────────────
+  more_menu: {
+    ru: "Ishonch Guard · Ещё разделы\n\nВыберите нужный раздел ниже.\n\nВ любом чате можно набрать @scamguard_bot и вставить номер или ссылку — проверка появится прямо там.",
+    uz: "Ishonch Guard · Boshqa bo‘limlar\n\nKerakli bo‘limni pastdan tanlang.\n\nIstalgan chatda @scamguard_bot yozib, raqam yoki havolani kiriting — tekshiruv shu yerda chiqadi.",
+    en: "Ishonch Guard · More sections\n\nChoose a section below.\n\nIn any chat, type @scamguard_bot and paste a number or link — the check will appear right there.",
   },
 
   // Prompt shown when asking the user to pick/switch a language (R2.1) ────────
@@ -678,11 +685,11 @@ export const bot_dict: BotDict = {
     en: "🚨 Number resembles an official contact ({org}), but the message contains dangerous signals. Even an official number on screen can be spoofed. Do not follow the instructions — contact the organization yourself.",
   },
 
-  // ── Quick action buttons (welcome screen) ─────────────────────────────────
+  // ── Quick action buttons (welcome screen & «More sections» submenu) ───────
   btn_quick_check: {
-    ru: "Проверить новое",
-    uz: "Yangi tekshiruv",
-    en: "New check",
+    ru: "Проверить сообщение",
+    uz: "Xabarni tekshirish",
+    en: "Check a message",
   },
   btn_quick_conversation: {
     ru: "Вся переписка",
@@ -695,14 +702,24 @@ export const bot_dict: BotDict = {
     en: "Report case",
   },
   btn_quick_panic: {
-    ru: "Помощь сейчас",
-    uz: "Hozir yordam",
-    en: "Help now",
+    ru: "Срочная помощь",
+    uz: "Shoshilinch yordam",
+    en: "Urgent help",
   },
   btn_live_call_now: {
-    ru: "МНЕ ЗВОНЯТ СЕЙЧАС",
-    uz: "HOZIR QO'NG'IROQ",
-    en: "CALLING ME NOW",
+    ru: "Мне сейчас звонят",
+    uz: "Hozir qo‘ng‘iroq qilishyapti",
+    en: "Someone is calling me now",
+  },
+  btn_more_sections: {
+    ru: "Ещё разделы",
+    uz: "Boshqa bo‘limlar",
+    en: "More sections",
+  },
+  btn_menu_back: {
+    ru: "← Назад",
+    uz: "← Orqaga",
+    en: "← Back",
   },
   btn_quick_safety: {
     ru: "Правила",
@@ -710,9 +727,9 @@ export const bot_dict: BotDict = {
     en: "Safety",
   },
   btn_quick_lang: {
-    ru: "Язык",
-    uz: "Til",
-    en: "Language",
+    ru: "Язык / Til",
+    uz: "Til / Язык",
+    en: "Language / Til",
   },
   btn_quick_how: {
     ru: "Как я решаю",

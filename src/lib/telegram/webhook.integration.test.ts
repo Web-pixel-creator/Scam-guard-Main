@@ -72,6 +72,10 @@ interface TestMediaProviderConsentTransition {
 const h = vi.hoisted(() => ({
   // Bot API capture
   sendCalls: [] as { chatId: number; text: string; keyboard?: unknown; messageId: number }[],
+  editCalls: [] as { chatId: number; messageId: number; text: string; keyboard?: unknown }[],
+  editResult: { ok: true } as
+    | { ok: true; notModified?: true }
+    | { ok: false; certainty: "definitive" | "ambiguous"; errorCode?: number },
   chatActionCalls: [] as number[],
   answerCalls: [] as string[],
   inlineAnswerCalls: [] as Array<{ inlineQueryId: string; results: unknown[] }>,
@@ -142,6 +146,13 @@ vi.mock("@/lib/telegram/api.server", async (importActual) => {
       if (h.sendWithoutMessageId) return { ok: true };
       return h.sendFailure ?? { ok: true, messageId };
     }),
+    editMessageText: vi.fn(
+      async (opts: { chatId: number; messageId: number; text: string; keyboard?: unknown }) => {
+        h.timeline.push("edit");
+        h.editCalls.push(opts);
+        return h.editResult;
+      },
+    ),
     sendChatAction: vi.fn(async (chatId: number) => {
       h.chatActionCalls.push(chatId);
     }),
@@ -727,6 +738,8 @@ beforeEach(() => {
   __resetTelegramWebhookDedupeForTests();
   __resetTelegramUserUpdateQueuesForTests();
   h.sendCalls.length = 0;
+  h.editCalls.length = 0;
+  h.editResult = { ok: true };
   h.chatActionCalls.length = 0;
   h.answerCalls.length = 0;
   h.inlineAnswerCalls.length = 0;
@@ -1364,7 +1377,7 @@ describe("webhook end-to-end — text update reaches the real check chain (R12.4
 //     such as not answering callback_query (stuck button spinner).
 // ---------------------------------------------------------------------------
 describe("webhook end-to-end — start and quick button callbacks", () => {
-  it("sends /start with language and quick-action buttons", async () => {
+  it("sends /start with calm 4-row main screen and 5 quick-action buttons", async () => {
     const update = textUpdate({ userId: 1100, chatId: 5100, text: "/start" });
 
     const response = await handleTelegramWebhook(webhookRequest(update));
@@ -1374,21 +1387,7 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.sendCalls[0].chatId).toBe(5100);
 
     const data = callbackData(h.sendCalls[0].keyboard);
-    expect(data).toEqual(
-      expect.arrayContaining([
-        CB.liveCall,
-        CB.checkAnother,
-        CB.conversationStart,
-        CB.report,
-        CB.emergency,
-        CB.safety,
-        CB.showLang,
-        CB.howItWorks,
-        CB.digest,
-        CB.trainer,
-        CB.familyMenu,
-      ]),
-    );
+    expect(data).toEqual([CB.checkAnother, CB.liveCall, CB.emergency, CB.moreMenu, CB.showLang]);
   });
 
   it("clears stale panic and follow-up state when /start opens a fresh menu", async () => {
@@ -1429,7 +1428,19 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     );
   });
 
-  it("sends /menu with the same quick-action main menu as /start", async () => {
+  it("sends /menu with the same 5-button main screen as /start without resetting session", async () => {
+    h.sessionRow = {
+      telegram_user_id: 1105,
+      lang: "ru",
+      scenario: "none",
+      scenario_step: 0,
+      scenario_data: {
+        lastPanicId: 4,
+        lastPanicAt: new Date().toISOString(),
+        chatScope: { chatId: 5105, chatType: "private" },
+      },
+      updated_at: new Date().toISOString(),
+    };
     const update = textUpdate({ userId: 1105, chatId: 5105, text: "/menu" });
 
     const response = await handleTelegramWebhook(webhookRequest(update));
@@ -1437,18 +1448,274 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(response.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
     expect(callbackData(h.sendCalls[0].keyboard)).toEqual([
-      CB.liveCall,
       CB.checkAnother,
-      CB.conversationStart,
+      CB.liveCall,
       CB.emergency,
+      CB.moreMenu,
+      CB.showLang,
+    ]);
+    expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+  });
+
+  it("switches More <-> Back in place without resetting active urgent context or duplicating on double-click", async () => {
+    const userId = 1120;
+    const chatId = 5120;
+    h.sessionRow = {
+      telegram_user_id: userId,
+      lang: "ru",
+      scenario: "await_check",
+      scenario_step: 0,
+      scenario_data: {
+        lastPanicId: 4,
+        lastPanicAt: new Date().toISOString(),
+        chatScope: { chatId, chatType: "private" },
+      },
+      updated_at: new Date().toISOString(),
+    };
+
+    // 1) Open «Ещё разделы»: edits message 777 in place, no new message, session untouched.
+    const openMore = await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-1", messageId: 777 }),
+      ),
+    );
+    expect(openMore.status).toBe(200);
+    expect(h.editCalls).toHaveLength(1);
+    expect(h.editCalls[0].messageId).toBe(777);
+    expect(h.sendCalls).toHaveLength(0);
+    expect(callbackData(h.editCalls[0].keyboard)).toEqual([
+      CB.conversationStart,
       CB.report,
       CB.familyMenu,
       CB.trainer,
       CB.digest,
       CB.safety,
       CB.howItWorks,
+      CB.mainMenu,
+    ]);
+    expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+
+    // 2) Double-click «Ещё разделы» (Telegram returns message is not modified -> notModified: true):
+    //    must NOT spawn a fallback duplicate message.
+    h.editResult = { ok: true, notModified: true };
+    const doubleMore = await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-2", messageId: 777 }),
+      ),
+    );
+    expect(doubleMore.status).toBe(200);
+    expect(h.editCalls).toHaveLength(2);
+    expect(h.sendCalls).toHaveLength(0);
+
+    // 3) Return with «← Назад»: edits message 777 back to main menu, STILL preserves session!
+    h.editResult = { ok: true };
+    const goBack = await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.mainMenu, id: "cb-back-1", messageId: 777 }),
+      ),
+    );
+    expect(goBack.status).toBe(200);
+    expect(h.editCalls).toHaveLength(3);
+    expect(h.editCalls[2].messageId).toBe(777);
+    expect(callbackData(h.editCalls[2].keyboard)).toEqual([
+      CB.checkAnother,
+      CB.liveCall,
+      CB.emergency,
+      CB.moreMenu,
       CB.showLang,
     ]);
+    expect(h.sendCalls).toHaveLength(0);
+    expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+
+    // 4) Ambiguous edit error (timeout) must NOT blindly spawn a duplicate.
+    h.editResult = { ok: false, certainty: "ambiguous" };
+    await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-amb", messageId: 777 }),
+      ),
+    );
+    expect(h.sendCalls).toHaveLength(0);
+
+    // 5) Definitive edit failure (old/uneditable message) DOES fall back to sendMessage.
+    h.editResult = { ok: false, certainty: "definitive", errorCode: 400 };
+    const fallbackEdit = await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-fail", messageId: 777 }),
+      ),
+    );
+    expect(fallbackEdit.status).toBe(200);
+    expect(h.sendCalls).toHaveLength(1);
+    expect(callbackData(h.sendCalls[0].keyboard)).toContain(CB.mainMenu);
+
+    // 6) Callback without message_id also falls back to sendMessage cleanly.
+    h.sendCalls.length = 0;
+    h.editCalls.length = 0;
+    h.editResult = { ok: true };
+    const noMsgId = await handleTelegramWebhook(
+      webhookRequest({
+        update_id: nextSyntheticUpdateId(),
+        callback_query: {
+          id: "cb-back-no-id",
+          from: { id: userId },
+          message: { chat: { id: chatId, type: "private" } },
+          data: CB.mainMenu,
+        },
+      }),
+    );
+    expect(noMsgId.status).toBe(200);
+    expect(h.editCalls).toHaveLength(0);
+    expect(h.sendCalls).toHaveLength(1);
+    expect(callbackData(h.sendCalls[0].keyboard)).toContain(CB.moreMenu);
+  });
+
+  it("keeps /start family invite deep links working instead of falling through to the main menu", async () => {
+    const response = await handleTelegramWebhook(
+      webhookRequest(
+        textUpdate({
+          userId: 1121,
+          chatId: 5121,
+          text: "/start family_validInviteToken123456",
+        }),
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    expect(h.fromCalls).toContain("telegram_family_shield");
+    expect(h.sendCalls).toHaveLength(1);
+    // Invite table is empty in the in-memory fake, so the handler must reply with
+    // the family-invite invalid message instead of resetting into the welcome screen.
+    expect(callbackData(h.sendCalls[0].keyboard)).toEqual([]);
+    expect(h.sendCalls[0].text).not.toContain("Проверка на обман");
+  });
+
+  it.each(["ru", "uz", "en"] as const)(
+    "exercises all main buttons, urgent paths, language switch, and 7 More sections on %s",
+    async (lang) => {
+      const baseId = lang === "ru" ? 1130 : lang === "uz" ? 1140 : 1150;
+      const chatId = 5000 + baseId;
+      h.sessionRow = {
+        telegram_user_id: baseId,
+        lang,
+        scenario: "none",
+        scenario_step: 0,
+        scenario_data: { chatScope: { chatId, chatType: "private" } },
+        updated_at: new Date().toISOString(),
+      };
+
+      // Urgent path 1: «Мне сейчас звонят» -> live-call copilot
+      await handleTelegramWebhook(
+        webhookRequest(callbackUpdate({ userId: baseId, chatId, data: CB.liveCall })),
+      );
+      expect(h.sendCalls).toHaveLength(1);
+      expect(callbackData(h.sendCalls[0].keyboard)).toContain("livecall:hangup");
+
+      // Urgent path 2: «Срочная помощь» -> panic menu covering code (panic:1),
+      // money transfer (panic:2), and installed APK/app (panic:4)
+      h.sendCalls.length = 0;
+      await handleTelegramWebhook(
+        webhookRequest(callbackUpdate({ userId: baseId, chatId, data: CB.emergency })),
+      );
+      expect(h.sendCalls).toHaveLength(1);
+      expect(callbackData(h.sendCalls[0].keyboard)).toEqual(
+        expect.arrayContaining(["panic:1", "panic:2", "panic:4"]),
+      );
+
+      // Primary button: «Проверить сообщение»
+      h.sendCalls.length = 0;
+      await handleTelegramWebhook(
+        webhookRequest(callbackUpdate({ userId: baseId, chatId, data: CB.checkAnother })),
+      );
+      expect(h.sendCalls).toHaveLength(1);
+
+      // Language picker + switching to the next language
+      h.sendCalls.length = 0;
+      await handleTelegramWebhook(
+        webhookRequest(callbackUpdate({ userId: baseId, chatId, data: CB.showLang })),
+      );
+      expect(callbackData(h.sendCalls[0].keyboard)).toEqual([
+        CB.lang("ru"),
+        CB.lang("uz"),
+        CB.lang("en"),
+      ]);
+      const nextLang = lang === "ru" ? "uz" : lang === "uz" ? "en" : "ru";
+      h.sendCalls.length = 0;
+      await handleTelegramWebhook(
+        webhookRequest(callbackUpdate({ userId: baseId, chatId, data: CB.lang(nextLang) })),
+      );
+      expect(h.sendCalls.length).toBeGreaterThanOrEqual(2);
+
+      // Restore session lang and verify all 7 moved «Ещё разделы» buttons still work
+      // (both from the More submenu and from previously sent messages).
+      h.sessionRow = {
+        telegram_user_id: baseId,
+        lang,
+        scenario: "none",
+        scenario_step: 0,
+        scenario_data: { chatScope: { chatId, chatType: "private" } },
+        updated_at: new Date().toISOString(),
+      };
+      for (const cb of [
+        CB.conversationStart,
+        CB.report,
+        CB.familyMenu,
+        CB.trainer,
+        CB.digest,
+        CB.safety,
+        CB.howItWorks,
+      ]) {
+        h.sendCalls.length = 0;
+        h.sessionRow = {
+          telegram_user_id: baseId,
+          lang,
+          scenario: "none",
+          scenario_step: 0,
+          scenario_data: { chatScope: { chatId, chatType: "private" } },
+          updated_at: new Date().toISOString(),
+        };
+        const res = await handleTelegramWebhook(
+          webhookRequest(callbackUpdate({ userId: baseId, chatId, data: cb })),
+        );
+        expect(res.status).toBe(200);
+        expect(h.sendCalls.length).toBeGreaterThanOrEqual(1);
+      }
+    },
+  );
+
+  it("allows sending a message or screenshot immediately after /start without tapping Check first", async () => {
+    const userId = 1160;
+    const chatId = 5160;
+
+    // 1) /start opens the clean menu
+    await handleTelegramWebhook(webhookRequest(textUpdate({ userId, chatId, text: "/start" })));
+    loadLatestSessionUpsert(userId);
+    h.sendCalls.length = 0;
+
+    // 2) User immediately sends a suspicious message without clicking any button
+    const textRes = await handleTelegramWebhook(
+      webhookRequest(
+        textUpdate({
+          userId,
+          chatId,
+          text: "Служба безопасности банка: назовите код из SMS 482910 чтобы отменить перевод",
+        }),
+      ),
+    );
+    expect(textRes.status).toBe(200);
+    expect(h.sendCalls.length).toBeGreaterThanOrEqual(1);
+    expect(h.sendCalls[0].text).toContain(RISK_EMOJI.high_risk);
+    expect(h.inserts.some((entry) => entry.table === "checks")).toBe(true);
+
+    // 3) User immediately sends a screenshot after /start without clicking any button
+    await handleTelegramWebhook(webhookRequest(textUpdate({ userId, chatId, text: "/start" })));
+    loadLatestSessionUpsert(userId);
+    h.sendCalls.length = 0;
+    h.ocrText = "Посылка не доставлена, оплатите 27000 сум: uzpost-pay.top";
+
+    const photoRes = await dispatchPollingRequest(webhookRequest(photoUpdate({ userId, chatId })));
+    expect(photoRes.status).toBe(200);
+    expect(h.ocrCalls).toHaveLength(1);
+    expect(h.sendCalls.length).toBeGreaterThanOrEqual(1);
+    expect(h.sendCalls[0].text).toContain(RISK_EMOJI.high_risk);
   });
 
   it("opens the scam-call trainer from /trainer without persisting a check", async () => {

@@ -30,12 +30,19 @@
 // import into the client bundle.
 import {
   sendMessage,
+  editMessageText,
   answerCallbackQuery,
   escapeMarkdownV2,
   type InlineKeyboard,
 } from "@/lib/telegram/api.server";
 import { bt } from "@/lib/telegram/bot-i18n";
-import { CB, formatEmergencyChecklist, formatSafety } from "@/lib/telegram/format";
+import {
+  CB,
+  formatEmergencyChecklist,
+  formatMoreMenu,
+  formatSafety,
+  formatWelcome,
+} from "@/lib/telegram/format";
 import { formatWeeklyScamDigest } from "@/lib/telegram/digest";
 import {
   parsePanicCallback,
@@ -450,6 +457,33 @@ export async function handleMetaIntent(
   });
 }
 
+/**
+ * Switch the menu screen in place (`Ещё разделы` ↔ `← Назад`) without touching
+ * session scenario state. Double-clicks (`message is not modified`) resolve as
+ * `{ ok: true, notModified: true }` and never spawn a duplicate message; a new
+ * message is sent only when the old one cannot be edited (missing `messageId`
+ * or definitive Bot API edit rejection).
+ */
+async function showMenuScreen(
+  ctx: HandlerCtx,
+  screen: { text: string; keyboard: InlineKeyboard },
+): Promise<void> {
+  if (ctx.messageId !== undefined) {
+    const edited = await editMessageText({
+      chatId: ctx.chatId,
+      messageId: ctx.messageId,
+      text: screen.text,
+      keyboard: screen.keyboard,
+    });
+    if (edited.ok || edited.certainty === "ambiguous") return;
+  }
+  await sendMessage({
+    chatId: ctx.chatId,
+    text: screen.text,
+    keyboard: screen.keyboard,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Callback handler
 // ---------------------------------------------------------------------------
@@ -628,6 +662,16 @@ export async function handleCallback(
       scenarioData: withSessionChatScope(ctx.session.scenarioData, ctx.chatId, ctx.chatType),
     });
     await sendI18n(ctx.chatId, "voice_correction_prompt", lang);
+    return;
+  }
+
+  if (data === CB.moreMenu) {
+    await showMenuScreen(ctx, formatMoreMenu(lang));
+    return;
+  }
+
+  if (data === CB.mainMenu) {
+    await showMenuScreen(ctx, formatWelcome(lang));
     return;
   }
 

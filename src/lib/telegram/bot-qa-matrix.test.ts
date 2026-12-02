@@ -12,7 +12,13 @@ import {
   classifyEmergencyFollowUp,
   withPanicContextData,
 } from "@/lib/telegram/emergency";
-import { CB, formatCheckResult, formatHelp, formatWelcome } from "@/lib/telegram/format";
+import {
+  CB,
+  formatCheckResult,
+  formatHelp,
+  formatMoreMenu,
+  formatWelcome,
+} from "@/lib/telegram/format";
 import { buildForwardSourceBrief } from "@/lib/telegram/forward-context";
 import {
   buildImageTriageFollowUpKeyboard,
@@ -59,22 +65,27 @@ function makeSnapshot(result: Partial<RunCheckResult>): LastCheckSnapshot {
 }
 
 describe("Telegram Bot QA Matrix v1", () => {
-  it("keeps the main menu actionable and compact", () => {
+  it("keeps the main menu actionable and compact with secondary sections in More", () => {
     const welcome = formatWelcome("ru");
+    const more = formatMoreMenu("ru");
 
-    expect(callbacks(welcome.keyboard)).toEqual(
-      expect.arrayContaining([
-        CB.checkAnother,
-        CB.emergency,
-        CB.report,
-        CB.safety,
-        CB.showLang,
-        CB.howItWorks,
-        CB.digest,
-        CB.trainer,
-        CB.familyMenu,
-      ]),
-    );
+    expect(callbacks(welcome.keyboard)).toEqual([
+      CB.checkAnother,
+      CB.liveCall,
+      CB.emergency,
+      CB.moreMenu,
+      CB.showLang,
+    ]);
+    expect(callbacks(more.keyboard)).toEqual([
+      CB.conversationStart,
+      CB.report,
+      CB.familyMenu,
+      CB.trainer,
+      CB.digest,
+      CB.safety,
+      CB.howItWorks,
+      CB.mainMenu,
+    ]);
     expect(formatHelp("ru")).toContain("/check");
     expect(formatHelp("ru")).toContain("/report");
     expect(formatHelp("ru")).toContain("/panic");
