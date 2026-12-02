@@ -159,7 +159,7 @@ describe("database-backed media provider consent", () => {
     expect(h.sends).toHaveLength(1);
     expect(h.sends[0].keyboard).toBeUndefined();
     expect(h.sends[0].text).toContain("безопасно сохранить разрешение");
-    expect(h.sends[0].text).toContain("скопируйте из него текст и пришлите сюда");
+    expect(h.sends[0].text).toContain("без SMS-кодов, паролей и полного номера карты");
   });
 
   it("atomically maps one successful claim to consumed and all other outcomes closed", async () => {

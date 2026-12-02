@@ -1341,7 +1341,7 @@ describe("dispatchUpdate chat-scopes Telegram session state", () => {
     expect(calls[0].arg).toEqual({ command: "/menu", arg: "" });
   });
 
-  it("does not abort private help or leak private state when menu:more, menu:main, or /menu is used in a group", async () => {
+  it("does not abort private help or leak private state when passive menu or reference buttons are used in a group", async () => {
     const activeSession = makeSession({
       scenario: "report_desc",
       scenarioStep: 1,
@@ -1360,6 +1360,36 @@ describe("dispatchUpdate chat-scopes Telegram session state", () => {
         messageId: 91,
       }),
       callbackUpdate("menu:main", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      callbackUpdate("show_lang", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      callbackUpdate("lang:uz", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      callbackUpdate("safety", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      callbackUpdate("how_it_works", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      callbackUpdate("digest", {
         userId: 100,
         chatId: -100777,
         chatType: "supergroup",

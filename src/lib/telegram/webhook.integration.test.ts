@@ -1626,6 +1626,27 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.editCalls[0].chatId).toBe(-100999);
     expect(h.editCalls[0].text).not.toContain("901112233");
     expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+
+    // Tapping informational reference buttons from a group chat also preserves the
+    // unfinished private scenario without leaking private state into the group.
+    for (const refCb of [CB.showLang, CB.safety, CB.howItWorks, CB.digest]) {
+      h.sendCalls.length = 0;
+      await handleTelegramWebhook(
+        webhookRequest({
+          update_id: nextSyntheticUpdateId(),
+          callback_query: {
+            id: `cb-group-${refCb}`,
+            from: { id: userId },
+            message: { chat: { id: -100999, type: "supergroup" }, message_id: 888 },
+            data: refCb,
+          },
+        }),
+      );
+      expect(h.sendCalls).toHaveLength(1);
+      expect(h.sendCalls[0].chatId).toBe(-100999);
+      expect(h.sendCalls[0].text).not.toContain("901112233");
+      expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+    }
   });
 
   it("keeps /start family invite deep links working instead of falling through to the main menu", async () => {
@@ -1680,32 +1701,43 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
         expect.arrayContaining(["panic:1", "panic:2", "panic:3", "panic:4"]),
       );
 
-      // Tap each of the three main urgent triggers and verify the exact first advice:
-      // 1 = SMS code, 2 = APK, 3 = money transfer.
-      const expectedFirstAdvice: Record<"ru" | "uz" | "en", Array<[string, RegExp]>> = {
+      // Pick each urgent button by its VISIBLE label on RU/UZ/EN and verify the
+      // very FIRST line of the reply gives the matching first action.
+      const panicButtons = (
+        h.sendCalls[0].keyboard as Array<Array<{ text: string; callback_data?: string }>>
+      ).flat();
+      const expectedByVisibleLabel: Record<"ru" | "uz" | "en", Array<[RegExp, RegExp]>> = {
         ru: [
-          ["panic:1", /ЗАБЛОКИРУЙТЕ КАРТУ/u],
-          ["panic:2", /АВИАРЕЖИМ/u],
-          ["panic:3", /ЗАМОРОЗИТЬ ПЕРЕВОД/u],
+          [/SMS-код/u, /ПОЗВОНИТЕ В БАНК И ЗАБЛОКИРУЙТЕ КАРТУ/u],
+          [/APK/u, /ВКЛЮЧИТЕ АВИАРЕЖИМ/u],
+          [/Перевёл деньги/u, /ЗАМОРОЗИТЬ ПЕРЕВОД/u],
         ],
         uz: [
-          ["panic:1", /KARTANI BLOKLANG/u],
-          ["panic:2", /AVIAREJIM/u],
-          ["panic:3", /O'TKAZMANI MUZLATISH/u],
+          [/SMS-kod/u, /BANKKA QO'NG'IROQ QILIB, KARTANI BLOKLANG/u],
+          [/APK/u, /AVIAREJIMNI YOQING/u],
+          [/Pul o'tkazdim/u, /O'TKAZMANI MUZLATISHNI SO'RANG/u],
         ],
         en: [
-          ["panic:1", /BLOCK THE CARD/u],
-          ["panic:2", /AIRPLANE MODE/u],
-          ["panic:3", /FREEZE THE TRANSFER/u],
+          [/SMS code/u, /CALL YOUR BANK AND BLOCK THE CARD/u],
+          [/APK/u, /TURN ON AIRPLANE MODE/u],
+          [/Transferred money/u, /ASK TO FREEZE THE TRANSFER/u],
         ],
       };
-      for (const [panicCb, expectedHeadline] of expectedFirstAdvice[lang]) {
+      for (const [labelPattern, expectedFirstLine] of expectedByVisibleLabel[lang]) {
+        const matched = panicButtons.find((btn) => labelPattern.test(btn.text));
+        expect(matched?.callback_data).toBeTruthy();
         h.sendCalls.length = 0;
         await handleTelegramWebhook(
-          webhookRequest(callbackUpdate({ userId: baseId, chatId, data: panicCb })),
+          webhookRequest(callbackUpdate({ userId: baseId, chatId, data: matched!.callback_data! })),
         );
         expect(h.sendCalls).toHaveLength(1);
-        expect(h.sendCalls[0].text).toMatch(expectedHeadline);
+        const nonEmptyLines = h.sendCalls[0].text
+          .replace(/\\/g, "")
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean);
+        expect(nonEmptyLines[0]).toMatch(labelPattern);
+        expect(nonEmptyLines[1]).toMatch(expectedFirstLine);
       }
 
       // Primary button: «Проверить сообщение»
@@ -1806,8 +1838,9 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.ocrCalls).toHaveLength(0);
     expect(h.sendCalls).toHaveLength(1);
     expect(callbackData(h.sendCalls[0].keyboard)).toEqual([]);
-    expect(h.sendCalls[0].text).toContain("Если у вас скриншот");
-    expect(h.sendCalls[0].text).toContain("скопируйте из него текст и пришлите сюда");
+    const webhookPhotoText = h.sendCalls[0].text.replace(/\\/g, "");
+    expect(webhookPhotoText).toContain("безопасно сохранить разрешение");
+    expect(webhookPhotoText).toContain("без SMS-кодов, паролей и полного номера карты");
 
     // 4) In polling mode after /start, a fresh user WITHOUT prior consent gets asked for
     //    explicit consent first, approves it, then resends the screenshot for OCR + risk check.

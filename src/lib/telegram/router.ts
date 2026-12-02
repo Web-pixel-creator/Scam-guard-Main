@@ -822,15 +822,26 @@ export type Dispatch = (update: TelegramUpdate) => Promise<void>;
  * dispatch in try/catch, logs without Sensitive_Data and returns 200 so
  * Telegram does not retry (R12.5).
  */
-const PASSIVE_MENU_CALLBACKS: ReadonlySet<string> = new Set([CB.moreMenu, CB.mainMenu]);
+const PASSIVE_REFERENCE_CALLBACKS: ReadonlySet<string> = new Set([
+  CB.moreMenu,
+  CB.mainMenu,
+  CB.showLang,
+  CB.safety,
+  CB.howItWorks,
+  CB.digest,
+  CB.lang("ru"),
+  CB.lang("uz"),
+  CB.lang("en"),
+]);
 
 /**
- * True for purely informational menu views (`/menu`, «Ещё разделы`, `← Назад`)
+ * True for purely informational menu/reference actions (`/menu`, «Ещё разделы»,
+ * `← Назад`, language picker/switch, safety rules, how-it-works, weekly digest)
  * that should never abort an active private-chat scenario.
  */
-function isPassiveMenuNavigation(update: TelegramUpdate): boolean {
+function isPassiveReferenceAction(update: TelegramUpdate): boolean {
   if (update.callback_query) {
-    return PASSIVE_MENU_CALLBACKS.has(update.callback_query.data);
+    return PASSIVE_REFERENCE_CALLBACKS.has(update.callback_query.data);
   }
   const text = update.message?.text;
   if (!text) return false;
@@ -866,12 +877,13 @@ export async function dispatchUpdate(
   const langHint =
     update.message?.from?.language_code ?? update.callback_query?.from?.language_code;
   let session = await loadSession(userId, langHint);
-  const passiveMenu = isPassiveMenuNavigation(update);
+  const passiveReference = isPassiveReferenceAction(update);
   if (!isSessionStateScopedToChat(session, chatId, chatType)) {
-    // Viewing a reference menu (`/menu`, `menu:more`, `menu:main`) in another
+    // Viewing reference menus/help (`/menu`, `menu:more`, `menu:main`,
+    // `show_lang`, `lang:*`, `safety`, `how_it_works`, `digest`) in another
     // chat must neither abort active private-chat help nor leak private
     // scenarioData into that other chat.
-    if (!passiveMenu) {
+    if (!passiveReference) {
       await resetScenario(userId);
     }
     session = { ...session, scenario: "none", scenarioStep: 0, scenarioData: {} };

@@ -354,9 +354,9 @@ export const bot_dict: BotDict = {
     en: "I could not safely save permission, so I will not start external processing. Try later or send redacted text.",
   },
   media_image_provider_consent_unsupported: {
-    ru: "Не удалось безопасно сохранить разрешение, поэтому внешнюю обработку не запускаю. Если у вас скриншот, скопируйте из него текст и пришлите сюда.",
-    uz: "Rozilikni xavfsiz saqlab bo‘lmadi, shuning uchun tashqi tahlilni ishga tushirmayman. Agar sizda skrinshot bo‘lsa, undagi matnni nusxalab shu yerga yuboring.",
-    en: "I could not safely save permission, so I will not start external processing. If you have a screenshot, copy the text from it and send it here.",
+    ru: "Не удалось безопасно сохранить разрешение, поэтому скриншот не обрабатываю. Пришлите текст сообщения без SMS-кодов, паролей и полного номера карты.",
+    uz: "Rozilikni xavfsiz saqlab bo‘lmadi, shuning uchun skrinshotni qayta ishlamayman. Xabar matnini SMS-kod, parol va to‘liq karta raqamisiz yuboring.",
+    en: "I could not safely save permission, so I will not process this screenshot. Send the message text without SMS codes, passwords, or full card numbers.",
   },
 
   // ── Rate limit (R10.2) — {seconds} placeholder filled via bt(..., { seconds }) ─
