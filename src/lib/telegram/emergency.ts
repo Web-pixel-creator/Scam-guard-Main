@@ -1885,9 +1885,9 @@ function getBankCodeQuickContactLines(lang: Lang): string[] {
   const police = VERIFIED_CONTACTS.find((c) => c.normalized === "102");
 
   const cardBackHint: Record<Lang, string> = {
-    ru: "• Номер на обороте карты или в приложении банка",
-    uz: "• Karta orqasidagi yoki bank ilovasidagi raqam",
-    en: "• The number on the back of your card or in your bank app",
+    ru: "Номер на обороте карты или в приложении банка",
+    uz: "Karta orqasidagi yoki bank ilovasidagi raqam",
+    en: "The number on the back of your card or in your bank app",
   };
 
   const lines: string[] = [cardBackHint[lang]];
@@ -1896,13 +1896,13 @@ function getBankCodeQuickContactLines(lang: Lang): string[] {
   const uzcardNumbers = [uzcardShort?.display, uzcardPhone?.normalized].filter(Boolean).join(", ");
   if (uzcardNumbers) {
     const uzcardName = uzcardShort?.org[lang] ?? uzcardPhone?.org[lang] ?? "UZCARD";
-    lines.push(`• ${uzcardName} — ${uzcardNumbers}`);
+    lines.push(`${uzcardName} — ${uzcardNumbers}`);
   }
   if (humoPhone) {
-    lines.push(`• ${humoPhone.org[lang]} — ${humoPhone.normalized}`);
+    lines.push(`${humoPhone.org[lang]} — ${humoPhone.normalized}`);
   }
   if (police) {
-    lines.push(`• ${police.org[lang]} — ${police.display}`);
+    lines.push(`${police.org[lang]} — ${police.display}`);
   }
   return lines;
 }
@@ -2009,7 +2009,9 @@ function formatBankCodeEmergencyCard(lang: Lang): string {
     },
   };
   const c = copy[lang];
-  const contactLines = getBankCodeQuickContactLines(lang).map((line) => escapeMarkdownV2(line));
+  const contactLines = getBankCodeQuickContactLines(lang).map(
+    (line) => `>${escapeMarkdownV2(line)}`,
+  );
   return [
     mdBold(c.title),
     "",
