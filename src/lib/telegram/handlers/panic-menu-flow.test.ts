@@ -318,9 +318,11 @@ describe("panic:N — scenario text sent as a new message", () => {
     // Should send a new message
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    // Text should contain the bank-code scenario title and card-blocking headline
+    // Text should contain the bank-code scenario title, calm bold first action, and clickable contacts
     expect(h.sendCalls[0].text).toContain("Передал код банка");
-    expect(h.sendCalls[0].text).toContain("ЗАБЛОКИРУЙТЕ КАРТУ");
+    expect(h.sendCalls[0].text).toContain("Позвоните в банк и заблокируйте карту.");
+    expect(h.sendCalls[0].text).toContain("102");
+    expect(h.sendCalls[0].text).not.toContain("`");
   });
 
   it("sends a new message for panic:5 (not edit)", async () => {

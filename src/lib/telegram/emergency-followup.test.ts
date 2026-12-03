@@ -8,6 +8,8 @@ import {
   buildPanicKeyboardPage3,
   buildPanicScenarioText,
   classifyEmergencyFollowUp,
+  formatLiveCallActiveCard,
+  formatPanicScenarioCard,
   parsePanicContextCallbackData,
   parsePanicCallback,
   withPanicContextData,
@@ -482,16 +484,44 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     expect(script).not.toContain("официальному номеру");
   });
 
-  it("keeps active live-call buttons focused on ending the call first", () => {
-    const data = callbackData(buildLiveCallActiveKeyboard("ru"));
+  it("keeps active live-call buttons focused on ending the call first (2 rows, no redundant phrase tap)", () => {
+    const keyboard = buildLiveCallActiveKeyboard("ru");
+    const data = callbackData(keyboard);
 
-    expect(data).toEqual([
-      "livecall:hangup",
-      "livecall:what_to_say",
-      "livecall:sent_code",
-      "livecall:tell_family",
-    ]);
+    expect(keyboard.map((row) => row.length)).toEqual([1, 2]);
+    expect(data).toEqual(["livecall:hangup", "livecall:sent_code", "livecall:tell_family"]);
+    expect(data).not.toContain("livecall:what_to_say");
     expect(data).not.toContain("livecall:call_bank");
+  });
+
+  it("formats the active live-call card in MarkdownV2 with breathing quote block and bold hang-up step", () => {
+    for (const [lang, expected] of [
+      ["ru", { phrase: "Я перезвоню по официальному номеру", action: "*Положите трубку\\.*" }],
+      [
+        "uz",
+        { phrase: "Rasmiy raqamga o'zim qo'ng'iroq qilaman", action: "*Go'shakni qo'ying\\.*" },
+      ],
+      ["en", { phrase: "I'll call back using the official number", action: "*Hang up\\.*" }],
+    ] as const) {
+      const card = formatLiveCallActiveCard(lang);
+      expect(card).toContain(`>*${expected.phrase}\\.*`);
+      expect(card).toContain(`\n\n>*${expected.phrase}\\.*\n\n`);
+      expect(card).toContain(expected.action);
+    }
+  });
+
+  it("formats the bank-code card with bold first step and plain clickable contacts (never monospace code)", () => {
+    for (const [lang, expectedAction] of [
+      ["ru", "*Позвоните в банк и заблокируйте карту\\.*"],
+      ["uz", "*Bankka qo'ng'iroq qilib, kartani bloklang\\.*"],
+      ["en", "*Call your bank and block the card\\.*"],
+    ] as const) {
+      const card = formatPanicScenarioCard(1, lang);
+      expect(card).toContain(expectedAction);
+      expect(card).toContain("1257");
+      expect(card).toContain("102");
+      expect(card).not.toContain("`");
+    }
   });
 
   it("uses a compact post-call keyboard for live-call follow-ups", () => {

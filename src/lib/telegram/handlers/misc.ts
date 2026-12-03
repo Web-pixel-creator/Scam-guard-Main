@@ -48,7 +48,8 @@ import {
 import { formatWeeklyScamDigest } from "@/lib/telegram/digest";
 import {
   parsePanicCallback,
-  buildPanicScenarioText,
+  formatLiveCallActiveCard,
+  formatPanicScenarioCard,
   buildPanicKeyboardPage1,
   buildPanicKeyboardPage2,
   buildPanicKeyboardPage3,
@@ -933,18 +934,15 @@ export async function handleCallback(
     if (panicId === 6) {
       await sendMessage({
         chatId: ctx.chatId,
-        text: escapeMarkdownV2(
-          bt("live_call_header", lang) + "\n\n" + bt("live_call_hangup", lang),
-        ),
+        text: formatLiveCallActiveCard(lang),
         keyboard: buildLiveCallActiveKeyboard(lang),
       });
       return;
     }
     // Send scenario text as a NEW message (not edit) to preserve the menu for further interaction.
-    const scenarioText = buildPanicScenarioText(panicId, lang);
     await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(scenarioText),
+      text: formatPanicScenarioCard(panicId, lang),
       keyboard: buildEmergencyFollowUpKeyboard(lang, panicId),
     });
     return;
@@ -968,10 +966,9 @@ export async function handleCallback(
       }
       case "sent_code": {
         // Redirect to panic scenario 1 (sent OTP)
-        const scenarioText = buildPanicScenarioText(1, lang);
         await sendMessage({
           chatId: ctx.chatId,
-          text: escapeMarkdownV2(scenarioText),
+          text: formatPanicScenarioCard(1, lang),
           keyboard: buildEmergencyFollowUpKeyboard(lang, 1),
         });
         return;

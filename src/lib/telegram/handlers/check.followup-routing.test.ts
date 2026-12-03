@@ -828,8 +828,8 @@ describe("handleCheck follow-up routing", () => {
 
     expect(hoisted.runCheckCalls).toHaveLength(0);
     expect(hoisted.sentMessages).toHaveLength(1);
-    expect(hoisted.sentMessages[0].text).toContain("ПОЗВОНИТЕ В БАНК");
-    expect(hoisted.sentMessages[0].text).toContain("ЗАБЛОКИРУЙТЕ КАРТУ");
+    expect(hoisted.sentMessages[0].text).toContain("Позвоните в банк");
+    expect(hoisted.sentMessages[0].text).toContain("заблокируйте карту");
     expect(hoisted.sentMessages[0].text).not.toContain("Недостаточно данных");
   });
 

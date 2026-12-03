@@ -65,7 +65,7 @@ import {
   buildLiveCallActiveKeyboard,
   classifyEmergencyFollowUp,
   asLiveCallContext,
-  buildPanicScenarioText,
+  formatPanicScenarioCard,
   hasRecentEmergencyContext,
   withPanicContextData,
   type PanicScenarioId,
@@ -981,10 +981,10 @@ async function sendPanicRoute(
   });
   await sendMessage({
     chatId: ctx.chatId,
-    text: escapeMarkdownV2(
-      liveCallContext === undefined
-        ? buildPanicScenarioText(panicId, ctx.session.lang)
-        : buildPanicScenarioText(panicId, ctx.session.lang, { liveCallContext }),
+    text: formatPanicScenarioCard(
+      panicId,
+      ctx.session.lang,
+      liveCallContext === undefined ? undefined : { liveCallContext },
     ),
     keyboard:
       panicId === 6

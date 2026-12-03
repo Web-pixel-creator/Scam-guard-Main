@@ -1803,17 +1803,17 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
       ).flat();
       const expectedByVisibleLabel: Record<"ru" | "uz" | "en", Array<[RegExp, RegExp]>> = {
         ru: [
-          [/Передал код банка/u, /ПОЗВОНИТЕ В БАНК И ЗАБЛОКИРУЙТЕ КАРТУ/u],
+          [/Передал код банка/u, /Позвоните в банк и заблокируйте карту/u],
           [/APK/u, /ВКЛЮЧИТЕ АВИАРЕЖИМ/u],
           [/Перевёл деньги/u, /ЗАМОРОЗИТЬ ПЕРЕВОД/u],
         ],
         uz: [
-          [/Bank kodini aytdim/u, /BANKKA QO'NG'IROQ QILIB, KARTANI BLOKLANG/u],
+          [/Bank kodini aytdim/u, /Bankka qo'ng'iroq qilib, kartani bloklang/u],
           [/APK/u, /AVIAREJIMNI YOQING/u],
           [/Pul o'tkazdim/u, /O'TKAZMANI MUZLATISHNI SO'RANG/u],
         ],
         en: [
-          [/Shared bank code/u, /CALL YOUR BANK AND BLOCK THE CARD/u],
+          [/Shared bank code/u, /Call your bank and block the card/u],
           [/APK/u, /TURN ON AIRPLANE MODE/u],
           [/Transferred money/u, /ASK TO FREEZE THE TRANSFER/u],
         ],
@@ -2242,14 +2242,15 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
 
     expect(response.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
-    expect(h.sendCalls[0].text).toContain("Похоже, звонок рискованный");
-    expect(h.sendCalls[0].text).toContain("Я перезвоню");
+    expect(h.sendCalls[0].text).toContain("Мне сейчас звонят");
+    expect(h.sendCalls[0].text).toContain("Я перезвоню по официальному номеру");
+    expect(h.sendCalls[0].text).toContain("Положите трубку");
     expect(callbackData(h.sendCalls[0].keyboard)).toEqual([
       "livecall:hangup",
-      "livecall:what_to_say",
       "livecall:sent_code",
       "livecall:tell_family",
     ]);
+    expect(callbackData(h.sendCalls[0].keyboard)).not.toContain("livecall:what_to_say");
     expect(callbackData(h.sendCalls[0].keyboard)).not.toContain("livecall:call_bank");
 
     loadLatestSessionUpsert(userId);
@@ -2952,14 +2953,8 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.answerCalls).toEqual(["cb-panic-6"]);
     expect(h.sendCalls).toHaveLength(1);
     const data = callbackData(h.sendCalls[0].keyboard);
-    expect(data).toEqual(
-      expect.arrayContaining([
-        "livecall:hangup",
-        "livecall:what_to_say",
-        "livecall:sent_code",
-        "livecall:tell_family",
-      ]),
-    );
+    expect(data).toEqual(["livecall:hangup", "livecall:sent_code", "livecall:tell_family"]);
+    expect(data).not.toContain("livecall:what_to_say");
     expect(data).not.toContain("livecall:call_bank");
   });
 

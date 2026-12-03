@@ -43,6 +43,7 @@ import {
   buildLiveCallActiveKeyboard,
   buildPanicMenuText,
   buildPanicKeyboardPage1,
+  formatLiveCallActiveCard,
   withPanicContextData,
 } from "@/lib/telegram/emergency";
 import { escapeMarkdownV2, sendMessage, type InlineKeyboard } from "@/lib/telegram/api.server";
@@ -137,7 +138,7 @@ async function startLiveCallCopilot(ctx: HandlerCtx): Promise<void> {
   });
   await sendMessage({
     chatId: ctx.chatId,
-    text: escapeMarkdownV2(bt("live_call_header", lang) + "\n\n" + bt("live_call_hangup", lang)),
+    text: formatLiveCallActiveCard(lang),
     keyboard: buildLiveCallActiveKeyboard(lang),
   });
 }

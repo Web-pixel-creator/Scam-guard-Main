@@ -16,7 +16,7 @@
 // save evidence → report.
 
 import type { Lang } from "@/lib/i18n";
-import type { InlineKeyboard } from "@/lib/telegram/api.server";
+import { escapeMarkdownV2, type InlineKeyboard } from "@/lib/telegram/api.server";
 import { VERIFIED_CONTACTS, type VerifiedContact } from "@/lib/risk/verified-contacts";
 import { bt } from "@/lib/telegram/bot-i18n";
 
@@ -1281,40 +1281,37 @@ function buildLiveCallCompactCard(lang: Lang, context: LiveCallContext): string[
 const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
   1: {
     ru: [
-      "⚡ ПОЗВОНИТЕ В БАНК И ЗАБЛОКИРУЙТЕ КАРТУ",
-      "",
+      "Позвоните в банк и заблокируйте карту.",
       SCENARIO_HUMAN_CUES[1]!.ru,
       "",
-      "Сделайте сейчас:",
+      "Сделайте по порядку:",
       "1. Заблокируйте карту и онлайн-банк.",
       "2. Смените пароль банка и Telegram с другого устройства.",
       "3. Сохраните переписку и больше ничего не отправляйте.",
       "",
-      "Нужны номера или полный план — нажмите кнопки ниже.",
+      "Номера банков и полный план — в кнопках ниже.",
     ],
     uz: [
-      "⚡ BANKKA QO'NG'IROQ QILIB, KARTANI BLOKLANG",
-      "",
+      "Bankka qo'ng'iroq qilib, kartani bloklang.",
       SCENARIO_HUMAN_CUES[1]!.uz,
       "",
-      "Hozir qiling:",
+      "Ketma-ket bajaring:",
       "1. Karta va onlayn-bankni bloklang.",
       "2. Bank va Telegram parollarini boshqa qurilmadan almashtiring.",
       "3. Yozishmani saqlang va boshqa hech narsa yubormang.",
       "",
-      "Raqamlar yoki to'liq reja kerak bo'lsa, pastdagi tugmalarni bosing.",
+      "Bank raqamlari va to'liq reja — pastdagi tugmalarda.",
     ],
     en: [
-      "⚡ CALL YOUR BANK AND BLOCK THE CARD",
-      "",
+      "Call your bank and block the card.",
       SCENARIO_HUMAN_CUES[1]!.en,
       "",
-      "Do this now:",
+      "Do this in order:",
       "1. Block the card and online banking.",
       "2. Change bank and Telegram passwords from another device.",
       "3. Save the chat and send nothing else.",
       "",
-      "For numbers or the full plan, use the buttons below.",
+      "Bank numbers and the full plan are in the buttons below.",
     ],
   },
   2: {
@@ -1867,6 +1864,184 @@ export function buildPanicScenarioText(
   return [PANIC_MENU_TITLES[id][lang], "", ...compact].join("\n");
 }
 
+function mdBold(text: string): string {
+  return `*${escapeMarkdownV2(text)}*`;
+}
+
+function mdQuoteBold(text: string): string {
+  return `>*${escapeMarkdownV2(text)}*`;
+}
+
+function getBankCodeQuickContactLines(lang: Lang): string[] {
+  const uzcardShort = VERIFIED_CONTACTS.find(
+    (c) => c.orgType === "payment_system" && c.normalized === "1257",
+  );
+  const uzcardPhone = VERIFIED_CONTACTS.find(
+    (c) => c.orgType === "payment_system" && c.normalized === "+998712002828",
+  );
+  const humoPhone = VERIFIED_CONTACTS.find(
+    (c) => c.orgType === "payment_system" && c.normalized === "+998788888585",
+  );
+  const police = VERIFIED_CONTACTS.find((c) => c.normalized === "102");
+
+  const cardBackHint: Record<Lang, string> = {
+    ru: "• Номер на обороте карты или в приложении банка",
+    uz: "• Karta orqasidagi yoki bank ilovasidagi raqam",
+    en: "• The number on the back of your card or in your bank app",
+  };
+
+  const lines: string[] = [cardBackHint[lang]];
+  const uzcardNumbers = [uzcardShort?.display, uzcardPhone?.display].filter(Boolean).join(", ");
+  if (uzcardNumbers) {
+    const uzcardName = uzcardShort?.org[lang] ?? uzcardPhone?.org[lang] ?? "UZCARD";
+    lines.push(`• ${uzcardName} — ${uzcardNumbers}`);
+  }
+  if (humoPhone) {
+    lines.push(`• ${humoPhone.org[lang]} — ${humoPhone.display}`);
+  }
+  if (police) {
+    lines.push(`• ${police.org[lang]} — ${police.display}`);
+  }
+  return lines;
+}
+
+/**
+ * Formatted MarkdownV2 card for the active live-call screen ("Мне сейчас звонят").
+ * Uses standard Telegram sendMessage formatting (bold + native blockquote + blank
+ * lines for breathing room) so it renders reliably on older Android clients too.
+ */
+export function formatLiveCallActiveCard(lang: Lang): string {
+  const copy: Record<
+    Lang,
+    { title: string; intro: string; phrase: string; action: string; warning: string }
+  > = {
+    ru: {
+      title: "Мне сейчас звонят",
+      intro: "Скажите:",
+      phrase: "Я перезвоню по официальному номеру.",
+      action: "Положите трубку.",
+      warning: "Не называйте коды, PIN, CVV и не переводите деньги.",
+    },
+    uz: {
+      title: "Hozir qo'ng'iroq qilishyapti",
+      intro: "Shunday deng:",
+      phrase: "Rasmiy raqamga o'zim qo'ng'iroq qilaman.",
+      action: "Go'shakni qo'ying.",
+      warning: "Kod, PIN, CVV aytmang va pul o'tkazmang.",
+    },
+    en: {
+      title: "Someone is calling me now",
+      intro: "Say:",
+      phrase: "I'll call back using the official number.",
+      action: "Hang up.",
+      warning: "Don't share codes, PIN, CVV, or transfer money.",
+    },
+  };
+  const c = copy[lang];
+  return [
+    mdBold(c.title),
+    "",
+    escapeMarkdownV2(c.intro),
+    "",
+    mdQuoteBold(c.phrase),
+    "",
+    `${mdBold(c.action)} ${escapeMarkdownV2(c.warning)}`,
+  ].join("\n");
+}
+
+function formatBankCodeEmergencyCard(lang: Lang): string {
+  const copy: Record<
+    Lang,
+    {
+      title: string;
+      firstAction: string;
+      cue: string;
+      stepsTitle: string;
+      step1: string;
+      step2: string;
+      step3Prefix: string;
+      step3Bold: string;
+      step3Suffix: string;
+      contactsTitle: string;
+      footer: string;
+    }
+  > = {
+    ru: {
+      title: "Передал код банка",
+      firstAction: "Позвоните в банк и заблокируйте карту.",
+      cue: SCENARIO_HUMAN_CUES[1]!.ru,
+      stepsTitle: "Сделайте по порядку:",
+      step1: "1. Заблокируйте карту и онлайн-банк.",
+      step2: "2. Смените пароль банка и Telegram с другого устройства.",
+      step3Prefix: "3. Сохраните переписку и ",
+      step3Bold: "больше ничего не отправляйте",
+      step3Suffix: ".",
+      contactsTitle: "Куда звонить:",
+      footer: "Номера банков и полный план — в кнопках ниже.",
+    },
+    uz: {
+      title: "Bank kodini aytdim",
+      firstAction: "Bankka qo'ng'iroq qilib, kartani bloklang.",
+      cue: SCENARIO_HUMAN_CUES[1]!.uz,
+      stepsTitle: "Ketma-ket bajaring:",
+      step1: "1. Karta va onlayn-bankni bloklang.",
+      step2: "2. Bank va Telegram parollarini boshqa qurilmadan almashtiring.",
+      step3Prefix: "3. Yozishmani saqlang va ",
+      step3Bold: "boshqa hech narsa yubormang",
+      step3Suffix: ".",
+      contactsTitle: "Qayerga qo'ng'iroq qilish:",
+      footer: "Bank raqamlari va to'liq reja — pastdagi tugmalarda.",
+    },
+    en: {
+      title: "Shared bank code",
+      firstAction: "Call your bank and block the card.",
+      cue: SCENARIO_HUMAN_CUES[1]!.en,
+      stepsTitle: "Do this in order:",
+      step1: "1. Block the card and online banking.",
+      step2: "2. Change bank and Telegram passwords from another device.",
+      step3Prefix: "3. Save the chat and ",
+      step3Bold: "send nothing else",
+      step3Suffix: ".",
+      contactsTitle: "Where to call:",
+      footer: "Bank numbers and the full plan are in the buttons below.",
+    },
+  };
+  const c = copy[lang];
+  const contactLines = getBankCodeQuickContactLines(lang).map((line) => escapeMarkdownV2(line));
+  return [
+    mdBold(c.title),
+    "",
+    mdBold(c.firstAction),
+    escapeMarkdownV2(c.cue),
+    "",
+    mdBold(c.stepsTitle),
+    escapeMarkdownV2(c.step1),
+    escapeMarkdownV2(c.step2),
+    `${escapeMarkdownV2(c.step3Prefix)}${mdBold(c.step3Bold)}${escapeMarkdownV2(c.step3Suffix)}`,
+    "",
+    mdBold(c.contactsTitle),
+    ...contactLines,
+    "",
+    escapeMarkdownV2(c.footer),
+  ].join("\n");
+}
+
+/**
+ * Format a panic scenario card as ready-to-send MarkdownV2 text.
+ * Scenario 1 ("Передал код банка") uses calm structured typography with bold
+ * first action and plain clickable verified phone numbers (never monospace code).
+ */
+export function formatPanicScenarioCard(
+  id: PanicScenarioId,
+  lang: Lang,
+  options: PanicScenarioTextOptions = {},
+): string {
+  if (id === 1) {
+    return formatBankCodeEmergencyCard(lang);
+  }
+  return escapeMarkdownV2(buildPanicScenarioText(id, lang, options));
+}
+
 function withScenarioHumanCue(steps: string[], id: PanicScenarioId, lang: Lang): string[] {
   const cue = SCENARIO_HUMAN_CUES[id]?.[lang];
   if (!cue || steps.length === 0) return steps;
@@ -2002,17 +2177,10 @@ export function buildLiveCallActiveKeyboard(lang: Lang): InlineKeyboard {
     ],
     [
       {
-        text: bt("btn_live_what_to_say", lang),
-        callback_data: `${LIVE_CALL_CB_PREFIX}what_to_say`,
-        style: "primary",
-      },
-      {
         text: bt("btn_live_sent_code", lang),
         callback_data: `${LIVE_CALL_CB_PREFIX}sent_code`,
         style: "danger",
       },
-    ],
-    [
       {
         text: bt("btn_live_tell_family", lang),
         callback_data: `${LIVE_CALL_CB_PREFIX}tell_family`,

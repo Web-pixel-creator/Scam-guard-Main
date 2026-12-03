@@ -774,9 +774,9 @@ export const bot_dict: BotDict = {
     en: "👪 Call someone trusted as a helper, not as a judge.\n\nRead or send them this:\n“Someone called claiming to be my bank/support and rushed me. I am worried. Please stay with me for 5 minutes and help me call the bank using an official number.”\n\nDo not forward SMS codes, PINs, CVVs, passwords, or card photos. You can show the chat without codes.",
   },
   btn_live_hangup: {
-    ru: "✅ Я положил трубку",
-    uz: "✅ Go'shakni qo'ydim",
-    en: "✅ I hung up",
+    ru: "Я положил трубку",
+    uz: "Go'shakni qo'ydim",
+    en: "I hung up",
   },
   btn_live_what_to_say: {
     ru: "\u{1F4AC} \u0427\u0442\u043E \u0441\u043A\u0430\u0437\u0430\u0442\u044C?",
@@ -789,14 +789,14 @@ export const bot_dict: BotDict = {
     en: "\u{1F4DE} Call the bank",
   },
   btn_live_sent_code: {
-    ru: "📱 Передал код банка",
-    uz: "📱 Bank kodini aytdim",
-    en: "📱 Shared bank code",
+    ru: "Передал код банка",
+    uz: "Bank kodini aytdim",
+    en: "Shared bank code",
   },
   btn_live_tell_family: {
-    ru: "\u{1F46A} \u041F\u043E\u0437\u0432\u0430\u0442\u044C \u0431\u043B\u0438\u0437\u043A\u043E\u0433\u043E",
-    uz: "\u{1F46A} Yaqinni chaqirish",
-    en: "\u{1F46A} Call someone trusted",
+    ru: "Позвать близкого",
+    uz: "Yaqinni chaqirish",
+    en: "Alert family",
   },
 
   // ── "Why" explanation button (Sprint 3.5) ─────────────────────────────────
