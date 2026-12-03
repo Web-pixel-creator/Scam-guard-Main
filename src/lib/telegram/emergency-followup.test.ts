@@ -519,6 +519,8 @@ describe("Emergency Copilot v2 follow-up routing", () => {
       const card = formatPanicScenarioCard(1, lang);
       expect(card).toContain(expectedAction);
       expect(card).toContain("1257");
+      expect(card).toContain("\\+998712002828");
+      expect(card).toContain("\\+998788888585");
       expect(card).toContain("102");
       expect(card).not.toContain("`");
     }

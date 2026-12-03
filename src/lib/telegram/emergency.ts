@@ -1891,13 +1891,15 @@ function getBankCodeQuickContactLines(lang: Lang): string[] {
   };
 
   const lines: string[] = [cardBackHint[lang]];
-  const uzcardNumbers = [uzcardShort?.display, uzcardPhone?.display].filter(Boolean).join(", ");
+  // Use normalized E.164 (`+998712002828`) for full phone numbers so Telegram
+  // Android auto-links them as tappable dialer links in standard sendMessage.
+  const uzcardNumbers = [uzcardShort?.display, uzcardPhone?.normalized].filter(Boolean).join(", ");
   if (uzcardNumbers) {
     const uzcardName = uzcardShort?.org[lang] ?? uzcardPhone?.org[lang] ?? "UZCARD";
     lines.push(`• ${uzcardName} — ${uzcardNumbers}`);
   }
   if (humoPhone) {
-    lines.push(`• ${humoPhone.org[lang]} — ${humoPhone.display}`);
+    lines.push(`• ${humoPhone.org[lang]} — ${humoPhone.normalized}`);
   }
   if (police) {
     lines.push(`• ${police.org[lang]} — ${police.display}`);
