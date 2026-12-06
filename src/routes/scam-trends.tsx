@@ -17,7 +17,7 @@ const COPY = {
     asideTitle: "Осторожно: тренд не равен обвинению",
     asideText:
       "Даже если сообщение похоже на одну из схем, итог зависит от конкретного текста, ссылки, номера и того, что вас просят сделать.",
-    updated: "Обновлено: июль 2026",
+    updated: "Обновлено: декабрь 2026",
   },
   uz: {
     eyebrow: "Sxemalar xaritasi",
@@ -26,7 +26,7 @@ const COPY = {
     asideTitle: "Ehtiyot: trend ayblov emas",
     asideText:
       "Xabar sxemaga o‘xshasa ham, yakuniy baho aniq matn, havola, raqam va sizdan nima so‘ralganiga bog‘liq.",
-    updated: "Yangilangan: iyul 2026",
+    updated: "Yangilangan: dekabr 2026",
   },
   en: {
     eyebrow: "Scheme map",
@@ -35,7 +35,7 @@ const COPY = {
     asideTitle: "Careful: a trend is not an accusation",
     asideText:
       "Even if a message resembles a scheme, the verdict depends on the exact text, link, number and requested action.",
-    updated: "Updated: July 2026",
+    updated: "Updated: December 2026",
   },
 } as const;
 

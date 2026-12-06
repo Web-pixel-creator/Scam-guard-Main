@@ -70,8 +70,16 @@ const TYPE_LABELS: Record<string, { ru: string; uz: string; en: string }> = {
   telegram: { ru: "Telegram", uz: "Telegram", en: "Telegram" },
   url: { ru: "Ссылка", uz: "Havola", en: "Link" },
   text: { ru: "Текст сообщения", uz: "Xabar matni", en: "Message text" },
+  payment: { ru: "Платёж / перевод", uz: "To‘lov / o‘tkazma", en: "Payment / transfer" },
+  apk: { ru: "Файл / APK", uz: "Fayl / APK", en: "File / APK" },
   unknown: { ru: "Запрос", uz: "So‘rov", en: "Input" },
 };
+
+const SPEECH_UNAVAILABLE = {
+  ru: "Озвучивание недоступно в этом браузере.",
+  uz: "Bu brauzerda ovoz chiqarib o‘qish ishlamaydi.",
+  en: "Read aloud is unavailable in this browser.",
+} as const;
 
 const PASSPORT_CONTEXT_REASON_CODES = new Set<ReasonCode>([
   "valid_uz_phone",
@@ -102,23 +110,34 @@ export function RiskResultCard({ result }: { result: CheckResult }) {
     ? result.reasons.filter((reason) => !PASSPORT_CONTEXT_REASON_CODES.has(reason))
     : result.reasons;
 
-  // "Read aloud" — Web Speech API. Cleans up on unmount and on result change.
+  // "Read aloud" — Web Speech API. Cleans up on unmount and on result/lang change.
   const [speaking, setSpeaking] = useState(false);
+  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
   useEffect(() => {
+    setSpeaking(false);
+    setSpeechNotice(null);
     return () => {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
     };
-  }, [result]);
+  }, [result, lang]);
 
   const speak = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (
+      typeof window === "undefined" ||
+      !("speechSynthesis" in window) ||
+      typeof SpeechSynthesisUtterance === "undefined"
+    ) {
+      setSpeechNotice(SPEECH_UNAVAILABLE[lang]);
+      return;
+    }
     if (speaking) {
       window.speechSynthesis.cancel();
       setSpeaking(false);
       return;
     }
+    setSpeechNotice(null);
     const verdict = t(s.key as never, lang);
     const whatToDo = { ru: "Что делать:", uz: "Nima qilish kerak:", en: "What to do:" }[lang];
     const parts = [
@@ -130,7 +149,12 @@ export function RiskResultCard({ result }: { result: CheckResult }) {
     utter.lang = { ru: "ru-RU", uz: "uz-UZ", en: "en-US" }[lang];
     utter.rate = 0.95;
     utter.onend = () => setSpeaking(false);
-    utter.onerror = () => setSpeaking(false);
+    utter.onerror = (event) => {
+      setSpeaking(false);
+      if (event.error !== "canceled" && event.error !== "interrupted") {
+        setSpeechNotice(SPEECH_UNAVAILABLE[lang]);
+      }
+    };
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utter);
     setSpeaking(true);
@@ -167,8 +191,10 @@ export function RiskResultCard({ result }: { result: CheckResult }) {
         </div>
       </div>
 
-      {result.type === "text" ? (
-        <blockquote className="vp-report-quote">{result.display}</blockquote>
+      {result.type === "text" || result.type === "payment" ? (
+        <blockquote className="vp-report-quote">
+          <span>{result.display}</span>
+        </blockquote>
       ) : (
         <p className="vp-report-display" translate="no">
           {result.display}
@@ -186,6 +212,11 @@ export function RiskResultCard({ result }: { result: CheckResult }) {
           ? { ru: "Остановить чтение", uz: "O‘qishni to‘xtatish", en: "Stop reading" }[lang]
           : { ru: "Прочитать вслух", uz: "Ovoz chiqarib o‘qish", en: "Read aloud" }[lang]}
       </PillButton>
+      {speechNotice && (
+        <p className="vp-report-speak-note" role="status" aria-live="polite">
+          {speechNotice}
+        </p>
+      )}
 
       {passport && <RiskPassportPanel passport={passport} />}
 

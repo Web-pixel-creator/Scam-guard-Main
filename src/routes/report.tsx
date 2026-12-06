@@ -15,6 +15,7 @@ import { useLang } from "@/lib/lang-context";
 import { t } from "@/lib/i18n";
 import { isOffline, offlineMessage, safeClientErrorReason } from "@/lib/client-error";
 import { submitReport } from "@/lib/report.functions";
+import { prepareWebReport } from "@/lib/web-report-input";
 
 const reportSearchSchema = z.object({ v: z.string().optional() });
 
@@ -49,24 +50,23 @@ function ReportPage() {
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<"description" | "amount" | null>(null);
   const submit = useServerFn(submitReport);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
-    setLoading(true);
     setError(null);
+    const prepared = prepareWebReport({ value, description: desc, amount, lang, scamType, city });
+    if (!prepared.ok) {
+      setFieldError(prepared.field);
+      document.getElementById(prepared.field === "description" ? "d" : "a")?.focus();
+      return;
+    }
+    setFieldError(null);
+    setLoading(true);
     try {
-      const r = await submit({
-        data: {
-          value: value.trim().slice(0, 500),
-          description: desc.trim().slice(0, 5000),
-          scamType: scamType.trim() || undefined,
-          city: city.trim() || undefined,
-          amountLostUzs: amount ? Number(amount.replace(/\D/g, "")) || undefined : undefined,
-          lang,
-        },
-      });
+      const r = await submit({ data: prepared.data });
       if (r.ok) setDone(true);
       // The server returns codes, never text for people.
       else if (r.error === "rate_limited") {
@@ -98,9 +98,9 @@ function ReportPage() {
       en: "Every report is moderated. Do not include other people's personal data.",
     },
     value: {
-      ru: "Номер, Telegram, ссылка или короткий текст",
-      uz: "Raqam, Telegram, havola yoki qisqa matn",
-      en: "Number, Telegram, link or short text",
+      ru: "Номер, Telegram или ссылка (если есть)",
+      uz: "Raqam, Telegram yoki havola (bo‘lsa)",
+      en: "Number, Telegram or link (if available)",
     },
     desc: { ru: "Что произошло", uz: "Nima sodir bo‘ldi", en: "What happened" },
     scam: {
@@ -152,17 +152,17 @@ function ReportPage() {
 
   const how = {
     ru: [
-      ["Укажите контакт", "Номер, Telegram, ссылку или короткий текст."],
+      ["Есть номер или ссылка?", "Добавьте их. Если нет — достаточно описания."],
       ["Опишите, что произошло", "Пара предложений — без чужих личных данных."],
       ["Модератор проверит вручную", "Публичная метка появится только после модерации."],
     ],
     uz: [
-      ["Kontaktni ko‘rsating", "Raqam, Telegram, havola yoki qisqa matn."],
+      ["Raqam yoki havola bormi?", "Bo‘lsa, kiriting. Bo‘lmasa, nima bo‘lganini yozing."],
       ["Nima bo‘lganini yozing", "Bir-ikki gap — boshqalarning shaxsiy ma’lumotlarisiz."],
       ["Moderator qo‘lda tekshiradi", "Ommaviy belgi faqat moderatsiyadan keyin chiqadi."],
     ],
     en: [
-      ["Add the contact", "A number, Telegram, link or short text."],
+      ["Have a number or link?", "Include it if you have one. A description is enough."],
       ["Describe what happened", "A couple of sentences — no other people's personal data."],
       ["A moderator reviews it", "A public label appears only after moderation."],
     ],
@@ -232,7 +232,6 @@ function ReportPage() {
               <label htmlFor="v">{labels.value[lang]}</label>
               <input
                 id="v"
-                required
                 maxLength={500}
                 disabled={loading}
                 value={value}
@@ -246,15 +245,31 @@ function ReportPage() {
               <label htmlFor="d">{labels.desc[lang]}</label>
               <textarea
                 id="d"
+                aria-invalid={fieldError === "description" || undefined}
+                aria-describedby={fieldError === "description" ? "report-desc-error" : undefined}
                 required
                 minLength={5}
                 maxLength={5000}
                 rows={6}
                 disabled={loading}
                 value={desc}
-                onChange={(e) => setDesc(e.target.value)}
+                onChange={(e) => {
+                  setDesc(e.target.value);
+                  if (fieldError === "description") setFieldError(null);
+                }}
                 className="vp-input"
               />
+              {fieldError === "description" && (
+                <p id="report-desc-error" role="alert">
+                  {
+                    {
+                      ru: "Опишите случай хотя бы в пяти символах, не считая пробелов по краям.",
+                      uz: "Nima bo‘lganini kamida 5 ta belgi bilan yozing.",
+                      en: "Describe what happened in at least 5 characters.",
+                    }[lang]
+                  }
+                </p>
+              )}
             </div>
 
             <div className="vp-field-row">
@@ -286,12 +301,29 @@ function ReportPage() {
               <label htmlFor="a">{labels.amount[lang]}</label>
               <input
                 id="a"
-                inputMode="numeric"
+                inputMode="decimal"
+                maxLength={80}
+                aria-invalid={fieldError === "amount" || undefined}
+                aria-describedby={fieldError === "amount" ? "report-amount-error" : undefined}
                 disabled={loading}
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  if (fieldError === "amount") setFieldError(null);
+                }}
                 className="vp-input"
               />
+              {fieldError === "amount" && (
+                <p id="report-amount-error" role="alert">
+                  {
+                    {
+                      ru: "Укажите одну сумму в целых сумах, от 0 до 10 млрд. Например: 12 500. Если не знаете сумму, оставьте поле пустым.",
+                      uz: "0 dan 10 milliardgacha bo‘lgan summani butun so‘mda yozing. Masalan: 12 500. Bilmasangiz, bo‘sh qoldiring.",
+                      en: "Enter one whole UZS amount from 0 to 10 billion, for example 12,500. Leave it blank if unknown.",
+                    }[lang]
+                  }
+                </p>
+              )}
             </div>
 
             {error && (

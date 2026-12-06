@@ -32,6 +32,7 @@ import {
 } from "@/lib/admin.functions";
 import { getAdminAuthPolicy } from "@/lib/admin-auth.functions";
 import { adminSessionDestination } from "@/lib/admin-mfa-flow";
+import { formatReportedLoss } from "@/lib/report-boundary";
 import { ReasonTimeline } from "@/components/ReasonTimeline";
 import {
   operatorQueuePriority,
@@ -485,7 +486,7 @@ function AdminPage() {
                         formatDateTime(
                           r.target_last_report_at ?? r.target_last_seen_at ?? r.created_at,
                         ),
-                        `ущерб ${formatLoss(r.amount_lost_uzs)}`,
+                        `ущерб ${formatReportedLoss(r.amount_lost_uzs)}`,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -877,7 +878,7 @@ function ReportDetailDialog({
               <dl className="grid grid-cols-1 gap-[1px] border border-[#E2E0D8] bg-[#E2E0D8] sm:grid-cols-2">
                 <ReportFact label="Тип схемы" value={report.scam_type ?? "не указан"} />
                 <ReportFact label="Город / регион" value={report.city ?? "не указан"} />
-                <ReportFact label="Ущерб" value={formatLoss(report.amount_lost_uzs)} />
+                <ReportFact label="Ущерб" value={formatReportedLoss(report.amount_lost_uzs)} />
                 <ReportFact label="Язык" value={labelLanguage(report.language)} />
                 <ReportFact label="Когда поступило" value={formatDateTime(report.created_at)} />
                 <ReportFact
@@ -1384,11 +1385,6 @@ function pluralRu(value: number) {
   if (mod10 === 1 && mod100 !== 11) return "сигнал";
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "сигнала";
   return "сигналов";
-}
-
-function formatLoss(value?: number | null) {
-  if (!value || !Number.isFinite(value) || value <= 0) return "не указан";
-  return `${Math.round(value).toLocaleString("ru-RU")} UZS`;
 }
 
 function formatDateTime(value?: string | null) {

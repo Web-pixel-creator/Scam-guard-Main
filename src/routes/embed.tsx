@@ -6,6 +6,7 @@ import { PageHero, Pill, PillButton } from "@/components/viper/kit";
 
 import {
   buildEmbedIframeSnippet,
+  buildEmbedWidgetPath,
   buildEmbedWidgetUrl,
   EMBED_WIDGET_HEIGHT,
 } from "@/lib/embed-widget";
@@ -37,6 +38,10 @@ function EmbedPage() {
     setWidgetLang(lang);
   }, [lang]);
 
+  const relativePreviewUrl = useMemo(
+    () => buildEmbedWidgetPath({ lang: widgetLang, partner }),
+    [partner, widgetLang],
+  );
   const snippet = useMemo(
     () => (origin ? buildEmbedIframeSnippet(origin, { lang: widgetLang, partner }) : ""),
     [origin, partner, widgetLang],
@@ -45,6 +50,7 @@ function EmbedPage() {
     () => (origin ? buildEmbedWidgetUrl(origin, { lang: widgetLang, partner }) : ""),
     [origin, partner, widgetLang],
   );
+  const resolvedPreviewUrl = previewUrl || relativePreviewUrl;
 
   async function copySnippet() {
     if (!snippet) return;
@@ -94,7 +100,7 @@ function EmbedPage() {
             ))}
           </ul>
           <div className="vp-actions">
-            <Pill href={previewUrl || "#"} external icon={<ArrowSquareOut weight="bold" />}>
+            <Pill href={resolvedPreviewUrl} external icon={<ArrowSquareOut weight="bold" />}>
               {{ ru: "Открыть виджет", uz: "Vidjetni ochish", en: "Open widget" }[lang]}
             </Pill>
             <Pill to="/check" tone="outline">
@@ -175,24 +181,19 @@ function EmbedPage() {
             </PillButton>
 
             <div className="vp-embed-preview">
-              {previewUrl ? (
-                <iframe
-                  src={previewUrl}
-                  title={
-                    {
-                      ru: "Предпросмотр виджета Ishonch Guard",
-                      uz: "Ishonch Guard vidjetini oldindan ko‘rish",
-                      en: "Ishonch Guard widget preview",
-                    }[lang]
-                  }
-                  width="100%"
-                  height={EMBED_WIDGET_HEIGHT}
-                  loading="lazy"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                />
-              ) : (
-                <div aria-hidden="true" />
-              )}
+              <iframe
+                src={resolvedPreviewUrl}
+                title={
+                  {
+                    ru: "Предпросмотр виджета Ishonch Guard",
+                    uz: "Ishonch Guard vidjetini oldindan ko‘rish",
+                    en: "Ishonch Guard widget preview",
+                  }[lang]
+                }
+                width="100%"
+                height={EMBED_WIDGET_HEIGHT}
+                referrerPolicy="strict-origin-when-cross-origin"
+              />
             </div>
           </div>
         </div>
