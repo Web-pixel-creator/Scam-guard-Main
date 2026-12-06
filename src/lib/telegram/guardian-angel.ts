@@ -2,8 +2,9 @@ import type { InputType } from "@/lib/risk/detect";
 import type { ReasonCode } from "@/lib/risk/rules";
 import { VERIFIED_CONTACTS } from "@/lib/risk/verified-contacts";
 import type { Lang } from "@/lib/i18n";
+import { apkBankCallGuide } from "@/lib/telegram/apk-bank-call";
 import type { RunCheckResult } from "@/lib/risk/check-core";
-import type { InlineKeyboard } from "@/lib/telegram/api.server";
+import { escapeMarkdownV2, type InlineKeyboard } from "@/lib/telegram/api.server";
 import type { ReportDraft } from "@/lib/telegram/session.server";
 
 const RECENT_GUARDIAN_WINDOW_MS = 30 * 60 * 1000;
@@ -22,6 +23,8 @@ const NEXT_RE =
 export const GUARDIAN_CB = {
   next: "guardian:next",
   done: "guardian:done",
+  bankReached: "guardian:bank_reached",
+  bankNotReached: "guardian:bank_not_reached",
   safeCall: "guardian:safe_call",
   fullPlan: "guardian:full_plan",
 } as const;
@@ -42,7 +45,6 @@ type GuardianContext =
   | "bank"
   | "card"
   | "money_request"
-  | "money"
   | "telegram"
   | "qr"
   | "crypto"
@@ -121,10 +123,23 @@ function contextOf(snapshot: GuardianAngelSnapshot): GuardianContext {
   if (hasReason(snapshot, VIOLENCE_SAFETY_REASONS)) return "violence_safety";
   if (hasReason(snapshot, PHYSICAL_SAFETY_REASONS)) return "physical_safety";
   if (snapshot.type === "apk" || hasReason(snapshot, APK_REASONS)) return "apk";
-  if (hasReason(snapshot, MONEY_REQUEST_REASONS) && !hasReason(snapshot, MONEY_REASONS)) {
+  // Explicit card-detail / CVV phishing (e.g. fake payout SMS with a sum)
+  // takes precedence over generic `type === "payment"` unless a transfer was requested.
+  if (
+    hasReason(snapshot, CARD_REASONS) &&
+    !hasReason(snapshot, MONEY_REQUEST_REASONS) &&
+    !hasReason(snapshot, MONEY_REASONS)
+  ) {
+    return "card";
+  }
+  // Risk signals describe a request, not proof that a transfer took place.
+  if (
+    snapshot.type === "payment" ||
+    hasReason(snapshot, MONEY_REQUEST_REASONS) ||
+    hasReason(snapshot, MONEY_REASONS)
+  ) {
     return "money_request";
   }
-  if (snapshot.type === "payment" || hasReason(snapshot, MONEY_REASONS)) return "money";
   if (hasReason(snapshot, CARD_REASONS)) return "card";
   if (hasReason(snapshot, BANK_REASONS)) return "bank";
   if (snapshot.type === "telegram" || hasReason(snapshot, TELEGRAM_REASONS)) return "telegram";
@@ -137,11 +152,7 @@ function shouldShowSafeCallButton(snapshot?: GuardianAngelSnapshot): boolean {
   if (!snapshot) return true;
   const context = contextOf(snapshot);
   return (
-    context === "apk" ||
-    context === "bank" ||
-    context === "card" ||
-    context === "money_request" ||
-    context === "money"
+    context === "apk" || context === "bank" || context === "card" || context === "money_request"
   );
 }
 
@@ -178,12 +189,11 @@ function primaryStep(snapshot: GuardianAngelSnapshot, lang: Lang): string {
         "javob bermang yoki uchrashuvga rozi bo'lmang, xavfsiz joyga o'ting va 102 ga qo'ng'iroq qiling",
       physical_safety:
         "xavfli topshiriqni bajarmang, buyum yoki joydan uzoqlashib xavfsiz joyga o'ting va 102 ga qo'ng'iroq qiling",
-      apk: "telefonni ajrating: aviarejimni yoqing va bankka boshqa qurilmadan qo'ng'iroq qiling",
+      apk: "ilovani o‘rnatmang. O‘rnatib qo‘ydingizmi? Parvoz rejimini yoqing, Wi-Fi’ni o‘chiring va bankka boshqa telefondan qo‘ng‘iroq qiling",
       bank: "bankka faqat rasmiy raqam orqali qo'ng'iroq qiling va hisobni tekshirtiring",
-      card: "kartani darhol bloklang va oxirgi operatsiyalarni tekshiring",
+      card: "karta ma’lumotlarini yoki SMS kodini sizga yuborilgan havolada kiritmang",
       money_request:
         "pul o'tkazmang; muloqotni tugating va oluvchi hamda to'lov sababini mustaqil tekshiring",
-      money: "bankka qo'ng'iroq qilib o'tkazmani muzlatish yoki e'tiroz bildirishni so'rang",
       telegram: "Telegramdagi noma'lum seanslarni yoping va ikki bosqichli parolni yoqing",
       qr: "QR orqali kirishni to'xtating va Telegram/SMS kodini kiritmang",
       crypto: "wallet ulashni, kod kiritishni yoki komissiya to'lashni to'xtating",
@@ -196,12 +206,11 @@ function primaryStep(snapshot: GuardianAngelSnapshot, lang: Lang): string {
       violence_safety: "do not reply or agree to meet; move somewhere safe and call 102",
       physical_safety:
         "do not carry out the dangerous task; move away from the object or place to somewhere safe and call 102",
-      apk: "isolate the phone: turn on airplane mode and call the bank from another device",
+      apk: "don’t install the app. Already installed it? Turn on airplane mode, switch off Wi-Fi and call your bank from another phone",
       bank: "call the bank only using an official number and ask them to check the account",
-      card: "block the card now and check the latest transactions",
+      card: "don’t enter card details or SMS codes through the link you were sent",
       money_request:
         "do not transfer money; end the conversation and independently verify the recipient and payment reason",
-      money: "call the bank and ask to freeze or dispute the transfer",
       telegram: "terminate unknown Telegram sessions and enable two-step verification",
       qr: "stop the QR login flow and do not enter Telegram or SMS codes",
       crypto: "stop wallet connects, code entry, and any fee payment",
@@ -214,12 +223,11 @@ function primaryStep(snapshot: GuardianAngelSnapshot, lang: Lang): string {
       "не отвечайте и не соглашайтесь на встречу, перейдите в безопасное место и позвоните 102",
     physical_safety:
       "не выполняйте опасное задание, отойдите от предмета или места в безопасную сторону и позвоните 102",
-    apk: "изолируйте телефон: включите авиарежим и звоните в банк с другого устройства",
+    apk: "не устанавливайте приложение. Уже установили? Включите авиарежим, выключите Wi-Fi и позвоните в банк с другого телефона",
     bank: "позвоните в банк только по официальному номеру и попросите проверить счёт",
-    card: "заблокируйте карту сейчас и проверьте последние операции",
+    card: "не вводите данные карты или код из SMS по чужой ссылке",
     money_request:
       "не переводите деньги; завершите разговор и независимо проверьте получателя и причину платежа",
-    money: "позвоните в банк и попросите заморозить или оспорить перевод",
     telegram: "завершите неизвестные сеансы Telegram и включите двухэтапный пароль",
     qr: "остановите QR-вход и не вводите Telegram/SMS-код",
     crypto: "остановите wallet connect, ввод кодов и оплату любых комиссий",
@@ -243,9 +251,9 @@ function nextSteps(snapshot: GuardianAngelSnapshot, lang: Lang): string[] {
         "Если вы несовершеннолетний — сразу позовите родителя, учителя или другого взрослого, которому доверяете.",
       ],
       apk: [
-        "Оставьте авиарежим включённым, пока не удалите приложение.",
-        "С другого телефона позвоните в банк и временно заблокируйте карты.",
-        "С чистого устройства смените пароли банка, Telegram и почты.",
+        "Не устанавливайте приложение из сообщения.",
+        "Если только скачали файл, удалите его из загрузок.",
+        "Если уже установили приложение, включите авиарежим, выключите Wi-Fi и позвоните в свой банк с другого телефона.",
       ],
       bank: [
         "Завершите разговор и не отвечайте на новые вопросы.",
@@ -253,19 +261,14 @@ function nextSteps(snapshot: GuardianAngelSnapshot, lang: Lang): string[] {
         "Скажите: «Меня просили код/деньги/приложение. Проверьте мой счёт».",
       ],
       card: [
-        "Заблокируйте карту в приложении или по официальному номеру банка.",
-        "Проверьте последние операции и попросите оспорить неизвестные.",
-        "Если вводили пароль онлайн-банка — смените его с другого устройства.",
+        "Не вводите данные карты или код из SMS по чужой ссылке.",
+        "Закройте страницу. Откройте приложение банка сами, если хотите проверить сообщение.",
+        "Если вы уже ввели данные карты, позвоните в свой банк по номеру на карте.",
       ],
       money_request: [
         "Не переводите деньги и не отвечайте на новые просьбы об оплате.",
         "Свяжитесь с человеком или организацией по сохранённому официальному контакту и проверьте получателя и причину платежа.",
         "Сохраните чат и платёжные реквизиты для проверки.",
-      ],
-      money: [
-        "Позвоните в банк и попросите заморозить/оспорить перевод.",
-        "Не делайте «возвратный перевод» — это частая вторая схема.",
-        "Сохраните чек, чат, номер получателя и время операции.",
       ],
       telegram: [
         "Зайдите в Telegram с другого устройства и завершите неизвестные сеансы.",
@@ -300,9 +303,9 @@ function nextSteps(snapshot: GuardianAngelSnapshot, lang: Lang): string[] {
         "Voyaga yetmagan bo'lsangiz, darhol ota-ona, o'qituvchi yoki ishonchli kattani chaqiring.",
       ],
       apk: [
-        "Ilovani o'chirmaguncha aviarejimni yoqilgan holda qoldiring.",
-        "Boshqa telefondan bankka qo'ng'iroq qilib kartalarni vaqtincha bloklang.",
-        "Toza qurilmadan bank, Telegram va pochta parollarini almashtiring.",
+        "Xabarda yuborilgan ilovani o‘rnatmang.",
+        "Faylni faqat yuklab olgan bo‘lsangiz, uni yuklamalardan o‘chiring.",
+        "Ilovani o‘rnatib qo‘ygan bo‘lsangiz, parvoz rejimini yoqing, Wi-Fi’ni o‘chiring va bankka boshqa telefondan qo‘ng‘iroq qiling.",
       ],
       bank: [
         "Suhbatni tugating va yangi savollarga javob bermang.",
@@ -310,19 +313,14 @@ function nextSteps(snapshot: GuardianAngelSnapshot, lang: Lang): string[] {
         "Ayting: «Mendan kod/pul/ilova so'rashdi. Hisobimni tekshiring».",
       ],
       card: [
-        "Kartani ilova orqali yoki bankning rasmiy raqami orqali bloklang.",
-        "Oxirgi operatsiyalarni tekshiring va begona operatsiyaga e'tiroz bildiring.",
-        "Agar bank parolini kiritgan bo'lsangiz, uni boshqa qurilmadan almashtiring.",
+        "Karta ma’lumotlarini yoki SMS kodini sizga yuborilgan havolada kiritmang.",
+        "Sahifani yoping. Xabarni tekshirish uchun bank ilovasini o‘zingiz oching.",
+        "Karta ma’lumotlarini kiritib qo‘ygan bo‘lsangiz, kartadagi raqam orqali bankingizga qo‘ng‘iroq qiling.",
       ],
       money_request: [
         "Pul o'tkazmang va yangi to'lov so'rovlariga javob bermang.",
         "Shaxs yoki tashkilot bilan saqlangan rasmiy aloqa orqali bog'lanib, oluvchi va to'lov sababini tekshiring.",
         "Tekshiruv uchun chat va to'lov rekvizitlarini saqlang.",
-      ],
-      money: [
-        "Bankka qo'ng'iroq qilib o'tkazmani muzlatish yoki qaytarishni so'rang.",
-        "«Qaytarish uchun yana o'tkazma» qilmang — bu ko'p uchraydigan ikkinchi tuzoq.",
-        "Chek, chat, oluvchi raqami va operatsiya vaqtini saqlang.",
       ],
       telegram: [
         "Telegramga boshqa qurilmadan kiring va noma'lum seanslarni tugating.",
@@ -357,9 +355,9 @@ function nextSteps(snapshot: GuardianAngelSnapshot, lang: Lang): string[] {
         "If you are a minor, tell a parent, teacher, or another trusted adult immediately.",
       ],
       apk: [
-        "Keep airplane mode on until the app is removed.",
-        "From another phone, call the bank and temporarily block your cards.",
-        "From a clean device, change bank, Telegram, and email passwords.",
+        "Don’t install the app from the message.",
+        "If you only downloaded the file, delete it from your downloads.",
+        "If you already installed the app, turn on airplane mode, switch off Wi-Fi and call your bank from another phone.",
       ],
       bank: [
         "End the conversation and stop answering new questions.",
@@ -367,19 +365,14 @@ function nextSteps(snapshot: GuardianAngelSnapshot, lang: Lang): string[] {
         "Say: “They asked me for a code/money/app. Please check my account”.",
       ],
       card: [
-        "Block the card in the app or via the bank's official number.",
-        "Check recent transactions and dispute unknown ones.",
-        "If you entered an online-bank password, change it from another device.",
+        "Don’t enter card details or SMS codes through the link you were sent.",
+        "Close the page. To check the message, open your banking app yourself.",
+        "If you already entered your card details, call your bank using the number on your card.",
       ],
       money_request: [
         "Do not transfer money or respond to new payment requests.",
         "Contact the person or organization through a saved official channel and verify the recipient and payment reason.",
         "Save the chat and payment details for verification.",
-      ],
-      money: [
-        "Call the bank and ask to freeze or dispute the transfer.",
-        "Do not make a “return transfer” — that is a common second trap.",
-        "Save the receipt, chat, recipient number, and transaction time.",
       ],
       telegram: [
         "Open Telegram from another device and terminate unknown sessions.",
@@ -432,6 +425,8 @@ export function parseGuardianAngelCallback(data: string): GuardianAngelAction | 
 }
 
 export interface GuardianAngelKeyboardOptions {
+  /** Screen just rendered. An answer should not offer to repeat the same first step. */
+  afterAction?: GuardianAngelAction;
   /** Include the bottom "New check" button (default true for standalone cards). */
   includeNewCheck?: boolean;
 }
@@ -441,33 +436,51 @@ export function buildGuardianAngelKeyboard(
   snapshot?: GuardianAngelSnapshot,
   options?: GuardianAngelKeyboardOptions,
 ): InlineKeyboard {
+  const after = options?.afterAction;
+  if (snapshot && contextOf(snapshot) === "bank" && after) {
+    const copy = BANK_CHECK_IN[lang];
+    if (after === GUARDIAN_CB.done)
+      return [
+        [{ text: copy.yes, callback_data: GUARDIAN_CB.bankReached }],
+        [{ text: copy.no, callback_data: GUARDIAN_CB.bankNotReached }],
+      ];
+    if (isBankOutcome(after))
+      return [
+        [
+          {
+            text: { ru: "Новая проверка", uz: "Yangi tekshiruv", en: "New check" }[lang],
+            callback_data: "check_another",
+          },
+        ],
+      ];
+  }
   const text = {
     ru: {
-      next: "🧭 Что дальше",
-      done: "✅ Сделал шаг",
-      call: "📞 Как перезвонить",
-      family: "👪 Позвать близкого",
-      plan: "📋 Весь план",
-      voice: "🔊 Коротко голосом",
-      check: "🔁 Новая проверка",
+      next: "Что дальше",
+      done: "Сделал шаг",
+      call: "Где взять номер",
+      family: "Позвать близкого",
+      plan: "Весь план",
+      voice: "Коротко голосом",
+      check: "Новая проверка",
     },
     uz: {
-      next: "🧭 Keyingi qadam",
-      done: "✅ Qildim",
-      call: "📞 Qayta qo‘ng‘iroq",
-      family: "👪 Yaqinni chaqirish",
-      plan: "📋 To'liq reja",
-      voice: "🔊 Qisqa ovoz",
-      check: "🔁 Yangi tekshiruv",
+      next: "Keyingi qadam",
+      done: "Qildim",
+      call: "Raqamni topish",
+      family: "Yaqinni chaqirish",
+      plan: "To'liq reja",
+      voice: "Qisqa ovoz",
+      check: "Yangi tekshiruv",
     },
     en: {
-      next: "🧭 Next step",
-      done: "✅ I did it",
-      call: "📞 How to call back",
-      family: "👪 Call trusted person",
-      plan: "📋 Full plan",
-      voice: "🔊 Short voice",
-      check: "🔁 New check",
+      next: "Next step",
+      done: "I did it",
+      call: "Find the number",
+      family: "Notify trusted",
+      plan: "Full plan",
+      voice: "Short voice",
+      check: "New check",
     },
   }[lang];
 
@@ -507,34 +520,112 @@ export function buildGuardianAngelKeyboard(
 
 export function buildGuardianAngelIntro(snapshot: GuardianAngelSnapshot, lang: Lang): string {
   if (lang === "uz") {
-    return (
-      "Men yoningizdaman va xavfsiz tugatishga yordam beraman — qadam-baqadam.\n\n" +
-      "Hozir hammasini birdan qilmaymiz — faqat bitta xavfsiz qadam.\n\n" +
-      `🧭 Hozir: ${primaryStep(snapshot, lang)}.\n\n` +
-      "Qilsangiz — «✅ Qildim» ni bosing."
-    );
+    return `Hozir: ${primaryStep(snapshot, lang)}.\n\n` + "Qilsangiz — «Qildim» ni bosing.";
   }
   if (lang === "en") {
-    return (
-      "I am here with you. Let us get to a safe place step by step.\n\n" +
-      "We will not do everything at once — only one safe step now.\n\n" +
-      `🧭 Now: ${primaryStep(snapshot, lang)}.\n\n` +
-      "When done, tap “✅ I did it”."
-    );
+    return `Now: ${primaryStep(snapshot, lang)}.\n\n` + "When done, tap “I did it”.";
   }
-  return (
-    "Я рядом и помогу довести ситуацию до безопасного конца — шаг за шагом.\n\n" +
-    "Сейчас не делаем всё сразу — только один безопасный шаг.\n\n" +
-    `🧭 Сейчас: ${primaryStep(snapshot, lang)}.\n\n` +
-    "Когда сделаете — нажмите «✅ Сделал шаг»."
-  );
+  return `Сейчас: ${primaryStep(snapshot, lang)}.\n\n` + "Когда сделаете — нажмите «Сделал шаг».";
+}
+
+export function formatGuardianAngelIntroCard(snapshot: GuardianAngelSnapshot, lang: Lang): string {
+  const step = primaryStep(snapshot, lang);
+  if (lang === "uz") {
+    return [
+      `*${escapeMarkdownV2("Birinchi xavfsiz qadam")}*`,
+      `>${escapeMarkdownV2(`Hozir: ${step}.`)}`,
+      escapeMarkdownV2("Bajarganingizda «Qildim» tugmasini bosing."),
+    ].join("\n\n");
+  }
+  if (lang === "en") {
+    return [
+      `*${escapeMarkdownV2("First safe step")}*`,
+      `>${escapeMarkdownV2(`Now: ${step}.`)}`,
+      escapeMarkdownV2("When done, tap “I did it”."),
+    ].join("\n\n");
+  }
+  return [
+    `*${escapeMarkdownV2("Первый безопасный шаг")}*`,
+    `>${escapeMarkdownV2(`Сейчас: ${step}.`)}`,
+    escapeMarkdownV2("Когда сделаете — нажмите «Сделал шаг»."),
+  ].join("\n\n");
+}
+
+const BANK_CHECK_IN = {
+  ru: {
+    question: "Удалось связаться с банком?",
+    yes: "Дозвонился",
+    no: "Не дозвонился",
+    reached: "Вы связались с банком",
+    report: "Скажите оператору, что у вас попросили и что вы успели сообщить или сделать.",
+    finish:
+      "Попросите проверить операции и уточните, что нужно защитить. Не называйте SMS-код, PIN или CVV. Сохраните номер обращения, если банк его дал.",
+    missed: "Если банк не ответил",
+    retry: "Выберите другой официальный канал связи с вашим банком.",
+    alternative:
+      "Откройте поддержку в банковском приложении или найдите номер самостоятельно на официальном сайте банка. Не звоните по номеру собеседника. Если уже раскрыли данные карты, временно заблокируйте её через официальный канал банка.",
+  },
+  uz: {
+    question: "Bank bilan bog‘lana oldingizmi?",
+    yes: "Bog‘landim",
+    no: "Bog‘lana olmadim",
+    reached: "Bank bilan bog‘landingiz",
+    report:
+      "Operatorga sizdan nima so‘rashganini, nimani aytganingizni yoki nima qilganingizni tushuntiring.",
+    finish:
+      "Operatsiyalarni tekshirishlarini so‘rang va nimani himoya qilish kerakligini aniqlang. SMS-kod, PIN yoki CVVni aytmang. Murojaat raqami berilsa, saqlab qo‘ying.",
+    missed: "Bank javob bermagan bo‘lsa",
+    retry: "Bank bilan boshqa rasmiy kanal orqali bog‘laning.",
+    alternative:
+      "Bank ilovasidagi yordam bo‘limini oching yoki raqamni bankning rasmiy saytidan o‘zingiz toping. Suhbatdosh bergan raqamga qo‘ng‘iroq qilmang. Karta ma’lumotlarini aytib qo‘ygan bo‘lsangiz, bankning rasmiy kanali orqali kartani vaqtincha bloklang.",
+  },
+  en: {
+    question: "Did you reach your bank?",
+    yes: "I reached the bank",
+    no: "I couldn’t reach them",
+    reached: "You reached your bank",
+    report: "Tell the bank what you were asked for and what you actually shared or did.",
+    finish:
+      "Ask them to check your transactions and explain what needs protecting. Don’t give anyone your SMS code, PIN or CVV. Keep the case reference if they give you one.",
+    missed: "If the bank didn’t answer",
+    retry: "Use another official way to reach your bank.",
+    alternative:
+      "Open support in your banking app or find the number yourself on the bank’s official website. Don’t call the number the caller gave you. If you disclosed your card details, freeze the card using an official bank channel.",
+  },
+} as const;
+
+function isBankOutcome(action: GuardianAngelAction): boolean {
+  return action === GUARDIAN_CB.bankReached || action === GUARDIAN_CB.bankNotReached;
+}
+
+export function isApplicableGuardianAction(
+  action: GuardianAngelAction,
+  snapshot: GuardianAngelSnapshot,
+) {
+  return !isBankOutcome(action) || contextOf(snapshot) === "bank";
+}
+
+function focusedFollowUp(
+  action: GuardianAngelAction,
+  snapshot: GuardianAngelSnapshot,
+  lang: Lang,
+): { title: string; step?: string; detail?: string } | undefined {
+  const context = contextOf(snapshot);
+  if (context === "apk" && action === GUARDIAN_CB.safeCall) return apkBankCallGuide(lang);
+  if (context !== "bank") return;
+  const c = BANK_CHECK_IN[lang];
+  if (action === GUARDIAN_CB.done) return { title: c.question };
+  if (action === GUARDIAN_CB.bankReached)
+    return { title: c.reached, step: c.report, detail: c.finish };
+  if (action === GUARDIAN_CB.bankNotReached)
+    return { title: c.missed, step: c.retry, detail: c.alternative };
 }
 
 function buildSafeCallText(lang: Lang): string {
   const contacts = bankContacts(lang);
   if (lang === "uz") {
     return (
-      "📞 Xavfsiz qayta qo'ng'iroq\n\n" +
+      "Bank bilan qanday bog‘lanish\n\n" +
       "1. SMSdagi yoki kiruvchi qo'ng'iroqdagi raqamga qo'ng'iroq qilmang.\n" +
       "2. Raqamni bank ilovasi, karta yoki rasmiy saytdan oling.\n" +
       "3. Raqamni o'zingiz tering. Xavotir bo'lsa, yaqin insoningiz yoningizda bo'lsin.\n\n" +
@@ -545,7 +636,7 @@ function buildSafeCallText(lang: Lang): string {
   }
   if (lang === "en") {
     return (
-      "📞 Safe callback\n\n" +
+      "How to contact your bank\n\n" +
       "1. Do not call the incoming number or any number from an SMS.\n" +
       "2. Open the bank app, your card, or the official website.\n" +
       "3. Dial the number yourself. If you feel stressed, ask someone trusted to stay nearby.\n\n" +
@@ -555,7 +646,7 @@ function buildSafeCallText(lang: Lang): string {
     );
   }
   return (
-    "📞 Безопасный обратный звонок\n\n" +
+    "Как связаться с банком\n\n" +
     "1. Не звоните на входящий номер и на номер из SMS.\n" +
     "2. Откройте приложение банка, карту или официальный сайт.\n" +
     "3. Наберите номер сами. Если волнуетесь, попросите близкого быть рядом.\n\n" +
@@ -568,16 +659,16 @@ function buildSafeCallText(lang: Lang): string {
 function buildNextText(snapshot: GuardianAngelSnapshot, lang: Lang): string {
   const steps = nextSteps(snapshot, lang);
   if (lang === "uz") {
-    return `Vahimasiz davom etamiz: faqat bitta xavfsiz qadam.\n\n🧭 Keyingi qadam\n\n${steps
+    return `Vahimasiz davom etamiz: faqat bitta xavfsiz qadam.\n\nKeyingi qadam\n\n${steps
       .map((step, index) => `${index + 1}. ${step}`)
       .join("\n")}`;
   }
   if (lang === "en") {
-    return `Move calmly: one safe step at a time.\n\n🧭 Next safe step\n\n${steps
+    return `Move calmly: one safe step at a time.\n\nNext safe step\n\n${steps
       .map((step, index) => `${index + 1}. ${step}`)
       .join("\n")}`;
   }
-  return `Двигаемся спокойно: только один безопасный шаг за раз.\n\n🧭 Следующий безопасный шаг\n\n${steps
+  return `Двигаемся спокойно: только один безопасный шаг за раз.\n\nСледующий безопасный шаг\n\n${steps
     .map((step, index) => `${index + 1}. ${step}`)
     .join("\n")}`;
 }
@@ -585,16 +676,16 @@ function buildNextText(snapshot: GuardianAngelSnapshot, lang: Lang): string {
 function buildDoneText(snapshot: GuardianAngelSnapshot, lang: Lang): string {
   const next = nextSteps(snapshot, lang).slice(1, 3);
   if (lang === "uz") {
-    return `✅ Yaxshi, birinchi qadam bajarildi.\n\nEndi:\n${next
+    return `Yaxshi, birinchi qadam bajarildi.\n\nEndi:\n${next
       .map((step, index) => `${index + 1}. ${step}`)
       .join("\n")}\n\nAgar yolg'iz qiyin bo'lsa, yaqin insoningizni chaqiring.`;
   }
   if (lang === "en") {
-    return `✅ Good, the first step is done.\n\nNow:\n${next
+    return `Good, the first step is done.\n\nNow:\n${next
       .map((step, index) => `${index + 1}. ${step}`)
       .join("\n")}\n\nIf this feels hard alone, call a trusted person.`;
   }
-  return `✅ Хорошо, первый шаг сделан.\n\nТеперь:\n${next
+  return `Хорошо, первый шаг сделан.\n\nТеперь:\n${next
     .map((step, index) => `${index + 1}. ${step}`)
     .join("\n")}\n\nЕсли одному сложно — позовите близкого.`;
 }
@@ -606,12 +697,11 @@ function buildFullPlanText(snapshot: GuardianAngelSnapshot, lang: Lang): string 
   if (lang === "uz") {
     if (physicalSafety) {
       return (
-        "📋 To'liq xavfsiz reja\n\n" +
-        steps.map((step, index) => `${index + 1}. ${step}`).join("\n")
+        "To'liq xavfsiz reja\n\n" + steps.map((step, index) => `${index + 1}. ${step}`).join("\n")
       );
     }
     return (
-      "📋 To'liq xavfsiz reja\n\n" +
+      "To'liq xavfsiz reja\n\n" +
       steps.map((step, index) => `${index + 1}. ${step}`).join("\n") +
       "\n4. Yangi kod, karta, parol, fayl yoki pul yubormang.\n" +
       "5. Agar pul yoki karta xavf ostida bo'lsa, bankka rasmiy raqam orqali qo'ng'iroq qiling."
@@ -620,11 +710,11 @@ function buildFullPlanText(snapshot: GuardianAngelSnapshot, lang: Lang): string 
   if (lang === "en") {
     if (physicalSafety) {
       return (
-        "📋 Full safety plan\n\n" + steps.map((step, index) => `${index + 1}. ${step}`).join("\n")
+        "Full safety plan\n\n" + steps.map((step, index) => `${index + 1}. ${step}`).join("\n")
       );
     }
     return (
-      "📋 Full safety plan\n\n" +
+      "Full safety plan\n\n" +
       steps.map((step, index) => `${index + 1}. ${step}`).join("\n") +
       "\n4. Do not send new codes, card data, passwords, files, or money.\n" +
       "5. If money or card data may be at risk, call the bank through an official number."
@@ -632,12 +722,11 @@ function buildFullPlanText(snapshot: GuardianAngelSnapshot, lang: Lang): string 
   }
   if (physicalSafety) {
     return (
-      "📋 Полный безопасный план\n\n" +
-      steps.map((step, index) => `${index + 1}. ${step}`).join("\n")
+      "Полный безопасный план\n\n" + steps.map((step, index) => `${index + 1}. ${step}`).join("\n")
     );
   }
   return (
-    "📋 Полный безопасный план\n\n" +
+    "Полный безопасный план\n\n" +
     steps.map((step, index) => `${index + 1}. ${step}`).join("\n") +
     "\n4. Не отправляйте новые коды, карту, пароли, файлы или деньги.\n" +
     "5. Если под угрозой деньги или карта — звоните в банк по официальному номеру."
@@ -649,7 +738,12 @@ export function buildGuardianAngelText(
   snapshot: GuardianAngelSnapshot,
   lang: Lang,
 ): string {
+  const card = focusedFollowUp(action, snapshot, lang);
+  if (card) return [card.title, card.step, card.detail].filter(Boolean).join("\n\n");
   switch (action) {
+    case GUARDIAN_CB.bankReached:
+    case GUARDIAN_CB.bankNotReached:
+      return buildGuardianAngelNoContextText(lang);
     case GUARDIAN_CB.next:
       return buildNextText(snapshot, lang);
     case GUARDIAN_CB.done:
@@ -659,6 +753,115 @@ export function buildGuardianAngelText(
     case GUARDIAN_CB.fullPlan:
       return buildFullPlanText(snapshot, lang);
   }
+}
+
+export function formatGuardianAngelTextCard(
+  action: GuardianAngelAction,
+  snapshot: GuardianAngelSnapshot,
+  lang: Lang,
+): string {
+  const card = focusedFollowUp(action, snapshot, lang);
+  if (card)
+    return [
+      `*${escapeMarkdownV2(card.title)}*`,
+      card.step && `>${escapeMarkdownV2(card.step)}`,
+      card.detail && escapeMarkdownV2(card.detail),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  if (isBankOutcome(action)) return escapeMarkdownV2(buildGuardianAngelNoContextText(lang));
+  if (action === GUARDIAN_CB.safeCall) {
+    const contacts = bankContacts(lang);
+    if (lang === "uz") {
+      return [
+        `*${escapeMarkdownV2("Bank bilan qanday bog‘lanish")}*`,
+        `>*${escapeMarkdownV2("Operatorga ayting:")}*\n>${escapeMarkdownV2("«Mendan kod, pul yoki ilova so'rashdi. Hisobimni tekshiring va xavfli operatsiyalarni bloklang».")}`,
+        [
+          "1. SMSdagi yoki kiruvchi qo'ng'iroqdagi raqamga qo'ng'iroq qilmang.",
+          "2. Raqamni bank ilovasi, karta yoki rasmiy saytdan oling.",
+          "3. Raqamni o'zingiz tering. Xavotir bo'lsa, yaqin insoningiz yoningizda bo'lsin.",
+        ]
+          .map((l) => escapeMarkdownV2(l))
+          .join("\n"),
+        `*${escapeMarkdownV2("Tekshirilgan qisqa raqamlar")}*\n${escapeMarkdownV2(contacts)}`,
+      ].join("\n\n");
+    }
+    if (lang === "en") {
+      return [
+        `*${escapeMarkdownV2("How to contact your bank")}*`,
+        `>*${escapeMarkdownV2("Tell the operator:")}*\n>${escapeMarkdownV2("“Someone asked me for a code, money, or an app. Please check my account and block risky operations.”")}`,
+        [
+          "1. Do not call the incoming number or any number from an SMS.",
+          "2. Open the bank app, your card, or the official website.",
+          "3. Dial the number yourself. If you feel stressed, ask someone trusted to stay nearby.",
+        ]
+          .map((l) => escapeMarkdownV2(l))
+          .join("\n"),
+        `*${escapeMarkdownV2("Verified short numbers")}*\n${escapeMarkdownV2(contacts)}`,
+      ].join("\n\n");
+    }
+    return [
+      `*${escapeMarkdownV2("Как связаться с банком")}*`,
+      `>*${escapeMarkdownV2("Скажите оператору:")}*\n>${escapeMarkdownV2("«Меня просили назвать код, перевести деньги или установить приложение. Проверьте мой счёт и заблокируйте рискованные операции».")}`,
+      [
+        "1. Не звоните на входящий номер и на номер из SMS.",
+        "2. Откройте приложение банка, карту или официальный сайт.",
+        "3. Наберите номер сами. Если волнуетесь, попросите близкого быть рядом.",
+      ]
+        .map((l) => escapeMarkdownV2(l))
+        .join("\n"),
+      `*${escapeMarkdownV2("Проверенные короткие номера")}*\n${escapeMarkdownV2(contacts)}`,
+    ].join("\n\n");
+  }
+
+  if (action === GUARDIAN_CB.next) {
+    const steps = nextSteps(snapshot, lang)
+      .map((s, i) => escapeMarkdownV2(`${i + 1}. ${s}`))
+      .join("\n");
+    const title =
+      lang === "uz"
+        ? "Keyingi xavfsiz qadam"
+        : lang === "en"
+          ? "Next safe step"
+          : "Следующий безопасный шаг";
+    const calm =
+      lang === "uz"
+        ? "Vahimasiz davom etamiz: faqat bitta xavfsiz qadam."
+        : lang === "en"
+          ? "Move calmly: one safe step at a time."
+          : "Двигаемся спокойно: только один безопасный шаг за раз.";
+    return [`*${escapeMarkdownV2(title)}*`, `>${escapeMarkdownV2(calm)}`, steps].join("\n\n");
+  }
+
+  if (action === GUARDIAN_CB.done) {
+    const next = nextSteps(snapshot, lang)
+      .slice(1, 3)
+      .map((s, i) => escapeMarkdownV2(`${i + 1}. ${s}`))
+      .join("\n");
+    if (lang === "uz") {
+      return [
+        `*${escapeMarkdownV2("Yaxshi, birinchi qadam bajarildi")}*`,
+        `*${escapeMarkdownV2("Endi")}*\n${next}`,
+        escapeMarkdownV2("Agar yolg'iz qiyin bo'lsa, yaqin insoningizni chaqiring."),
+      ].join("\n\n");
+    }
+    if (lang === "en") {
+      return [
+        `*${escapeMarkdownV2("Good, the first step is done")}*`,
+        `*${escapeMarkdownV2("Now")}*\n${next}`,
+        escapeMarkdownV2("If this feels hard alone, call a trusted person."),
+      ].join("\n\n");
+    }
+    return [
+      `*${escapeMarkdownV2("Хорошо, первый шаг сделан")}*`,
+      `*${escapeMarkdownV2("Теперь")}*\n${next}`,
+      escapeMarkdownV2("Если одному сложно — позовите близкого."),
+    ].join("\n\n");
+  }
+
+  const fullText = buildFullPlanText(snapshot, lang);
+  const [heading, ...rest] = fullText.split("\n\n");
+  return [`*${escapeMarkdownV2(heading)}*`, ...rest.map((p) => escapeMarkdownV2(p))].join("\n\n");
 }
 
 export function buildGuardianAngelNoContextText(lang: Lang): string {
@@ -684,6 +887,28 @@ export function classifyGuardianAngelFollowUp(
     return null;
   }
 
+  const phrase = trimmed
+    .toLowerCase()
+    .replace(/[’‘ʻʼ]/gu, "'")
+    .replace(/[.!?]+$/u, "")
+    .trim();
+  // Match complete answers only. In particular do not turn “I couldn’t reach them”
+  // into success or treat an unrelated new message as a bank outcome.
+  if (
+    /^(?:(?:я )?не дозвонил(?:ся|ась)(?: (?:в банк|до банка))?|(?:bank bilan )?bog'lana olmadim|i (?:couldn't|could not) reach (?:them|the bank))$/u.test(
+      phrase,
+    )
+  )
+    return contextOf(snapshot) === "bank" ? GUARDIAN_CB.bankNotReached : null;
+  if (
+    /^(?:(?:я )?дозвонил(?:ся|ась)(?: (?:в банк|до банка))?|(?:bank bilan )?bog'landim|i reached the bank)$/u.test(
+      phrase,
+    )
+  )
+    return contextOf(snapshot) === "bank" ? GUARDIAN_CB.bankReached : null;
+  if (/^(?:где взять номер|raqamni topish|find the number)$/u.test(phrase))
+    return GUARDIAN_CB.safeCall;
+  if (phrase === "i did it") return GUARDIAN_CB.done;
   if (DONE_RE.test(trimmed)) return GUARDIAN_CB.done;
   if (SAFE_CALL_RE.test(trimmed)) return GUARDIAN_CB.safeCall;
   if (FULL_PLAN_RE.test(trimmed)) return GUARDIAN_CB.fullPlan;

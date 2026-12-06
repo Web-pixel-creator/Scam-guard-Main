@@ -38,16 +38,35 @@ import {
   type InlineKeyboard,
 } from "@/lib/telegram/api.server";
 import { bt } from "@/lib/telegram/bot-i18n";
+import { neutralLinkReply } from "@/lib/telegram/neutral-link-dialogue";
+import { currentLinkChoice, linkAdvice } from "../link-choice";
+import { answerJobQuestion, reopenJobQuestion } from "../job-offer-question.server";
+import { newCheckRow } from "../new-check-button";
+import {
+  answerInstaller,
+  answerCodeQuestion,
+  showCodeBankGuide,
+  closeCall,
+  showCurrentIncident,
+  sendPanicRoute,
+  recentActions,
+} from "../incident-dialogue.server";
+import { isIncidentAction } from "../banking-facts";
+import { CODE_BANK_HELP, codeAnswerFromCallback } from "../code-clarification";
+import { startCheckScenario } from "./commands";
 import {
   CB,
   formatEmergencyChecklist,
   formatMoreMenu,
+  formatGuideText,
   formatSafety,
   formatWelcome,
+  formatWhatBotCanDo,
 } from "@/lib/telegram/format";
 import { formatWeeklyScamDigest } from "@/lib/telegram/digest";
 import {
   parsePanicCallback,
+  formatEmergencyFollowUpCard,
   formatLiveCallActiveCard,
   formatPanicScenarioCard,
   buildPanicKeyboardPage1,
@@ -56,6 +75,7 @@ import {
   buildPanicMenuText,
   asPanicScenarioId,
   buildEmergencyFollowUpKeyboard,
+  buildEmergencyDetailKeyboard,
   buildEmergencyFollowUpText,
   buildLiveCallActiveKeyboard,
   buildLiveCallPhraseKeyboard,
@@ -104,12 +124,14 @@ import {
   handleConversationCancel,
   startConversationCheck,
 } from "@/lib/telegram/handlers/conversation";
-import { buildTrainerCallbackResponse } from "@/lib/telegram/scam-trainer";
+import { buildTrainerCallbackResponse, formatTrainerCard } from "@/lib/telegram/scam-trainer";
+import { getTelegramBotUsername } from "@/lib/config.server";
 import {
   buildLastCheckFollowUpText,
   classifyLastCheckFollowUp,
 } from "@/lib/telegram/check-followup";
 import {
+  buildExpiredQuestionButtonText,
   buildReplyContextExpiredText,
   rememberReplyCheckContext,
   resolveReplyCheckContext,
@@ -118,7 +140,8 @@ import {
 import {
   buildGuardianAngelKeyboard,
   buildGuardianAngelNoContextText,
-  buildGuardianAngelText,
+  formatGuardianAngelTextCard,
+  isApplicableGuardianAction,
   parseGuardianAngelCallback,
   type GuardianAngelSnapshot,
 } from "@/lib/telegram/guardian-angel";
@@ -136,6 +159,8 @@ import {
   buildFamilyInviteKeyboard,
   buildFamilyPinnedCardKeyboard,
   buildFamilySetupKeyboard,
+  familyMenuCard,
+  formatFamilyMenuText,
   buildFamilyUnpinKeyboard,
   createFamilyInvite,
   FAMILY_CB,
@@ -186,15 +211,15 @@ async function sendI18n(
   await sendMessage({ chatId, text: escapeMarkdownV2(bt(key, lang)), keyboard });
 }
 
-export function buildUnsupportedMediaKeyboard(lang: Lang): InlineKeyboard {
+export function buildUnsupportedMediaKeyboard(lang: Lang, showTips = true): InlineKeyboard {
   return [
     [
       { text: bt("btn_check_another", lang), callback_data: CB.checkAnother },
-      { text: bt("btn_emergency", lang), callback_data: CB.emergency },
+      { text: bt("btn_emergency", lang), callback_data: CB.emergency, style: "danger" },
     ],
     [
       { text: bt("btn_report", lang), callback_data: CB.report },
-      { text: bt("btn_media_tips", lang), callback_data: CB.mediaTips },
+      ...(showTips ? [{ text: bt("btn_media_tips", lang), callback_data: CB.mediaTips }] : []),
     ],
   ];
 }
@@ -221,15 +246,35 @@ function emergencyFollowUpOptions(ctx: HandlerCtx, panicId: PanicScenarioId) {
   return liveCallContext === null ? {} : { liveCallContext };
 }
 
-async function rememberPanicContext(ctx: HandlerCtx, panicId: PanicScenarioId): Promise<void> {
+async function rememberPanicContext(
+  ctx: HandlerCtx,
+  panicId: PanicScenarioId,
+  reference = false,
+): Promise<void> {
+  if (
+    ctx.foreignDraft ||
+    ctx.session.scenario.startsWith("report_") ||
+    ctx.session.scenario === "conversation_check"
+  )
+    return;
+  const current = asPanicScenarioId(ctx.session.scenarioData.lastPanicId);
+  if (reference && current !== null && current !== panicId) return;
+  if (reference && ctx.session.scenarioData.codeQuestion) return;
   const liveCallContext = liveCallContextForPanic(ctx, panicId);
   const preservedContext =
     liveCallContext === null ? undefined : { lastLiveCallContext: liveCallContext };
+  const banking = ctx.session.scenarioData.bankActions;
+  const age = Date.now() - Date.parse(ctx.session.scenarioData.lastPanicAt ?? "");
+  const keepBanking =
+    isIncidentAction(panicId) && banking?.includes(panicId) && age >= 0 && age < 20 * 60_000;
   await saveSession(ctx.userId, {
     scenario: "none",
     scenarioStep: 0,
     scenarioData: withSessionChatScope(
-      withPanicContextData(preservedContext, panicId),
+      withPanicContextData(
+        { ...preservedContext, ...(keepBanking ? { bankActions: banking } : {}) },
+        panicId,
+      ),
       ctx.chatId,
       ctx.chatType,
     ),
@@ -244,13 +289,18 @@ async function sendEmergencyFollowUp(
   const lang = ctx.session.lang;
   await sendMessage({
     chatId: ctx.chatId,
-    text: escapeMarkdownV2(
-      buildEmergencyFollowUpText(action, panicId, lang, emergencyFollowUpOptions(ctx, panicId)),
+    text: formatEmergencyFollowUpCard(
+      action,
+      panicId,
+      lang,
+      emergencyFollowUpOptions(ctx, panicId),
     ),
-    keyboard: buildEmergencyFollowUpKeyboard(lang, panicId, {
-      includeVoice: false,
-      voiceAction: action,
-    }),
+    keyboard: buildEmergencyDetailKeyboard(
+      lang,
+      panicId,
+      action,
+      emergencyFollowUpOptions(ctx, panicId),
+    ),
   });
 }
 
@@ -285,7 +335,7 @@ async function sendFamilyInvite(ctx: HandlerCtx): Promise<void> {
   }
   await sendMessage({
     chatId: ctx.chatId,
-    text: escapeMarkdownV2(bt("family_invite_text", lang)),
+    text: formatFamilyMenuText(lang, "family_invite_text"),
     keyboard: buildFamilyInviteKeyboard(invite.inviteUrl, lang),
   });
 }
@@ -304,6 +354,60 @@ async function sendTrustedNotificationOrSetup(ctx: HandlerCtx): Promise<void> {
     return;
   }
 
+  const state = ctx.session.scenarioData;
+  const id = asPanicScenarioId(state.lastPanicId);
+  const age = Date.now() - Date.parse(state.lastPanicAt ?? "");
+  if (
+    !ctx.foreignDraft &&
+    (id === 7 || id === 9 || id === 10) &&
+    age >= 0 &&
+    age < 20 * 60_000 &&
+    !(Date.parse(state.lastCheck?.at ?? "") >= Date.parse(state.lastPanicAt!))
+  ) {
+    const reason =
+      result.reason === "cooldown"
+        ? bt("family_notify_cooldown", lang)
+        : result.reason === "not_linked"
+          ? {
+              ru: "Близкий пока не подключён.",
+              uz: "Yaqin inson hali ulanmagan.",
+              en: "No trusted person is linked yet.",
+            }[lang]
+          : {
+              ru: "Не удалось подтвердить, что близкий получил сигнал.",
+              uz: "Xabar yaqiningizga yetganini tasdiqlay olmadim.",
+              en: "I couldn’t confirm that the alert reached your trusted person.",
+            }[lang];
+    const manual =
+      id === 10
+        ? {
+            ru: "Позвоните взрослому, которому доверяете, или подойдите к нему. Можно сказать: «Мне угрожают. Побудь со мной и помоги».",
+            uz: "Ishongan katta odamingizga qo‘ng‘iroq qiling yoki yoniga boring. «Menga tahdid qilishyapti. Yonimda qoling, yordam bering», desangiz bo‘ladi.",
+            en: "Call an adult you trust, or go and find them. You can say: “Someone is threatening me. Please stay with me and help.”",
+          }[lang]
+        : {
+            ru: "Позвоните человеку, которому доверяете. Можно сказать: «Мне угрожают. Побудь со мной, пожалуйста».",
+            uz: "Ishongan insoningizga qo‘ng‘iroq qiling. «Menga tahdid qilishyapti. Iltimos, yonimda bo‘ling», desangiz bo‘ladi.",
+            en: "Call someone you trust. You can say: “Someone is threatening me. Please stay with me.”",
+          }[lang];
+    await sendMessage({
+      chatId: ctx.chatId,
+      text: escapeMarkdownV2(reason + "\n\n" + manual),
+      keyboard: [
+        [
+          {
+            text: { ru: "← К первому совету", uz: "← Birinchi maslahatga", en: "← First step" }[
+              lang
+            ],
+            callback_data: "panic:" + id,
+          },
+        ],
+        ...(result.reason === "not_linked" ? buildFamilySetupKeyboard(lang) : []),
+      ],
+    });
+    return;
+  }
+
   if (result.reason === "not_linked") {
     await sendMessage({
       chatId: ctx.chatId,
@@ -314,7 +418,12 @@ async function sendTrustedNotificationOrSetup(ctx: HandlerCtx): Promise<void> {
   }
 
   if (result.reason === "cooldown") {
-    await sendI18n(ctx.chatId, "family_notify_cooldown", lang);
+    await sendMessage({
+      chatId: ctx.chatId,
+      text: escapeMarkdownV2(
+        bt("family_notify_cooldown", lang) + "\n\n" + bt("family_call_directly", lang),
+      ),
+    });
     return;
   }
 
@@ -366,8 +475,7 @@ async function handleFamilyCallback(data: string, ctx: HandlerCtx): Promise<bool
   if (action === FAMILY_CB.menu) {
     await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(bt("family_menu_text", lang)),
-      keyboard: buildFamilySetupKeyboard(lang),
+      ...(await familyMenuCard(ctx.userId, lang)),
     });
     return true;
   }
@@ -435,8 +543,8 @@ async function handleFamilyCallback(data: string, ctx: HandlerCtx): Promise<bool
   if (action === FAMILY_CB.codewordGuide) {
     await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(buildFamilyCodewordGuideText(lang)),
-      keyboard: buildFamilySetupKeyboard(lang),
+      text: formatGuideText(buildFamilyCodewordGuideText(lang)),
+      keyboard: [[{ text: bt("btn_menu_back", lang), callback_data: FAMILY_CB.menu }]],
     });
     return true;
   }
@@ -578,7 +686,154 @@ export async function handleCallback(
   }
 
   const lang = ctx.session.lang;
+  if (
+    ctx.foreignDraft &&
+    !(
+      [
+        CB.moreMenu,
+        CB.mainMenu,
+        CB.showLang,
+        CB.safety,
+        CB.howItWorks,
+        CB.digest,
+        CB.emergency,
+      ].some((x) => x === data) ||
+      parseLangCallback(data) ||
+      parsePanicContextCallbackData(data) ||
+      parsePanicCallback(data) ||
+      parseLiveCallCallback(data) ||
+      parseFamilyCallback(data) ||
+      voiceOutAction
+    )
+  ) {
+    await sendMessage({
+      chatId: ctx.chatId,
+      text: escapeMarkdownV2(buildReplyContextExpiredText(lang)),
+    });
+    return;
+  }
   const mediaConsent = parseMediaProviderConsentCallback(data);
+  if (
+    (ctx.session.scenario.startsWith("report_") || ctx.session.scenario === "conversation_check") &&
+    ([CB.checkAnother, CB.report, CB.conversationStart, CB.voiceCorrect].some((x) => x === data) ||
+      parseImageTriageCallback(data) !== null)
+  ) {
+    await sendMessage({
+      chatId: ctx.chatId,
+      text: escapeMarkdownV2(
+        {
+          ru: "Черновик сохранён. Чтобы продолжить, ответьте на последний вопрос.",
+          uz: "Qoralama saqlandi. Davom etish uchun oxirgi savolga javob bering.",
+          en: "Your draft is still here. To continue, answer the last question.",
+        }[lang],
+      ),
+    });
+    return;
+  }
+  const codeAnswer = codeAnswerFromCallback(data);
+  if (data === "job:back") {
+    if (!(await reopenJobQuestion(ctx))) {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(buildExpiredQuestionButtonText(lang)),
+        keyboard: [newCheckRow(lang)],
+      });
+    }
+    return;
+  }
+  if (data === "job:only" || data === "job:fee" || data === "job:paid") {
+    const answer = data === "job:only" ? "only" : data === "job:paid" ? "paid" : "fee";
+    if (!(await answerJobQuestion(ctx, answer, true))) {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(buildExpiredQuestionButtonText(lang)),
+        keyboard: [newCheckRow(lang)],
+      });
+    }
+    return;
+  }
+  if (data === CODE_BANK_HELP || codeAnswer) {
+    const handled = codeAnswer
+      ? await answerCodeQuestion(ctx, codeAnswer, true)
+      : await showCodeBankGuide(ctx);
+    if (!handled)
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(buildExpiredQuestionButtonText(lang)),
+        keyboard: [newCheckRow(lang)],
+      });
+    return;
+  }
+  if (data === "file:closed" || data === "file:installed") {
+    if (await answerInstaller(ctx, data === "file:installed", true)) return;
+    if (ctx.session.scenario === "none" && (await showCurrentIncident(ctx))) return;
+    await sendMessage({
+      chatId: ctx.chatId,
+      text: escapeMarkdownV2(buildExpiredQuestionButtonText(lang)),
+      keyboard: [newCheckRow(lang)],
+    });
+    return;
+  }
+  if (/^bank:(?:nothing|1|2|4)$/u.test(data)) {
+    const state = ctx.session.scenarioData;
+    const question = state.bankQuestion;
+    const age = Date.now() - Date.parse(question?.at ?? "");
+    const active = asPanicScenarioId(state.lastPanicId);
+    const panicAge = Date.now() - Date.parse(state.lastPanicAt ?? "");
+    if (
+      active &&
+      panicAge >= 0 &&
+      panicAge < 20 * 60_000 &&
+      (!question || Date.parse(state.lastPanicAt!) >= Date.parse(question.at))
+    ) {
+      if (await showCurrentIncident(ctx)) return;
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: formatPanicScenarioCard(active, lang),
+        keyboard: buildEmergencyFollowUpKeyboard(lang, active),
+      });
+      return;
+    }
+    if (
+      !question ||
+      age < 0 ||
+      !(age < 20 * 60_000) ||
+      ctx.session.scenario !== "none" ||
+      question.messageId !== ctx.messageId ||
+      Date.parse(state.lastCheck?.at ?? "") >= Date.parse(question.at)
+    ) {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(buildExpiredQuestionButtonText(lang)),
+        keyboard: [newCheckRow(lang)],
+      });
+      return;
+    }
+    if (data === "bank:nothing") {
+      // Keep bankQuestion active so a user who tapped "Nothing" by mistake can
+      // still tap one of the urgent options on the same question card above.
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(
+          {
+            ru: "Понял. По вашему описанию, деньги не ушли и ничего из перечисленного вы не делали. Не продолжайте разговор, если на вас давят.",
+            uz: "Tushunarli. Aytganingizga ko‘ra, pul yubormagansiz va bu ishlarni qilmagansiz. Bosim qilishsa, suhbatni tugating.",
+            en: "Understood. From what you’ve said, you didn’t send money or take any of those steps. End the conversation if they keep pressuring you.",
+          }[lang],
+        ),
+        keyboard: [newCheckRow(lang)],
+      });
+      return;
+    }
+    const id = data === "bank:1" ? 1 : data === "bank:2" ? 2 : 4;
+    await rememberPanicContext(ctx, id);
+    await sendMessage({
+      chatId: ctx.chatId,
+      text: formatPanicScenarioCard(id, lang),
+      keyboard: buildEmergencyFollowUpKeyboard(lang, id),
+    });
+    return;
+  }
   if (mediaConsent !== null) {
     const result = await handleMediaProviderConsentCallback(ctx, mediaConsent);
     if (result === "invalid" || result === "storage") {
@@ -614,7 +869,7 @@ export async function handleCallback(
     const panicId =
       voiceOutPanic?.panicId ?? asPanicScenarioId(ctx.session.scenarioData.lastPanicId);
     if (panicId !== null) {
-      await rememberPanicContext(ctx, panicId);
+      await rememberPanicContext(ctx, panicId, true);
     }
     const text =
       panicId && voiceOutPanic?.action
@@ -644,22 +899,26 @@ export async function handleCallback(
 
   const guardianAction = parseGuardianAngelCallback(data);
   if (guardianAction !== null) {
-    const guardian =
+    const boundGuardian =
       ctx.messageId === undefined
         ? null
         : resolveReplyGuardianContext(ctx.session.scenarioData, ctx.messageId);
+    const guardian =
+      boundGuardian && isApplicableGuardianAction(guardianAction, boundGuardian)
+        ? boundGuardian
+        : null;
     const snapshot =
       ctx.messageId === undefined
         ? null
         : resolveReplyCheckContext(ctx.session.scenarioData, ctx.messageId);
     const delivery = await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(
-        guardian
-          ? buildGuardianAngelText(guardianAction, guardian, lang)
-          : buildGuardianAngelNoContextText(lang),
-      ),
-      keyboard: guardian ? buildGuardianAngelKeyboard(lang, guardian) : undefined,
+      text: guardian
+        ? formatGuardianAngelTextCard(guardianAction, guardian, lang)
+        : escapeMarkdownV2(buildGuardianAngelNoContextText(lang)),
+      keyboard: guardian
+        ? buildGuardianAngelKeyboard(lang, guardian, { afterAction: guardianAction })
+        : undefined,
     });
     await rememberDeliveredGuardianResult(ctx, delivery.messageId, snapshot, guardian);
     return;
@@ -672,7 +931,7 @@ export async function handleCallback(
     if (ok) {
       // R2.2 — confirm the switch, then R1.3 — what can be sent, in the NEW lang.
       await sendI18n(ctx.chatId, "language_changed", selected);
-      await sendI18n(ctx.chatId, "input_instruction", selected);
+      await sendMessage({ chatId: ctx.chatId, ...formatWelcome(selected) });
     } else {
       // R2.3 — persistence failed: reply in the previously used language + log.
       console.error("telegram setLanguage failed; keeping previous language");
@@ -689,12 +948,7 @@ export async function handleCallback(
 
   // 3) «Новая проверка» — prompt for new content (R4.1).
   if (data === CB.checkAnother) {
-    await saveSession(ctx.userId, {
-      scenario: "await_check",
-      scenarioStep: 0,
-      scenarioData: withSessionChatScope(ctx.session.scenarioData, ctx.chatId, ctx.chatType),
-    });
-    await sendI18n(ctx.chatId, "check_prompt", lang);
+    await startCheckScenario(ctx);
     return;
   }
 
@@ -703,13 +957,24 @@ export async function handleCallback(
     return;
   }
 
-  if (data === CB.conversationAnalyze) {
-    await handleConversationAnalyze(ctx);
-    return;
-  }
-
-  if (data === CB.conversationCancel) {
-    await handleConversationCancel(ctx);
+  if (/^conversation_(?:analyze|cancel)(?::|$)/u.test(data)) {
+    const draft = ctx.session.scenarioData.conversation;
+    const generation = draft && Date.parse(draft.startedAt).toString(36);
+    if (
+      ctx.session.scenario !== "conversation_check" ||
+      !generation ||
+      ![CB.conversationAnalyze, CB.conversationCancel].some(
+        (action) => data === action + ":" + generation,
+      )
+    ) {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(buildReplyContextExpiredText(lang)),
+      });
+      return;
+    }
+    if (data.startsWith(CB.conversationAnalyze + ":")) await handleConversationAnalyze(ctx);
+    else await handleConversationCancel(ctx);
     return;
   }
 
@@ -724,7 +989,7 @@ export async function handleCallback(
   }
 
   if (data === CB.moreMenu) {
-    await showMenuScreen(ctx, formatMoreMenu(lang));
+    await showMenuScreen(ctx, formatMoreMenu(lang, getTelegramBotUsername()));
     return;
   }
 
@@ -736,7 +1001,7 @@ export async function handleCallback(
   if (data === CB.showLang) {
     await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(bt("choose_language", lang)),
+      text: formatGuideText(bt("choose_language", lang)),
       keyboard: [
         [
           { text: bt("btn_lang_ru", lang), callback_data: CB.lang("ru") },
@@ -754,7 +1019,8 @@ export async function handleCallback(
   }
 
   if (data === CB.howItWorks) {
-    await sendI18n(ctx.chatId, "meta_what_can_you_do", lang);
+    const { text, keyboard } = formatWhatBotCanDo(lang);
+    await sendMessage({ chatId: ctx.chatId, text, keyboard });
     return;
   }
 
@@ -768,7 +1034,7 @@ export async function handleCallback(
   if (trainer !== null) {
     await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(trainer.text),
+      text: formatTrainerCard(trainer.text),
       keyboard: trainer.keyboard,
     });
     return;
@@ -776,7 +1042,12 @@ export async function handleCallback(
 
   // Media fallback helper: show what evidence to extract from a video/audio message.
   if (data === CB.mediaTips) {
-    await sendI18n(ctx.chatId, "media_capture_help", lang, buildUnsupportedMediaKeyboard(lang));
+    await sendI18n(
+      ctx.chatId,
+      "media_capture_help",
+      lang,
+      buildUnsupportedMediaKeyboard(lang, false),
+    );
     return;
   }
 
@@ -819,19 +1090,152 @@ export async function handleCallback(
     return;
   }
 
+  const link = currentLinkChoice(ctx.session.scenarioData);
+  if (
+    link?.action &&
+    ctx.messageId === link.sourceId &&
+    [CB.why, CB.explainSimple, "link:watch", "link:asked"].some((x) => x === data) &&
+    ctx.session.scenario === "none"
+  ) {
+    const card = linkAdvice(link.action, lang);
+    await sendMessage({
+      chatId: ctx.chatId,
+      text: escapeMarkdownV2(card.text),
+      keyboard: card.keyboard,
+    });
+    return;
+  }
+  if (data === "link:watch" || data === "link:asked") {
+    const snapshot =
+      ctx.messageId === undefined
+        ? null
+        : resolveReplyCheckContext(ctx.session.scenarioData, ctx.messageId);
+    const last = ctx.session.scenarioData;
+    const age = snapshot ? Date.now() - Date.parse(snapshot.at) : NaN;
+    if (
+      ctx.session.scenario !== "none" ||
+      (data === "link:watch" && link?.sourceId === ctx.messageId && !!link) ||
+      !snapshot ||
+      snapshot.level !== "unknown" ||
+      snapshot.type !== "url" ||
+      (snapshot.context !== "neutral_url" && snapshot.context !== "youtube_url") ||
+      !(age >= 0 && age < 20 * 60_000) ||
+      Date.parse(last.lastPanicAt ?? "") >= Date.parse(snapshot.at) ||
+      Date.parse(last.lastCheck?.at ?? "") > Date.parse(snapshot.at)
+    ) {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(buildReplyContextExpiredText(lang)),
+      });
+      return;
+    }
+    const l = {
+      ru: [
+        "Что вас просили сделать?",
+        "Назвать код",
+        "Заплатить",
+        "Войти в аккаунт",
+        "Скачать файл",
+      ],
+      uz: ["Nima qilishni so‘rashdi?", "Kodni aytish", "To‘lash", "Hisobga kirish", "Fayl yuklash"],
+      en: ["What did they ask you to do?", "Share a code", "Pay", "Sign in", "Download a file"],
+    }[lang];
+    const sent = await sendMessage({
+      chatId: ctx.chatId,
+      text: escapeMarkdownV2(
+        data === "link:watch" ? neutralLinkReply(snapshot.context, lang, "done") : l[0],
+      ),
+      keyboard:
+        data === "link:asked"
+          ? [
+              [
+                { text: l[1], callback_data: "link:pick:code" },
+                { text: l[2], callback_data: "link:pick:transfer" },
+              ],
+              [
+                { text: l[3], callback_data: "link:pick:login" },
+                { text: l[4], callback_data: "link:pick:file" },
+              ],
+            ]
+          : undefined,
+    });
+    if (data === "link:asked" && sent?.messageId !== undefined && ctx.messageId !== undefined)
+      await saveSession(ctx.userId, {
+        scenarioData: withSessionChatScope(
+          {
+            ...last,
+            linkChoice: { sourceId: ctx.messageId, promptId: sent.messageId, at: snapshot.at },
+          },
+          ctx.chatId,
+          ctx.chatType,
+        ),
+      });
+    return;
+  }
+  if (data.startsWith("link:pick:")) {
+    const action = data.slice("link:pick:".length);
+    if (
+      !link ||
+      ctx.session.scenario !== "none" ||
+      link.promptId !== ctx.messageId ||
+      !["file", "code", "login", "transfer"].some((x) => x === action)
+    ) {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(buildReplyContextExpiredText(lang)),
+      });
+      return;
+    }
+    const selected = action as import("../link-choice").LinkAction;
+    const saved = await saveSession(ctx.userId, {
+      scenarioData: withSessionChatScope(
+        { ...ctx.session.scenarioData, linkChoice: { ...link, action: selected } },
+        ctx.chatId,
+        ctx.chatType,
+      ),
+    });
+    if (!saved?.ok) {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(buildReplyContextExpiredText(lang)),
+      });
+      return;
+    }
+    const card = linkAdvice(selected, lang);
+    await sendMessage({
+      chatId: ctx.chatId,
+      text: escapeMarkdownV2(card.text),
+      keyboard: card.keyboard,
+    });
+    return;
+  }
+  if (data === "link:login") {
+    await sendMessage({
+      chatId: ctx.chatId,
+      text: escapeMarkdownV2(
+        {
+          ru: "Не вводите пароль на странице из сообщения. Если хотите проверить аккаунт, откройте знакомое приложение сами.",
+          uz: "Xabardagi sahifaga parolingizni kiritmang. Hisobni tekshirish uchun odatdagi ilovani o‘zingiz oching.",
+          en: "Don’t enter your password on the page from the message. To check your account, open your usual app yourself.",
+        }[lang],
+      ),
+      keyboard: buildAskedContextFollowUpKeyboard(lang),
+    });
+    return;
+  }
   const askedContextKind = parseAskedContextCallback(data);
   if (askedContextKind !== null) {
     await sendMessage({
       chatId: ctx.chatId,
       text: escapeMarkdownV2(buildAskedContextText(askedContextKind, lang)),
-      keyboard: buildAskedContextFollowUpKeyboard(lang),
+      keyboard: buildAskedContextFollowUpKeyboard(lang, askedContextKind),
     });
     return;
   }
 
   // 3c) "Share with family" — generate a short shareable text (Sprint 3.6).
   if (data === "share_advice") {
-    const shareText = bt("share_advice_text", lang);
+    const shareText = bt("share_advice_text", lang, { bot: getTelegramBotUsername() });
     await sendMessage({ chatId: ctx.chatId, text: escapeMarkdownV2(shareText) });
     return;
   }
@@ -879,7 +1283,7 @@ export async function handleCallback(
   // Previously sent the full emergency text but it exceeds Telegram's 4096 char limit.
   // Now opens the paginated panic menu (same as /panic command).
   if (data === CB.emergency) {
-    const menuText = escapeMarkdownV2(buildPanicMenuText(lang));
+    const menuText = formatGuideText(buildPanicMenuText(lang));
     const keyboard = buildPanicKeyboardPage1(lang);
     await sendMessage({ chatId: ctx.chatId, text: menuText, keyboard });
     return;
@@ -889,28 +1293,28 @@ export async function handleCallback(
   // Send a fresh card instead of editing an old one: in live Telegram chats users
   // often tap an older SOS menu, and editing it looks like the bot stayed silent.
   if (data === "panic:more") {
-    const pageText = escapeMarkdownV2(buildPanicMenuText(lang));
+    const pageText = formatGuideText(buildPanicMenuText(lang));
     const keyboard = buildPanicKeyboardPage2(lang);
     await sendMessage({ chatId: ctx.chatId, text: pageText, keyboard });
     return;
   }
 
   if (data === "panic:more2") {
-    const pageText = escapeMarkdownV2(buildPanicMenuText(lang));
+    const pageText = formatGuideText(buildPanicMenuText(lang));
     const keyboard = buildPanicKeyboardPage3(lang);
     await sendMessage({ chatId: ctx.chatId, text: pageText, keyboard });
     return;
   }
 
   if (data === "panic:back") {
-    const pageText = escapeMarkdownV2(buildPanicMenuText(lang));
+    const pageText = formatGuideText(buildPanicMenuText(lang));
     const keyboard = buildPanicKeyboardPage1(lang);
     await sendMessage({ chatId: ctx.chatId, text: pageText, keyboard });
     return;
   }
 
   if (data === "panic:back2") {
-    const pageText = escapeMarkdownV2(buildPanicMenuText(lang));
+    const pageText = formatGuideText(buildPanicMenuText(lang));
     const keyboard = buildPanicKeyboardPage2(lang);
     await sendMessage({ chatId: ctx.chatId, text: pageText, keyboard });
     return;
@@ -921,7 +1325,16 @@ export async function handleCallback(
   if (panicContextCallback !== null) {
     const panicId =
       panicContextCallback.panicId ?? asPanicScenarioId(ctx.session.scenarioData.lastPanicId) ?? 6;
-    await rememberPanicContext(ctx, panicId);
+    // Browsing old phone numbers (including Back) must not replace a newer SOS or active flow.
+    const savedPanic = asPanicScenarioId(ctx.session.scenarioData.lastPanicId);
+    const browsingOldContacts =
+      panicContextCallback.action === "contacts" &&
+      (panicId === 3 ||
+        panicId === 4 ||
+        (panicId === 6 &&
+          (ctx.session.scenario !== "none" || (savedPanic !== null && savedPanic !== panicId))));
+    if (panicContextCallback.action !== "numbers" && !browsingOldContacts)
+      await rememberPanicContext(ctx, panicId, true);
     await sendEmergencyFollowUp(ctx, panicContextCallback.action, panicId);
     return;
   }
@@ -929,6 +1342,15 @@ export async function handleCallback(
   // 5b) Panic scenario button — "panic:1" through "panic:10".
   const panicId = parsePanicCallback(data);
   if (panicId !== null) {
+    if (
+      isIncidentAction(panicId) &&
+      recentActions(ctx).length &&
+      !ctx.foreignDraft &&
+      ctx.session.scenario === "none"
+    ) {
+      await sendPanicRoute(ctx, panicId);
+      return;
+    }
     await rememberPanicContext(ctx, panicId);
     // Scenario 6 ("on a call") → show interactive live-call copilot with buttons
     if (panicId === 6) {
@@ -951,7 +1373,23 @@ export async function handleCallback(
   // 5b) Live-call copilot buttons — "livecall:hangup" etc.
   const liveAction = parseLiveCallCallback(data);
   if (liveAction !== null) {
-    await rememberPanicContext(ctx, liveAction === "sent_code" ? 1 : 6);
+    if (liveAction === "hangup") {
+      const remaining = await closeCall(ctx);
+      if (ctx.session.scenario === "none" && (await showCurrentIncident(ctx, remaining))) return;
+    } else if (
+      liveAction === "sent_code" &&
+      !ctx.foreignDraft &&
+      ctx.session.scenario === "none" &&
+      recentActions(ctx).length
+    ) {
+      await sendPanicRoute(ctx, 1);
+      return;
+    } else
+      await rememberPanicContext(
+        ctx,
+        liveAction === "sent_code" ? 1 : 6,
+        liveAction !== "sent_code",
+      );
     let responseKey: LiveCallResponseKey;
     switch (liveAction) {
       case "hangup":
@@ -1008,6 +1446,18 @@ export async function handleOutOfScope(kind: OutOfScopeKind, ctx: HandlerCtx): P
   const lang = ctx.session.lang;
 
   switch (kind) {
+    case "private_only":
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(
+          {
+            ru: "Напишите боту в личный чат.",
+            uz: "Botga shaxsiy chatda yozing.",
+            en: "Please message the bot in a private chat.",
+          }[lang],
+        ),
+      });
+      break;
     case "voice":
     case "audio":
     case "video":
@@ -1018,7 +1468,12 @@ export async function handleOutOfScope(kind: OutOfScopeKind, ctx: HandlerCtx): P
       break;
     case "document":
       // APK/PDF/other documents: never downloaded. Give specific safety advice.
-      await sendI18n(ctx.chatId, "document_safety", lang);
+      await sendI18n(
+        ctx.chatId,
+        "document_safety",
+        lang,
+        buildAskedContextFollowUpKeyboard(lang, ctx.documentIsApk ? "apk" : undefined),
+      );
       break;
     case "sticker":
     case "empty":

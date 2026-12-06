@@ -176,6 +176,18 @@ describe("handleInlineQuery", () => {
     expectScopedArticleId(article.id, "help");
   });
 
+  it("uses only this bot’s handle in the inline help examples in each language", async () => {
+    vi.stubEnv("TELEGRAM_BOT_USERNAME", "example_qa_bot");
+    vi.resetModules();
+    const { handleInlineQuery: testBot } = await import("./inline");
+    for (const lang of ["ru", "uz", "en"] as const) {
+      await testBot("", { userId: 42, session: { ...session, lang } }, "iq-qa-" + lang);
+      const sent = JSON.stringify(hoisted.answerCalls.at(-1)?.results);
+      expect(sent).toContain("@example_qa_bot");
+      expect(sent).not.toContain("@scamguard_bot");
+    }
+  });
+
   it.each([
     [
       "Can you check this: I already sent my passport photo to a stranger",
@@ -636,7 +648,7 @@ describe("handleInlineQuery", () => {
       input_message_content: { message_text: string };
     };
     expect(article.title).toContain("Требуется осторожность");
-    expect(article.description).toContain("invite");
+    expect(article.description).toContain("ссылке-приглашению");
     expect(article.input_message_content.message_text).toContain("@scamguard_bot");
   });
 

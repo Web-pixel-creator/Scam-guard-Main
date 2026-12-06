@@ -7,6 +7,7 @@ import type { Lang } from "@/lib/i18n";
 import { hashIdentifierCandidates, type IdentifierHash } from "@/lib/risk/hash";
 import { escapeMarkdownV2, sendMessage, type InlineKeyboard } from "@/lib/telegram/api.server";
 import { bt } from "@/lib/telegram/bot-i18n";
+import { formatStructuredCard } from "@/lib/telegram/format";
 import { currentTelegramUpdateId } from "@/lib/telegram/update-execution.server";
 
 const TABLE = "telegram_family_shield";
@@ -331,21 +332,89 @@ export async function acceptFamilyInvite(args: {
 export async function hasActiveFamilyLink(
   guardianTelegramUserId: number,
 ): Promise<"linked" | "not_linked" | "storage_unavailable"> {
+  return (await readActiveLinkStatus(guardianTelegramUserId)).state;
+}
+
+async function readActiveLinkStatus(
+  guardianTelegramUserId: number,
+): Promise<{ state: "linked"; auto: boolean } | { state: "not_linked" | "storage_unavailable" }> {
   try {
     const { data, error } = await familyTable()
-      .select("id")
+      .select("id,guardian_auto_alerts_enabled")
       .eq("guardian_telegram_user_id", guardianTelegramUserId)
       .eq("status", "active")
       .maybeSingle();
     if (error) {
       console.error("family shield active check failed", "storage_error");
-      return "storage_unavailable";
+      return { state: "storage_unavailable" };
     }
-    return data ? "linked" : "not_linked";
+    return data
+      ? { state: "linked", auto: data.guardian_auto_alerts_enabled === true }
+      : { state: "not_linked" };
   } catch {
     console.error("family shield active check threw", "storage_exception");
+    return { state: "storage_unavailable" };
+  }
+}
+
+export type FamilyMenuState = "unlinked" | "pending" | "linked" | "storage_unavailable";
+
+export async function readFamilyMenuState(
+  userId: number,
+  active?: "linked" | "not_linked" | "storage_unavailable",
+): Promise<FamilyMenuState> {
+  active = active ?? (await hasActiveFamilyLink(userId));
+  if (active !== "not_linked") return active;
+  try {
+    const { data, error } = await familyTable()
+      .select("created_at")
+      .eq("guardian_telegram_user_id", userId)
+      .eq("status", "pending")
+      .maybeSingle();
+    if (error) return "storage_unavailable";
+    if (!data) return "unlinked";
+    if (!Number.isFinite(Date.parse(data.created_at))) return "storage_unavailable";
+    return isInviteExpired(data.created_at) ? "unlinked" : "pending";
+  } catch {
     return "storage_unavailable";
   }
+}
+
+export function formatFamilyMenuText(
+  lang: Lang,
+  key: "family_menu_text" | "family_pending_menu" | "family_linked_menu" | "family_invite_text",
+): string {
+  const [title, action] = bt(key, lang).split("\n\n");
+  return formatStructuredCard({
+    title,
+    quote: { lines: [action] },
+    sections: [{ lines: [bt("family_privacy_note", lang)] }],
+  });
+}
+
+export async function familyMenuCard(
+  userId: number,
+  lang: Lang,
+): Promise<{ text: string; keyboard?: InlineKeyboard }> {
+  const active = await readActiveLinkStatus(userId);
+  const state = await readFamilyMenuState(userId, active.state);
+  if (state === "storage_unavailable")
+    return { text: escapeMarkdownV2(bt("family_storage_error", lang)) };
+  if (state === "linked")
+    return {
+      text: formatFamilyMenuText(lang, "family_linked_menu"),
+      keyboard: buildFamilyAlreadyLinkedKeyboard(
+        lang,
+        active.state === "linked" ? active.auto : undefined,
+      ),
+    };
+  return {
+    text: formatFamilyMenuText(
+      lang,
+      state === "pending" ? "family_pending_menu" : "family_menu_text",
+    ),
+    keyboard: buildFamilySetupKeyboard(lang, state === "pending"),
+  };
 }
 
 async function getActiveFamilyRow(guardianTelegramUserId: number): Promise<FamilyRow | null> {
@@ -644,29 +713,34 @@ export async function revokeFamilyShield(
 
 export function buildFamilyInviteKeyboard(inviteUrl: string, lang: Lang): InlineKeyboard {
   return [
-    [{ text: bt("family_btn_open_invite", lang), url: buildInviteShareUrl(inviteUrl, lang) }],
-    [{ text: bt("family_btn_revoke", lang), callback_data: FAMILY_CB.revoke }],
+    [
+      {
+        text: bt("family_btn_open_invite", lang),
+        url: buildInviteShareUrl(inviteUrl, lang),
+        style: "primary",
+      },
+    ],
+    [{ text: bt("family_btn_revoke", lang), callback_data: FAMILY_CB.revoke, style: "danger" }],
   ];
 }
 
-export function buildFamilyAlreadyLinkedKeyboard(lang: Lang): InlineKeyboard {
+export function buildFamilyAlreadyLinkedKeyboard(lang: Lang, auto?: boolean): InlineKeyboard {
   return [
-    [{ text: bt("family_btn_notify", lang), callback_data: FAMILY_CB.notify }],
+    [{ text: bt("family_btn_notify", lang), callback_data: FAMILY_CB.notify, style: "primary" }],
     [{ text: bt("family_btn_pin_shortcut", lang), callback_data: FAMILY_CB.pinShortcut }],
     [
-      {
-        text: bt("family_btn_guardian_auto_enable", lang),
-        callback_data: FAMILY_CB.guardianAutoEnable,
-      },
-    ],
-    [
-      {
-        text: bt("family_btn_guardian_auto_disable", lang),
-        callback_data: FAMILY_CB.guardianAutoDisable,
-      },
+      auto === undefined
+        ? { text: bt("btn_quick_family", lang), callback_data: FAMILY_CB.menu }
+        : {
+            text: bt(
+              auto ? "family_btn_guardian_auto_disable" : "family_btn_guardian_auto_enable",
+              lang,
+            ),
+            callback_data: auto ? FAMILY_CB.guardianAutoDisable : FAMILY_CB.guardianAutoEnable,
+          },
     ],
     [{ text: bt("family_btn_codeword", lang), callback_data: FAMILY_CB.codewordGuide }],
-    [{ text: bt("family_btn_revoke", lang), callback_data: FAMILY_CB.revoke }],
+    [{ text: bt("family_btn_revoke", lang), callback_data: FAMILY_CB.revoke, style: "danger" }],
   ];
 }
 
@@ -712,7 +786,13 @@ export function buildTrustedConsentKeyboard(lang: Lang, familyId: string): Inlin
 
 export function buildTrustedAlertKeyboard(lang: Lang, familyId: string): InlineKeyboard {
   return [
-    [{ text: bt("family_btn_trusted_ack", lang), callback_data: FAMILY_CB.trustedAck }],
+    [
+      {
+        text: bt("family_btn_trusted_ack", lang),
+        callback_data: FAMILY_CB.trustedAck,
+        style: "success",
+      },
+    ],
     [
       {
         text: bt("family_btn_trusted_stop_alerts", lang),
@@ -722,10 +802,16 @@ export function buildTrustedAlertKeyboard(lang: Lang, familyId: string): InlineK
   ];
 }
 
-export function buildFamilySetupKeyboard(lang: Lang): InlineKeyboard {
-  return [
-    [{ text: bt("family_btn_create_invite", lang), callback_data: FAMILY_CB.invite }],
-    [{ text: bt("family_btn_codeword", lang), callback_data: FAMILY_CB.codewordGuide }],
-    [{ text: bt("family_btn_notify", lang), callback_data: FAMILY_CB.notify }],
+export function buildFamilySetupKeyboard(lang: Lang, pending = false): InlineKeyboard {
+  const rows: InlineKeyboard = [
+    [
+      {
+        text: bt(pending ? "family_replace_invite" : "family_btn_create_invite", lang),
+        callback_data: FAMILY_CB.invite,
+        style: "primary",
+      },
+    ],
   ];
+  rows.push([{ text: bt("family_btn_codeword", lang), callback_data: FAMILY_CB.codewordGuide }]);
+  return rows;
 }

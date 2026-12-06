@@ -636,9 +636,80 @@ describe("handleCheck follow-up routing", () => {
 
     expect(hoisted.runCheckCalls).toHaveLength(0);
     expect(hoisted.sentMessages[0].text).toContain("Следующий безопасный шаг");
-    expect(hoisted.sentMessages[0].text).toContain("Остановите разговор");
+    expect(hoisted.sentMessages[0].text).toContain(
+      "Положите трубку или перестаньте отвечать в чате",
+    );
     expect(hoisted.sentMessages[0].text).not.toContain("Недостаточно данных");
   });
+
+  it.each([
+    ["ru", "Дозвонился", /оператору/iu],
+    ["ru", "Не дозвонился", /другой официальный канал/iu],
+    ["uz", "Bog‘landim", /operatorga/iu],
+    ["uz", "Bog‘lana olmadim", /boshqa rasmiy/iu],
+    ["en", "I reached the bank", /tell the bank/iu],
+    ["en", "I couldn’t reach them", /another official/iu],
+  ] as const)("accepts the displayed answer as a message: %s %s", async (lang, phrase, advice) => {
+    const lastCheck = snapshot({ level: "high_risk", reasons: ["asks_for_sms_code"] });
+    const session = sessionWithData({
+      lastCheck,
+      guardian: {
+        level: "high_risk",
+        type: "text",
+        reasons: ["asks_for_sms_code"],
+        at: lastCheck.at,
+      },
+    });
+    await handleCheck(phrase, { userId: 42, chatId: 100, session: { ...session, lang } });
+    expect(hoisted.sentMessages[0]?.text).toMatch(advice);
+    expect(hoisted.runCheckCalls).toHaveLength(0);
+  });
+
+  it.each([
+    [
+      "ru",
+      "Где взять номер",
+      /другого доверенного телефона/iu,
+      "Сделал шаг",
+      /удалось связаться с банком/iu,
+    ],
+    [
+      "uz",
+      "Raqamni topish",
+      /boshqa ishonchli telefon/iu,
+      "Qildim",
+      /bank bilan bog‘lana oldingizmi/iu,
+    ],
+    ["en", "Find the number", /another trusted phone/iu, "I did it", /did you reach your bank/iu],
+  ] as const)(
+    "text and visible buttons use the same APK and bank decision screens (%s)",
+    async (lang, lookup, device, done, question) => {
+      const g = {
+        level: "high_risk" as const,
+        type: "text" as const,
+        reasons: ["asks_for_sms_code" as const],
+        at: new Date().toISOString(),
+      };
+      const ctx = {
+        chatId: 100,
+        userId: 42,
+        session: { ...sessionWithData({ guardian: g }), lang },
+      };
+      await handleCheck(lookup, {
+        ...ctx,
+        session: {
+          ...ctx.session,
+          scenarioData: { guardian: { ...g, type: "apk", reasons: ["apk_download_link"] } },
+        },
+      });
+      expect(hoisted.sentMessages.at(-1)?.text).toMatch(device);
+      await handleCheck(done, ctx);
+      const sent = hoisted.sentMessages.at(-1)!;
+      expect(sent.text).toMatch(question);
+      expect(JSON.stringify(sent.keyboard)).toContain("guardian:bank_not_reached");
+      expect(hoisted.runCheckCalls).toHaveLength(0);
+    },
+  );
 
   it("answers bank-number follow-ups with official callback guidance", async () => {
     await handleCheck("Дай мне номер банка", {
@@ -828,8 +899,8 @@ describe("handleCheck follow-up routing", () => {
 
     expect(hoisted.runCheckCalls).toHaveLength(0);
     expect(hoisted.sentMessages).toHaveLength(1);
-    expect(hoisted.sentMessages[0].text).toContain("Позвоните в банк");
-    expect(hoisted.sentMessages[0].text).toContain("заблокируйте карту");
+    expect(hoisted.sentMessages[0].text).toContain("позвоните в свой банк");
+    expect(hoisted.sentMessages[0].text).toContain("заблокировать карту");
     expect(hoisted.sentMessages[0].text).not.toContain("Недостаточно данных");
   });
 
@@ -908,8 +979,8 @@ describe("handleCheck follow-up routing", () => {
 
     expect(hoisted.runCheckCalls).toHaveLength(0);
     expect(hoisted.sentMessages).toHaveLength(1);
-    expect(hoisted.sentMessages[0].text).toContain("Я рядом");
-    expect(hoisted.sentMessages[0].text).toContain("по одному безопасному шагу");
+    expect(hoisted.sentMessages[0].text).toContain("Не отправляйте коды");
+    expect(hoisted.sentMessages[0].text).toContain("по одному шагу");
     expect(hoisted.sentMessages[0].text).not.toContain("Недостаточно данных");
   });
 
@@ -1185,9 +1256,8 @@ describe("handleCheck follow-up routing", () => {
     });
 
     expect(hoisted.sentMessages).toHaveLength(2);
-    expect(hoisted.sentMessages[1].text).toContain("Я рядом");
-    expect(hoisted.sentMessages[1].text).toContain("безопасного конца");
-    expect(hoisted.sentMessages[1].text).toContain("один безопасный шаг");
+    expect(hoisted.sentMessages[1].text).toMatch(/>Сейчас: \S/u);
+    expect(hoisted.sentMessages[1].text).toContain("Сделал шаг");
     const primaryCallbacks = (hoisted.sentMessages[0].keyboard as { callback_data?: string }[][])
       .flat()
       .map((button) => button.callback_data);

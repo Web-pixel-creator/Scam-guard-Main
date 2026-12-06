@@ -16,7 +16,13 @@
 import { describe, it, expect } from "vitest";
 import fc from "fast-check";
 
-import { formatCheckResult, formatWelcome, CB, RISK_EMOJI } from "@/lib/telegram/format";
+import {
+  formatCheckResult,
+  formatReportReview,
+  formatWelcome,
+  CB,
+  RISK_EMOJI,
+} from "@/lib/telegram/format";
 import { REASON_LABELS, type RiskLevel, type ReasonCode } from "@/lib/risk/rules";
 import type { RunCheckResult } from "@/lib/risk/check-core";
 import type { InputType } from "@/lib/risk/detect";
@@ -30,6 +36,16 @@ import { SCAM_PATTERNS } from "@/lib/scam-patterns";
 // ---------------------------------------------------------------------------
 
 const LANGS = ["ru", "uz", "en"] as const satisfies readonly Lang[];
+
+it.each(LANGS)(
+  "escapes user-supplied Markdown and distinguishes zero from an omitted loss (%s)",
+  (lang) => {
+    const summary = "*note* [sample](text) _test_";
+    expect(formatReportReview(lang, summary, 0)).toContain(escapeMarkdownV2(summary));
+    expect(formatReportReview(lang, summary, 0)).toContain("\n0 UZS\n");
+    expect(formatReportReview(lang, summary)).toContain(bt("report_amount_unspecified", lang));
+  },
+);
 
 const RISK_LEVELS = [
   "safe",
@@ -215,6 +231,12 @@ function validateMarkdownV2(text: string): { valid: boolean; issue?: string } {
 
     if (ch === "*") {
       // Unescaped * is a bold marker (structural) — allowed
+      i++;
+      continue;
+    }
+
+    if (ch === ">" && (i === 0 || text[i - 1] === "\n")) {
+      // Unescaped > at the start of a line is a MarkdownV2 blockquote (Bot API 7.0+)
       i++;
       continue;
     }
@@ -481,7 +503,7 @@ describe("formatCheckResult — calm unknown contexts", () => {
       "ru",
     );
 
-    expect(text).toContain(escapeMarkdownV2("📋 Telegram-паспорт"));
+    expect(text).toContain(escapeMarkdownV2("Telegram-паспорт"));
     expect(text).toContain(escapeMarkdownV2(bt("brief_unknown_telegram_profile", "ru")));
     expect(text).toContain(escapeMarkdownV2(bt("prompt_more_context_telegram_profile", "ru")));
     expect(text).not.toContain(escapeMarkdownV2(bt("prompt_more_context", "ru")));
@@ -510,8 +532,9 @@ describe("formatCheckResult — calm unknown contexts", () => {
       "ru",
     );
 
-    expect(text).toContain(escapeMarkdownV2(bt("brief_unknown_url", "ru")));
-    expect(text).toContain(escapeMarkdownV2(bt("prompt_more_context_url", "ru")));
+    expect(text).toContain("Я проверил адрес ссылки");
+    expect(text).toContain("не открывал страницу");
+    expect(text).not.toContain("Пришлите ссылку");
     expect(text).not.toContain(escapeMarkdownV2(bt("prompt_more_context", "ru")));
   });
 
@@ -549,7 +572,7 @@ describe("formatCheckResult — calm unknown contexts", () => {
       "ru",
     );
 
-    expect(text).toContain(escapeMarkdownV2("📋 Паспорт номера"));
+    expect(text).toContain(escapeMarkdownV2("Паспорт номера"));
     expect(text).toContain(escapeMarkdownV2(bt("brief_unknown_phone", "ru")));
     expect(text).not.toContain(escapeMarkdownV2(bt("verdict_unknown", "ru")));
   });
@@ -824,7 +847,7 @@ describe("formatCheckResult — Phone Directory v1", () => {
       "ru",
     );
 
-    expect(text).toContain(escapeMarkdownV2("📋 Паспорт номера"));
+    expect(text).toContain(escapeMarkdownV2("Паспорт номера"));
     expect(text).toContain(escapeMarkdownV2("• Номер: Узбекистан (+998)"));
     expect(text).toContain(escapeMarkdownV2("• Beeline по префиксу 90"));
     expect(text).toContain(
@@ -838,7 +861,7 @@ describe("formatCheckResult — Phone Directory v1", () => {
     expect(text).toContain(escapeMarkdownV2("Сам номер не доказывает мошенничество"));
     expect(text).toContain(escapeMarkdownV2("SMS-код"));
     expect(text).toContain(escapeMarkdownV2("QR-вход"));
-    expect(text).toContain(escapeMarkdownV2("🧭 Следующий шаг"));
+    expect(text).toContain(escapeMarkdownV2("Следующий шаг"));
     const contextPrompt = escapeMarkdownV2(bt("prompt_more_context_phone", "ru"));
     expect(text).toContain(contextPrompt);
     expect(text.split(contextPrompt).length - 1).toBe(1);
@@ -875,7 +898,7 @@ describe("formatCheckResult — Phone Directory v1", () => {
       "ru",
     );
 
-    expect(text).toContain(escapeMarkdownV2("📋 Паспорт номера"));
+    expect(text).toContain(escapeMarkdownV2("Паспорт номера"));
     expect(text).toContain(escapeMarkdownV2("• Номер: Германия (+49)"));
     expect(text).toContain(escapeMarkdownV2("Это не узбекский номер"));
     expect(text).not.toMatch(/SCAM-метк|возраст аккаунта|истори[яи] жалоб/i);

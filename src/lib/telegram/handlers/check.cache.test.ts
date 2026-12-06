@@ -157,7 +157,7 @@ describe("handleCheck speed helpers", () => {
     expect(hoisted.saveSession).toHaveBeenCalledTimes(4);
   });
 
-  it("sends a visible processing status when a check takes noticeable time", async () => {
+  it("QA review: slow text checks use typing, never a chat message that can arrive after the verdict", async () => {
     vi.useFakeTimers();
     let resolveCheck!: () => void;
     hoisted.runCheck.mockImplementationOnce(
@@ -170,10 +170,13 @@ describe("handleCheck speed helpers", () => {
     const pending = handleCheck("slow cache status regression text", ctx(7104));
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(hoisted.sentMessages.some((message) => message.text.includes("Проверяю"))).toBe(true);
+    expect(hoisted.sentMessages).toHaveLength(0);
+    expect(hoisted.chatActions.map((a) => a.action)).toContain("typing");
 
     resolveCheck();
     await pending;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(hoisted.sentMessages).toHaveLength(1);
     vi.useRealTimers();
   });
 
@@ -196,7 +199,8 @@ describe("handleCheck speed helpers", () => {
 
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(hoisted.sentMessages).toHaveLength(1);
+    expect(hoisted.sentMessages).toHaveLength(0);
+    expect(hoisted.chatActions).toHaveLength(1);
 
     resolveCheck();
     await Promise.all([first, second]);

@@ -21,6 +21,8 @@ export interface ReplyCheckContext {
 const LEVELS = new Set(["safe", "unknown", "suspicious", "high_risk"]);
 const INPUT_TYPES = new Set(["phone", "telegram", "url", "text", "payment", "apk", "unknown"]);
 const CONTEXTS = new Set<LastCheckContext>([
+  "neutral_url",
+  "youtube_url",
   "image_unreadable",
   "qr_menu",
   "delivery",
@@ -226,4 +228,14 @@ export function buildReplyContextExpiredText(lang: Lang): string {
     return "I can no longer link this action to a specific earlier check. Send the link, number, or message again and I will run a fresh check.";
   }
   return "Я уже не могу надёжно связать это действие с конкретной старой проверкой. Пришлите ссылку, номер или сообщение ещё раз — я проверю заново.";
+}
+
+export function buildExpiredQuestionButtonText(lang: Lang): string {
+  if (lang === "uz") {
+    return "Bu tugma avvalgi savolga tegishli va endi ishlamaydi. Hozir nima bo‘lganini yozing yoki «Yangi tekshiruv» tugmasini bosing.";
+  }
+  if (lang === "en") {
+    return "This button is from an earlier question and is no longer active. Write what happened now or tap “New check”.";
+  }
+  return "Эта кнопка относится к прошлому вопросу и уже не действует. Напишите, что произошло сейчас, или нажмите «Новая проверка».";
 }

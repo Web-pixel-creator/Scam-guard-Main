@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { codeAnswerFromText, codeQuestionKeyboard } from "./code-clarification";
 import {
+  buildEmergencyDetailKeyboard,
   buildEmergencyFollowUpKeyboard,
   buildEmergencyFollowUpText,
   buildLiveCallActiveKeyboard,
@@ -9,11 +11,126 @@ import {
   buildPanicScenarioText,
   classifyEmergencyFollowUp,
   formatLiveCallActiveCard,
+  formatEmergencyFollowUpCard,
   formatPanicScenarioCard,
   parsePanicContextCallbackData,
   parsePanicCallback,
   withPanicContextData,
 } from "@/lib/telegram/emergency";
+
+describe.each(["ru", "uz", "en"] as const)("spoken SOS copy (%s)", (lang) => {
+  it("keeps the bank and family prominent for a transfer before and after a clarification", () => {
+    const label = {
+      ru: "Как связаться с банком",
+      uz: "Bank bilan bog‘lanish",
+      en: "How to contact my bank",
+    }[lang];
+    const otherCase = {
+      ru: "Код назвал в другом случае",
+      uz: "Kodni boshqa safar aytganman",
+      en: "I shared it in a different case",
+    }[lang];
+    const priorLabel = {
+      ru: "Это другой случай",
+      uz: "Bu boshqa holat",
+      en: "This is a different case",
+    }[lang];
+    const pending = codeQuestionKeyboard(lang);
+    expect(pending.map((row) => row.map((b) => b.callback_data))).toEqual([
+      ["codefact:no"],
+      ["codefact:yes"],
+      ["codefact:separate"],
+      ["codefact:bank"],
+      ["check_another"],
+    ]);
+    expect(pending[2][0].text).toBe(otherCase);
+    expect(codeAnswerFromText(otherCase)).toBe("separate");
+    expect(codeAnswerFromText(priorLabel)).toBe("separate");
+    expect(pending[3]).toEqual([{ text: label, callback_data: "codefact:bank", style: "success" }]);
+    const extras = [[{ text: "SMS", callback_data: "panic:1" }]];
+    const resolved = buildEmergencyFollowUpKeyboard(lang, 3, { relatedRows: extras });
+    expect(resolved.slice(0, 3)).toEqual([
+      [{ text: label, callback_data: "panicctx:3:contacts", style: "success" }],
+      [{ text: expect.any(String), callback_data: "family:notify", style: "primary" }],
+      extras[0],
+    ]);
+    expect(callbackData(resolved)).toEqual([
+      "panicctx:3:contacts",
+      "family:notify",
+      "panic:1",
+      "panicctx:3:more",
+      "panicctx:3:script",
+      "voiceout:panic:3",
+      "panicctx:3:full",
+      "check_another",
+    ]);
+    for (const id of [1, 3] as const) {
+      expect(buildEmergencyFollowUpKeyboard(lang, id)[0][0].text).toBe(label);
+      expect(
+        classifyEmergencyFollowUp(
+          label,
+          { lastPanicId: id, lastPanicAt: recent.toISOString() },
+          now,
+        ),
+      ).toEqual({ action: "contacts", panicId: id });
+    }
+    const guide = formatEmergencyFollowUpCard("contacts", 3, lang);
+    expect(guide.split("\n")[0]).toContain(label);
+    expect(buildEmergencyDetailKeyboard(lang, 3, "numbers")[0]).toEqual([
+      { text: "← " + label, callback_data: "panicctx:3:contacts" },
+    ]);
+    expect(callbackData(buildEmergencyDetailKeyboard(lang, 3, "script"))).toContain("panic:3");
+  });
+  it("ends every urgent card with exactly one neutral full-width new check", () => {
+    const title = { ru: "Новая проверка", uz: "Yangi tekshiruv", en: "New check" }[lang];
+    const check = (rows: ReturnType<typeof buildEmergencyFollowUpKeyboard>) => {
+      expect(rows.at(-1)).toEqual([{ text: title, callback_data: "check_another" }]);
+      expect(rows.flat().filter((b) => b.callback_data === "check_another")).toHaveLength(1);
+    };
+    check(buildLiveCallActiveKeyboard(lang));
+    check(buildLiveCallPhraseKeyboard(lang));
+    for (const id of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const) {
+      check(buildEmergencyFollowUpKeyboard(lang, id));
+      for (const detail of [
+        "more",
+        "contacts",
+        "numbers",
+        "script",
+        "trusted_person",
+        "full",
+      ] as const)
+        check(buildEmergencyDetailKeyboard(lang, id, detail));
+    }
+  });
+  it("does not put case labels or technical instructions in someone's mouth", () => {
+    for (const id of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const) {
+      for (const context of id === 6
+        ? (["generic", "bank", "government", "operator", "relative"] as const)
+        : [undefined]) {
+        for (const action of ["script", "trusted_person"] as const) {
+          const card = buildEmergencyFollowUpText(action, id, lang, { liveCallContext: context });
+          expect(card).not.toMatch(
+            /Ситуация:\s|Vaziyat:\s|Situation:\s|изолир\S* телефон|держ\S* авиарежим|isolate the phone|telefonni ajrat/iu,
+          );
+          expect(card).toMatch(/[«“][^\n]+[»”]/u);
+        }
+      }
+    }
+  });
+  it("keeps the refusal, the phone instructions, and the request to a helper distinct", () => {
+    const parts = formatEmergencyFollowUpCard("script", 2, lang).replaceAll("\\", "").split("\n\n");
+    const quotes = parts.filter((p) => p.startsWith(">"));
+    expect(quotes).toHaveLength(1);
+    expect(quotes[0]).toMatch(/код|kod|code/iu);
+    expect(quotes[0]).not.toMatch(/авиарежим|parvoz|airplane|Wi-Fi/iu);
+    expect(parts.find((p) => p.includes("Wi-Fi"))).toMatch(
+      /другого телефона|boshqa telefondan|different phone/iu,
+    );
+    expect(parts.at(-1)).toMatch(
+      /Дай, пожалуйста, телефон|Telefoningizdan bankka|borrow your phone/u,
+    );
+  });
+});
 
 const now = new Date("2026-06-05T12:00:00.000Z");
 const recent = new Date("2026-06-05T11:30:00.000Z");
@@ -27,6 +144,86 @@ function callbackData(keyboard: ReturnType<typeof buildEmergencyFollowUpKeyboard
 }
 
 describe("Emergency Copilot v2 follow-up routing", () => {
+  it.each(["ru", "uz", "en"] as const)(
+    "QA review: bank contact and script describe the same completed transfer (%s)",
+    (lang) => {
+      const script = buildEmergencyFollowUpText("script", 3, lang);
+      const contact = buildEmergencyFollowUpText("contacts", 3, lang);
+      const quote = script
+        .split("\n")
+        .find((line) =>
+          /Я только что перевёл|Men hozirgina bosim ostida pul|I have just sent money/.test(line),
+        );
+      expect(quote).toBeDefined();
+      expect(contact).toContain(quote!);
+      const cardContact = buildEmergencyFollowUpText("contacts", 4, lang);
+      expect(cardContact).not.toContain(quote!);
+      const cardQuote = buildEmergencyFollowUpText("script", 4, lang)
+        .split("\n")
+        .find((line) =>
+          /Я ввёл данные карты|Men karta ma'lumotlarini|I entered my card details/.test(line),
+        );
+      expect(cardQuote).toBeDefined();
+      expect(cardContact).toContain(cardQuote!);
+    },
+  );
+  it.each(["ru", "uz", "en"] as const)(
+    "preserves the call context and directory boundaries (%s)",
+    (lang) => {
+      for (const liveCallContext of [
+        "generic",
+        "bank",
+        "government",
+        "operator",
+        "relative",
+      ] as const) {
+        const opts = { liveCallContext };
+        const first = formatEmergencyFollowUpCard("contacts", 6, lang, opts);
+        expect(first.split("\n\n")).toHaveLength(4);
+        expect(first.split("\n").filter((line) => line.startsWith(">"))).toHaveLength(1);
+        expect(first).toContain("102");
+        expect(first).not.toMatch(/UZCARD|UZCERT|1344/i);
+        const keys = buildEmergencyDetailKeyboard(lang, 6, "contacts", opts);
+        const open = keys.flat().find((b) => b.callback_data === "panicctx:6:numbers");
+        expect(Boolean(open)).toBe(liveCallContext !== "relative");
+        if (open) {
+          expect(
+            classifyEmergencyFollowUp(
+              open.text,
+              { lastPanicId: 6, lastPanicAt: recent.toISOString() },
+              now,
+            ),
+          ).toEqual({ action: "numbers", panicId: 6 });
+        }
+        if (liveCallContext === "operator")
+          expect(formatEmergencyFollowUpCard("numbers", 6, lang, opts)).toMatch(/Ucell|Beeline/i);
+      }
+      for (const data of ["panicctx:numbers", "panicctx:2:numbers"])
+        expect(parsePanicContextCallbackData(data)).toBeNull();
+    },
+  );
+  it.each([
+    [
+      "ru",
+      "Где взять номер",
+      "с другого доверенного телефона",
+      "Не открывайте банковское приложение",
+    ],
+    ["uz", "Raqamni topish", "boshqa ishonchli telefondan", "bank ilovasini ochmang"],
+    ["en", "Find the number", "another trusted phone", "Do not open your banking app"],
+  ] as const)(
+    "keeps the separate phone instruction on the actual APK contacts button in %s",
+    (lang, label, phone, avoid) => {
+      const button = buildEmergencyFollowUpKeyboard(lang, 2)
+        .flat()
+        .find((b) => b.text === label);
+      expect(button?.callback_data).toBe("panicctx:2:contacts");
+      const target = parsePanicContextCallbackData(button!.callback_data!)!;
+      const card = formatEmergencyFollowUpCard(target.action, target.panicId!, lang);
+      expect(card).toContain(phone);
+      expect(card).toContain(avoid);
+    },
+  );
   it("routes short next-step questions to the last panic scenario", () => {
     const context = withPanicContextData({}, 2, recent);
 
@@ -116,17 +313,59 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     const text = buildEmergencyFollowUpText("trusted_person", 6, "ru");
 
     expect(text).toContain("Позовите человека");
-    expect(text).toContain("побудь со мной");
+    expect(text).toContain("Побудь со мной");
     expect(text).toContain("Не пересылайте SMS-код");
   });
 
-  it("formats callback contact guidance without trusting caller-provided numbers", () => {
-    const text = buildEmergencyFollowUpText("contacts", 4, "ru");
-
-    expect(text).toContain("Безопасный обратный звонок");
-    expect(text).toContain("Не звоните на входящий номер");
-    expect(text).toContain("1340");
-  });
+  it.each([
+    ["ru", "свой банк", "на обороте карты", "Другие контакты", "Защитить кошелёк"],
+    ["uz", "o‘z bankingizga", "kartaning orqa", "Boshqa kontaktlar", "Hamyonni himoyalash"],
+    ["en", "your own bank", "back of your card", "Other contacts", "Protect wallet"],
+  ] as const)(
+    "keeps the first bank step separate from numbers, with a contextual return (%s)",
+    (lang, bank, source, other, wallet) => {
+      for (const id of [3, 4] as const) {
+        const card = formatEmergencyFollowUpCard("contacts", id, lang);
+        const quote = card.split("\n\n").filter((p) => p.startsWith(">"));
+        expect(quote).toHaveLength(1);
+        expect(quote[0]).toContain(bank);
+        expect(quote[0].toLowerCase()).toContain(source);
+        expect(quote[0]).toMatch(/[«“]/u);
+        expect(card).not.toMatch(/UZCARD|1340|1344|102/u);
+        const keyboard = buildEmergencyDetailKeyboard(lang, id, "contacts");
+        expect(keyboard[0]).toHaveLength(1);
+        expect(keyboard[0][0].text).toBe(other);
+        expect(parsePanicContextCallbackData(keyboard[0][0].callback_data!)).toEqual({
+          action: "numbers",
+          panicId: id,
+        });
+        expect(
+          classifyEmergencyFollowUp(
+            other,
+            { lastPanicId: id, lastPanicAt: recent.toISOString() },
+            now,
+          ),
+        ).toEqual({ action: "numbers", panicId: id });
+        expect(formatEmergencyFollowUpCard("numbers", id, lang)).toMatch(/1340/);
+        const back = buildEmergencyDetailKeyboard(lang, id, "numbers");
+        expect(parsePanicContextCallbackData(back[0][0].callback_data!)).toEqual({
+          action: "contacts",
+          panicId: id,
+        });
+      }
+      const button = buildEmergencyFollowUpKeyboard(lang, 14)
+        .flat()
+        .find((b) => b.text === wallet);
+      expect(button?.callback_data).toBe("panicctx:14:contacts");
+      expect(
+        classifyEmergencyFollowUp(
+          wallet,
+          { lastPanicId: 14, lastPanicAt: recent.toISOString() },
+          now,
+        ),
+      ).toEqual({ action: "contacts", panicId: 14 });
+    },
+  );
 
   it("formats personal-safety contact guidance without bank callback wording", () => {
     const text = buildEmergencyFollowUpText("contacts", 7, "ru");
@@ -144,22 +383,22 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     const telegram = buildEmergencyFollowUpText("script", 5, "ru");
     const publicationThreat = buildEmergencyFollowUpText("script", 9, "ru");
 
-    expect(blackmail).toContain("Я прекращаю переписку");
-    expect(blackmail).toContain("сохраняю доказательства");
+    expect(blackmail).toContain("шантажируют фотографиями");
+    expect(blackmail).toContain("сохранить сообщения с угрозами");
     expect(blackmail).not.toContain("перезвоню по официальному номеру");
 
     expect(publicationThreat).toContain("Оплата не гарантирует удаления");
-    expect(publicationThreat).toContain("сохраняю доказательства");
+    expect(publicationThreat).toContain("пожаловаться на аккаунт");
     expect(publicationThreat).not.toContain("перезвоню по официальному номеру");
     // P5: publication-threat ready phrase is now distinct from sextortion (7).
     expect(publicationThreat).not.toBe(blackmail);
 
-    expect(romance).toContain("не перевожу деньги");
-    expect(romance).toContain("проверю ситуацию с близким человеком");
+    expect(romance).toContain("не буду отправлять деньги");
+    expect(romance).toContain("Посмотри переписку вместе со мной");
     expect(romance).not.toContain("входящему звонку");
 
     expect(telegram).toContain("Мой Telegram могли взломать");
-    expect(telegram).toContain("не отправляйте коды");
+    expect(telegram).toContain("не отправляй коды");
   });
 
   it("keeps sextortion, publication-threat and minor-safety first cards distinct", () => {
@@ -194,13 +433,13 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     expect(smsCode).not.toContain("входящему звонку");
 
     expect(transfer).toContain("Перевод уже сделан");
-    expect(transfer).toContain("заморозьте или оспорьте операцию");
-    expect(transfer).toContain("сохранить чек");
+    expect(transfer).toContain("Можно ещё остановить перевод?");
+    expect(transfer).toContain("найти чек");
     expect(transfer).not.toContain("входящему звонку");
 
     expect(card).toContain("Данные карты уже могли попасть");
     expect(card).toContain("Заблокируйте карту");
-    expect(card).toContain("через приложение или официальный номер банка");
+    expect(card).toContain("Помоги мне её заблокировать");
     expect(card).not.toContain("входящему звонку");
   });
 
@@ -211,23 +450,23 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     const romance = buildEmergencyFollowUpText("trusted_person", 8, "ru");
     const apk = buildEmergencyFollowUpText("trusted_person", 2, "ru");
 
-    expect(sextortion).toContain("Мне угрожают/давят");
-    expect(sextortion).toContain("сохранить доказательства");
+    expect(sextortion).toContain("Мне грозят разослать мои фото");
+    expect(sextortion).toContain("сохранить сообщения с угрозами");
     expect(sextortion).not.toContain("звоню в банк");
 
-    expect(publicationThreat).toContain("угрожают публикацией");
-    expect(publicationThreat).toContain("сохранить ссылки/скриншоты");
+    expect(publicationThreat).toContain("Мне грозят выложить личную переписку");
+    expect(publicationThreat).toContain("сохранить угрозы");
     expect(publicationThreat).not.toBe(sextortion);
 
     expect(minorSafety).toContain("Позови взрослого");
     expect(minorSafety).toContain("Если первый взрослый не помогает");
     expect(minorSafety).not.toBe(sextortion);
 
-    expect(romance).toContain("Посмотри переписку со стороны");
-    expect(romance).toContain("Поставьте паузу на переводы");
+    expect(romance).toContain("Посмотри переписку вместе со мной");
+    expect(romance).toContain("Не переводите деньги");
 
-    expect(apk).toContain("Я установил подозрительное приложение");
-    expect(apk).toContain("изолирую телефон");
+    expect(apk).toContain("Не открывайте на этом телефоне банковское приложение");
+    expect(apk).toContain("Позвоните в банк с другого телефона");
   });
 
   it("includes a one-tap next-step button in the follow-up keyboard", () => {
@@ -245,9 +484,9 @@ describe("Emergency Copilot v2 follow-up routing", () => {
       ]),
     );
     expect(callbackData).not.toContain("share_advice");
-    expect(buttons).toHaveLength(6);
+    expect(buttons).toHaveLength(7);
     expect(buttons.map((button) => button.text)).toEqual(
-      expect.arrayContaining(["📞 Как перезвонить", "💬 Готовая фраза", "🔊 Слушать совет"]),
+      expect.arrayContaining(["Где взять номер", "Готовая фраза", "Слушать совет"]),
     );
     // Voice button sits on its own full-width row so it never clips on mobile large fonts.
     const voiceRow = buildEmergencyFollowUpKeyboard("ru").find((row) =>
@@ -314,38 +553,38 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     const voiceClone = buildEmergencyFollowUpKeyboard("ru", 11).flat();
     const crypto = buildEmergencyFollowUpKeyboard("ru", 14).flat();
 
-    expect(smsCode.map((button) => button.text)).toContain("📞 Как перезвонить");
+    expect(smsCode[0].text).toBe("Как связаться с банком");
     expect(callbackData(buildEmergencyFollowUpKeyboard("ru", 1)).slice(0, 2)).toEqual([
-      "panicctx:1:more",
       "panicctx:1:contacts",
+      "family:notify",
     ]);
 
-    expect(blackmail.map((button) => button.text)).toContain("🆘 Куда обратиться");
+    expect(blackmail.map((button) => button.text)).toContain("Куда обратиться");
     expect(callbackData(buildEmergencyFollowUpKeyboard("ru", 7)).slice(0, 2)).toEqual([
       "family:notify",
       "panicctx:7:contacts",
     ]);
-    expect(blackmail.map((button) => button.text)).not.toContain("📞 Как перезвонить");
+    expect(blackmail.map((button) => button.text)).not.toContain("Где взять номер");
 
-    expect(romance.map((button) => button.text)).toContain("🧭 Проверить с близким");
+    expect(romance.map((button) => button.text)).toContain("Проверить с близким");
     expect(callbackData(buildEmergencyFollowUpKeyboard("ru", 8)).slice(0, 2)).toEqual([
       "family:notify",
       "panicctx:8:contacts",
     ]);
 
-    expect(minor.map((button) => button.text)).toContain("🆘 Куда обратиться");
+    expect(minor.map((button) => button.text)).toContain("Куда обратиться");
     expect(callbackData(buildEmergencyFollowUpKeyboard("ru", 10)).slice(0, 2)).toEqual([
       "family:notify",
       "panicctx:10:contacts",
     ]);
 
-    expect(voiceClone.map((button) => button.text)).toContain("🎙️ Проверить голос");
+    expect(voiceClone.map((button) => button.text)).toContain("Проверить голос");
     expect(callbackData(buildEmergencyFollowUpKeyboard("ru", 11)).slice(0, 2)).toEqual([
       "family:notify",
       "panicctx:11:contacts",
     ]);
 
-    expect(crypto.map((button) => button.text)).toContain("💼 Безопасность wallet");
+    expect(crypto.map((button) => button.text)).toContain("Защитить кошелёк");
   });
 
   it("includes AI voice-clone in the second panic menu page", () => {
@@ -377,11 +616,11 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     expect(firstCard).not.toContain("ЗАБЛОКИРУЙТЕ КАРТУ");
     expect(more).toContain("кодовое слово");
     expect(more).toContain("не переводите деньги");
-    expect(script).toContain("перезвоню тебе по сохранённому номеру");
+    expect(script).toContain("Наберите номер близкого из своих контактов");
     expect(script).not.toContain("входящему звонку");
     expect(contacts).toContain("Как проверить голос безопасно");
     expect(contacts).toContain("Не используйте номер");
-    expect(trusted).toContain("Голос похож на близкого");
+    expect(trusted).toContain("Голос знакомый");
   });
 
   it("formats modern scam SOS guidance without generic bank-call fallback", () => {
@@ -402,14 +641,14 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     expect(crypto).toContain("seed-фразу");
     expect(grant).toContain("НЕ ПЛАТИТЕ");
     expect(grant).toContain("официальный сайт");
-    expect(jobScript).toContain("Сначала спокойно проверю источник");
+    expect(jobScript).toContain("Мне предлагают работу");
     expect(jobScript).not.toContain("входящему звонку");
     expect(jobContacts).toContain("Проверить источник");
     expect(jobContacts).toContain("юридическое название");
     expect(jobContacts).not.toContain("Куда обратиться");
     expect(cryptoContacts).toContain("Крипто/TON");
     expect(cryptoContacts).toContain("seed-фразу");
-    expect(grantTrusted).toContain("Поставьте паузу");
+    expect(grantTrusted).toContain("Не платите");
   });
 
   it("keeps the full checklist behind the explicit full button", () => {
@@ -445,12 +684,12 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     expect(more).not.toContain("перезвоните в банк только по номеру");
     expect(bankContacts).toContain("Проверьте мой счёт");
     expect(bankContacts).toContain("Не звоните на входящий номер");
-    expect(script).toContain("Я не обсуждаю деньги, коды, документы, карты и приложения");
+    expect(script).toContain("Нет, ничего подтверждать не буду");
     expect(governmentMore).toContain("официальный сайт, приложение или номер госоргана");
     expect(governmentMore).not.toContain("перезвоните в банк");
     expect(governmentContacts).toContain("Официальный канал госоргана");
     expect(governmentContacts).not.toContain("Проверьте мой счёт");
-    expect(governmentScript).toContain("проверю запрос через официальный сайт");
+    expect(governmentScript).toContain("позвоню в ваше ведомство");
     expect(governmentScript).not.toContain("перезвонить в банк");
     expect(operatorMore).toContain("номер оператора связи");
   });
@@ -484,12 +723,17 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     expect(script).not.toContain("официальному номеру");
   });
 
-  it("keeps active live-call buttons focused on ending the call first (2 rows, no redundant phrase tap)", () => {
+  it("keeps active live-call buttons focused on ending the call first, with a new-check footer", () => {
     const keyboard = buildLiveCallActiveKeyboard("ru");
     const data = callbackData(keyboard);
 
-    expect(keyboard.map((row) => row.length)).toEqual([1, 2]);
-    expect(data).toEqual(["livecall:hangup", "livecall:sent_code", "livecall:tell_family"]);
+    expect(keyboard.map((row) => row.length)).toEqual([1, 2, 1]);
+    expect(data).toEqual([
+      "livecall:hangup",
+      "livecall:sent_code",
+      "livecall:tell_family",
+      "check_another",
+    ]);
     expect(data).not.toContain("livecall:what_to_say");
     expect(data).not.toContain("livecall:call_bank");
   });
@@ -510,17 +754,20 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     }
   });
 
-  it("formats the bank-code card with bold first step and plain clickable contacts (never monospace code)", () => {
+  it("shows one bank-first block; other contacts are available only on the contacts screen", () => {
     for (const [lang, expectedAction] of [
-      ["ru", "*Позвоните в банк и заблокируйте карту\\.*"],
-      ["uz", "*Bankka qo'ng'iroq qilib, kartani bloklang\\.*"],
-      ["en", "*Call your bank and block the card\\.*"],
+      ["ru", "*Сейчас позвоните в свой банк\\.*"],
+      ["uz", "*Hozir o‘z bankingizga qo‘ng‘iroq qiling\\.*"],
+      ["en", "*Call your own bank now\\.*"],
     ] as const) {
       const card = formatPanicScenarioCard(1, lang);
       expect(card).toContain(expectedAction);
-      expect(card).toContain(">UZCARD — 1257, \\+998712002828");
-      expect(card).toContain(">HUMO — \\+998788888585");
-      expect(card).toContain("102");
+      expect(card.match(/(?:^|\n)>[^\n]+(?:\n>[^\n]+)*/gu)).toHaveLength(1);
+      expect(card).not.toMatch(/UZCARD|HUMO|102|Telegram/iu);
+      const contacts = buildEmergencyFollowUpText("contacts", 1, lang);
+      expect(contacts).toContain("UZCARD");
+      expect(contacts).toContain("HUMO");
+      expect(contacts).toContain("102");
       expect(card).not.toContain("`");
     }
   });
@@ -531,17 +778,19 @@ describe("Emergency Copilot v2 follow-up routing", () => {
     expect(data).toEqual([
       "panicctx:6:contacts",
       "family:notify",
-      "panicctx:6:script",
       "panicctx:6:full",
       "voiceout:panic:6",
+      "check_another",
     ]);
     expect(data).not.toContain("panicctx:more");
+    expect(data).not.toContain("panicctx:6:script");
   });
 
   it("keeps the ready-phrase keyboard focused on hangup and trusted help", () => {
     expect(callbackData(buildLiveCallPhraseKeyboard("ru"))).toEqual([
       "livecall:hangup",
       "livecall:tell_family",
+      "check_another",
     ]);
   });
 });

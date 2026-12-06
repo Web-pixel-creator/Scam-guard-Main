@@ -34,11 +34,13 @@ import {
   CB,
   formatEmergencyChecklist,
   formatHelp,
+  formatGuideText,
   formatSafety,
   formatWelcome,
 } from "@/lib/telegram/format";
+import { getTelegramBotUsername } from "@/lib/config.server";
 import { formatWeeklyScamDigest } from "@/lib/telegram/digest";
-import { buildTrainerIntro } from "@/lib/telegram/scam-trainer";
+import { buildTrainerIntro, formatTrainerCard } from "@/lib/telegram/scam-trainer";
 import {
   buildLiveCallActiveKeyboard,
   buildPanicMenuText,
@@ -58,7 +60,8 @@ import {
   acceptFamilyInvite,
   buildFamilyAlreadyLinkedKeyboard,
   buildFamilyInviteKeyboard,
-  buildFamilySetupKeyboard,
+  familyMenuCard,
+  formatFamilyMenuText,
   buildTrustedConsentKeyboard,
   createFamilyInvite,
   parseFamilyStartArg,
@@ -81,21 +84,31 @@ function languageKeyboard(lang: Lang): InlineKeyboard {
 }
 
 /**
- * `/check` entry point. We do NOT run the Check_Pipeline here (that is task
+ * Shared entry for `/check` and its inline button. A new case starts here,
+ * not on the next message: no reply snapshots, open questions or bank actions
+ * from the old case may be inherited. We do NOT run the Check_Pipeline here (that is task
  * 8.3); instead we mark the session as awaiting content and prompt the user.
  * The scenario is persisted IMMEDIATELY, before the user's next message, as
  * required by R15.2. The follow-up message is routed to the check flow by the
  * router (active scenario → step handling, tasks 8.3/8.4).
  */
-async function startCheckScenario(ctx: HandlerCtx): Promise<void> {
-  await saveSession(ctx.userId, {
+export async function startCheckScenario(ctx: HandlerCtx): Promise<void> {
+  const saved = await saveSession(ctx.userId, {
     scenario: "await_check",
     scenarioStep: 0,
     scenarioData: withSessionChatScope({}, ctx.chatId, ctx.chatType),
   });
+  if (!saved.ok) {
+    if (saved.reason !== "stale")
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(bt("generic_error", ctx.session.lang)),
+      });
+    return;
+  }
   await sendMessage({
     chatId: ctx.chatId,
-    text: escapeMarkdownV2(bt("check_prompt", ctx.session.lang)),
+    text: formatGuideText(bt("check_prompt", ctx.session.lang)),
   });
 }
 
@@ -120,7 +133,7 @@ async function showPanicMenu(ctx: HandlerCtx): Promise<void> {
   const keyboard = buildPanicKeyboardPage1(lang);
   await sendMessage({
     chatId: ctx.chatId,
-    text: escapeMarkdownV2(buildPanicMenuText(lang)),
+    text: formatGuideText(buildPanicMenuText(lang)),
     keyboard,
   });
 }
@@ -149,7 +162,7 @@ async function sendChatId(ctx: HandlerCtx): Promise<void> {
   const { lang } = ctx.session;
   const text = isGroup
     ? bt("chatid_group", lang, { chatId: ctx.chatId, chatType })
-    : bt("chatid_private", lang);
+    : bt("chatid_private", lang, { bot: getTelegramBotUsername() });
 
   await sendMessage({
     chatId: ctx.chatId,
@@ -175,8 +188,7 @@ async function showFamilyMenu(ctx: HandlerCtx): Promise<void> {
   const { lang } = ctx.session;
   await sendMessage({
     chatId: ctx.chatId,
-    text: escapeMarkdownV2(bt("family_menu_text", lang)),
-    keyboard: buildFamilySetupKeyboard(lang),
+    ...(await familyMenuCard(ctx.userId, lang)),
   });
 }
 
@@ -184,7 +196,7 @@ async function showAppealHelp(ctx: HandlerCtx): Promise<void> {
   const { lang } = ctx.session;
   await sendMessage({
     chatId: ctx.chatId,
-    text: escapeMarkdownV2(bt("appeal_help", lang)),
+    text: formatGuideText(bt("appeal_help", lang)),
     keyboard: [
       [{ text: bt("btn_open_appeal", lang), url: `${getPublicAppUrl()}/appeal` }],
       [{ text: bt("btn_report", lang), callback_data: CB.report }],
@@ -213,7 +225,7 @@ async function sendFamilyInvite(ctx: HandlerCtx): Promise<void> {
   }
   await sendMessage({
     chatId: ctx.chatId,
-    text: escapeMarkdownV2(bt("family_invite_text", lang)),
+    text: formatFamilyMenuText(lang, "family_invite_text"),
     keyboard: buildFamilyInviteKeyboard(invite.inviteUrl, lang),
   });
 }
@@ -299,7 +311,7 @@ export async function handleCommand(cmd: ParsedCommand, ctx: HandlerCtx): Promis
       // Show language selection buttons (R2.1).
       await sendMessage({
         chatId: ctx.chatId,
-        text: escapeMarkdownV2(bt("choose_language", lang)),
+        text: formatGuideText(bt("choose_language", lang)),
         keyboard: languageKeyboard(lang),
       });
       return;
@@ -323,7 +335,7 @@ export async function handleCommand(cmd: ParsedCommand, ctx: HandlerCtx): Promis
 
     case "/trainer": {
       const { text, keyboard } = buildTrainerIntro(lang);
-      await sendMessage({ chatId: ctx.chatId, text: escapeMarkdownV2(text), keyboard });
+      await sendMessage({ chatId: ctx.chatId, text: formatTrainerCard(text), keyboard });
       return;
     }
 

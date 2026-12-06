@@ -43,11 +43,13 @@ import {
   handleScenarioImage as handleReportScenarioImage,
   handleReportNoValue,
   handleReportRetry,
+  handleReportDecision,
   handleReportSkip,
   REPORT_NO_VALUE_CALLBACK,
   REPORT_RETRY_CALLBACK,
   REPORT_SKIP_CALLBACK,
 } from "@/lib/telegram/handlers/report";
+import { REPORT_SEND_CALLBACK, REPORT_CANCEL_CALLBACK } from "@/lib/telegram/report-flow";
 import {
   handleCallback as miscHandleCallback,
   handleMetaIntent,
@@ -111,6 +113,11 @@ async function handleCallback(
       await answerCallbackQuery(callbackQueryId);
     }
     await handleReportSkip(ctx);
+    return;
+  }
+  if (data === REPORT_SEND_CALLBACK || data === REPORT_CANCEL_CALLBACK) {
+    if (callbackQueryId !== undefined) await answerCallbackQuery(callbackQueryId);
+    await handleReportDecision(ctx, data);
     return;
   }
   if (data === REPORT_NO_VALUE_CALLBACK) {

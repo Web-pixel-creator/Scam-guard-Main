@@ -33,6 +33,21 @@ afterEach(() => {
 });
 
 describe("moderation notifier", () => {
+  it.each(["ru", "uz", "en"] as const)(
+    "keeps zero distinct from unspecified in the moderation notice (%s)",
+    (language) => {
+      const report = {
+        kind: "report",
+        entityType: "text",
+        redactedValue: "test",
+        language,
+      } as const;
+      expect(formatModerationNoticeForTelegram({ ...report, amountLostUzs: 0 })).toContain(
+        "Ущерб: 0 UZS",
+      );
+      expect(formatModerationNoticeForTelegram(report)).toContain("Ущерб: не указан");
+    },
+  );
   it("stays disabled when no moderation chat is configured", async () => {
     const result = await notifyModeration({
       kind: "report",

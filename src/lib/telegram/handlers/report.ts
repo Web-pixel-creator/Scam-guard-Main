@@ -4,7 +4,7 @@
 //
 //     report_value → report_desc → report_scamType? → report_city? → report_amount?
 //                                   └─ optional, skippable ───────────────────┘
-//                                                                  └→ submitReport
+//                                      → report_review → explicit Send or Cancel
 //
 // State machine is driven by `session.scenario` (one of the `report_*` states)
 // and persisted to `telegram_sessions` via the session store ON EVERY STEP, so
@@ -56,6 +56,9 @@ import {
   type PreparedReportTarget,
 } from "@/lib/report.functions";
 import type { Lang } from "@/lib/i18n";
+import { parseReportAmount } from "@/lib/telegram/report-amount";
+import { formatMoreMenu, formatReportReview } from "@/lib/telegram/format";
+import { getTelegramBotUsername } from "@/lib/config.server";
 import { redactText } from "@/lib/risk/detect";
 import { analyzeImageCore, type RateLimitedError } from "@/lib/risk/check-core";
 import {
@@ -80,6 +83,9 @@ import {
 import {
   REPORT_NO_VALUE_CALLBACK,
   REPORT_RETRY_CALLBACK,
+  REPORT_CANCEL_CALLBACK,
+  REPORT_SEND_CALLBACK,
+  reportReviewKeyboard,
   REPORT_SKIP_CALLBACK,
   matchesReportCallbackBinding,
   reportRetryKeyboard,
@@ -108,7 +114,6 @@ const REPORT_IMAGE_ANALYSIS_OPTIONS = {
   beforeProviderTransfer: assertMediaProviderTransferAllowed,
 } as const;
 const OPTIONAL_FIELD_MAX = 80; // scamType / city column bound (reportSchema)
-const AMOUNT_MAX = 10_000_000_000; // amountLostUzs bound (reportSchema)
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const REPORT_IMAGE_SUMMARY_MAX = 420;
 
@@ -127,7 +132,10 @@ async function sendText(
 ): Promise<SendMessageResult> {
   return sendMessage({
     chatId: ctx.chatId,
-    text: escapeMarkdownV2(bt(key, lang)),
+    text:
+      key === "report_ask_value"
+        ? `*${escapeMarkdownV2(bt("btn_quick_report", lang))}*\n\n${escapeMarkdownV2(bt(key, lang))}`
+        : escapeMarkdownV2(bt(key, lang)),
     keyboard,
   });
 }
@@ -139,9 +147,9 @@ async function rememberReportPrompt(
   scenario: ReportCallbackScenario,
   scenarioStep: number,
   scenarioData: ReportDraft,
-): Promise<void> {
-  if (delivery.messageId === undefined) return;
-  await saveSession(ctx.userId, {
+): Promise<"bound" | "missing" | "storage" | "stale"> {
+  if (delivery.messageId === undefined) return "missing";
+  const patch = {
     scenario,
     scenarioStep,
     scenarioData: withReportCallbackBinding(
@@ -150,7 +158,15 @@ async function rememberReportPrompt(
       action,
       scenario,
     ),
-  });
+  };
+  // A review is already visible and its draft is saved. Retry the *same*
+  // binding once, not the Telegram message. Never retry a superseded update.
+  const isReview = action === REPORT_SEND_CALLBACK;
+  const options = isReview ? ({ failureVisibility: "operator_only" } as const) : undefined;
+  let result = await saveSession(ctx.userId, patch, options);
+  if (isReview && !result.ok && result.reason === "storage")
+    result = await saveSession(ctx.userId, patch, options);
+  return result.ok ? "bound" : result.reason;
 }
 
 async function sendBoundReportPrompt(
@@ -794,14 +810,98 @@ async function stepCity(text: string, ctx: HandlerCtx): Promise<void> {
 
 async function stepAmount(text: string, ctx: HandlerCtx): Promise<void> {
   const draft: ReportDraft = { ...ctx.session.scenarioData };
-  if (!isSkip(text)) {
-    const digits = text.replace(/\D/g, "");
-    if (digits.length > 0) {
-      const amount = Number(digits);
-      if (Number.isFinite(amount) && amount > 0) {
-        draft.amountLostUzs = Math.min(amount, AMOUNT_MAX);
-      }
+  if (isSkip(text)) {
+    delete draft.amountLostUzs;
+  } else {
+    const lang = ctx.session.lang;
+    const amount = parseReportAmount(text, lang);
+    if (amount === null) {
+      // Leave the current step and its original Skip button intact.
+      await sendText(ctx, "report_amount_invalid", lang);
+      return;
     }
+    draft.amountLostUzs = amount;
+  }
+  await askReportReview(ctx, draft);
+}
+
+async function askReportReview(ctx: HandlerCtx, draft: ReportDraft): Promise<void> {
+  const lang = ctx.session.lang;
+  const prepared = await prepareFinalDraft(ctx, draft, lang);
+  if (!prepared) return;
+  const safe = prepared.draft;
+  const saved = await saveSession(ctx.userId, {
+    scenario: "report_review",
+    scenarioStep: 5,
+    scenarioData: safe,
+  });
+  if (!saved.ok) {
+    if (saved.reason === "storage") await sendText(ctx, "report_error", lang);
+    return;
+  }
+  const description = redactEvidenceText(safe.description!);
+  const delivery = await sendMessage({
+    chatId: ctx.chatId,
+    text: formatReportReview(lang, description, safe.amountLostUzs),
+    keyboard: reportReviewKeyboard(lang),
+  });
+  if (!delivery.ok) return; // no second Telegram request after a transport failure
+  const binding = await rememberReportPrompt(
+    ctx,
+    delivery,
+    REPORT_SEND_CALLBACK,
+    "report_review",
+    5,
+    safe,
+  );
+  if (binding === "storage" || binding === "missing") {
+    await sendText(ctx, "report_review_reopen", lang);
+  }
+}
+
+export async function handleReportDecision(
+  ctx: HandlerCtx,
+  action: typeof REPORT_SEND_CALLBACK | typeof REPORT_CANCEL_CALLBACK,
+): Promise<void> {
+  const firstStep = ctx.session.scenario === "report_value" && action === REPORT_CANCEL_CALLBACK;
+  if (!firstStep && ctx.session.scenario !== "report_review") {
+    await sendText(ctx, "report_callback_expired", ctx.session.lang);
+    return;
+  }
+  // Both buttons belong to the same review message; older messages must not
+  // submit OR discard the current draft.
+  if (!firstStep && !ctx.session.scenarioData.reportCallbackBinding) {
+    await sendText(ctx, "report_review_reopen", ctx.session.lang);
+    return;
+  }
+  if (
+    !(await requireCurrentReportCallback(
+      ctx,
+      firstStep ? REPORT_NO_VALUE_CALLBACK : REPORT_SEND_CALLBACK,
+      firstStep ? "report_value" : "report_review",
+    ))
+  )
+    return;
+  const draft = withoutReportCallbackBinding(ctx.session.scenarioData);
+  const consumed = await saveSession(ctx.userId, {
+    scenario: "none",
+    scenarioStep: 0,
+    scenarioData: {},
+  });
+  if (!consumed.ok) {
+    if (consumed.reason === "storage") await sendText(ctx, "report_error", ctx.session.lang);
+    return;
+  }
+  if (action === REPORT_CANCEL_CALLBACK) {
+    if (firstStep) {
+      const menu = formatMoreMenu(ctx.session.lang, getTelegramBotUsername());
+      await sendMessage({
+        chatId: ctx.chatId,
+        keyboard: menu.keyboard,
+        text: `${escapeMarkdownV2(bt("report_cancelled", ctx.session.lang))}\n\n${menu.text}`,
+      });
+    } else await sendText(ctx, "report_cancelled", ctx.session.lang);
+    return;
   }
   await finalizeReport(ctx, draft);
 }
@@ -828,8 +928,9 @@ async function finalizeReport(ctx: HandlerCtx, draft: ReportDraft): Promise<void
     await rememberReportPrompt(ctx, delivery, REPORT_RETRY_CALLBACK, "report_amount", 4, safeDraft);
   }
 
+  let result: Awaited<ReturnType<typeof submitPreparedReportCore>>;
   try {
-    const result = await submitPreparedReportCore(
+    result = await submitPreparedReportCore(
       {
         target,
         description: safeDraft.description as string,
@@ -840,35 +941,30 @@ async function finalizeReport(ctx: HandlerCtx, draft: ReportDraft): Promise<void
       },
       reportRateLimitKeyForTelegram(ctx.userId),
     );
-
-    if (!result.ok && result.error === "rate_limited") {
-      await keepDraftForRetry();
-      const delivery = await sendMessage({
-        chatId: ctx.chatId,
-        text: escapeMarkdownV2(bt("rate_limited", lang, { seconds: result.retryAfterSec ?? 60 })),
-        keyboard: reportRetryKeyboard(lang),
-      });
-      await rememberRetryPrompt(delivery);
-      return;
-    }
-
-    if (result.ok) {
-      // R6.7 — confirm receipt + "public only after moderation".
-      await sendText(ctx, "report_confirm", lang);
-      await resetScenario(ctx.userId);
-    } else {
-      // R6.8 — pipeline reported failure: friendly retry message.
-      await keepDraftForRetry();
-      const delivery = await sendText(ctx, "report_error", lang, reportRetryKeyboard(lang));
-      await rememberRetryPrompt(delivery);
-    }
   } catch {
     // R6.8 — never crash; log without Sensitive_Data (R19.2).
     console.error("telegram submitReport failed", "handler_exception");
     await keepDraftForRetry();
     const delivery = await sendText(ctx, "report_error", lang, reportRetryKeyboard(lang));
     await rememberRetryPrompt(delivery);
+    return;
   }
+  if (result.ok) {
+    // A failed receipt delivery must not turn an accepted report into a retry.
+    await resetScenario(ctx.userId);
+    await sendText(ctx, "report_confirm", lang);
+    return;
+  }
+  await keepDraftForRetry();
+  const delivery =
+    result.error === "rate_limited"
+      ? await sendMessage({
+          chatId: ctx.chatId,
+          text: escapeMarkdownV2(bt("rate_limited", lang, { seconds: result.retryAfterSec ?? 60 })),
+          keyboard: reportRetryKeyboard(lang),
+        })
+      : await sendText(ctx, "report_error", lang, reportRetryKeyboard(lang));
+  await rememberRetryPrompt(delivery);
 }
 
 // ---------------------------------------------------------------------------
@@ -909,6 +1005,9 @@ export async function handleScenarioStep(text: string, ctx: HandlerCtx): Promise
       break;
     case "report_amount":
       await stepAmount(text, ctx);
+      break;
+    case "report_review":
+      await askReportReview(ctx, ctx.session.scenarioData);
       break;
     default:
       // Not a /report scenario — handled elsewhere (await_check etc.).

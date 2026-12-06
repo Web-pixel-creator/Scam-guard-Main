@@ -1,5 +1,5 @@
 import type { Lang } from "@/lib/i18n";
-import type { InlineKeyboard } from "@/lib/telegram/api.server";
+import { escapeMarkdownV2, type InlineKeyboard } from "@/lib/telegram/api.server";
 
 export const TRAINER_CB_PREFIX = "trainer:";
 
@@ -22,28 +22,28 @@ interface TrainerQuestion {
 
 const INTRO: Record<Lang, { title: string; body: string; start: string; safety: string }> = {
   ru: {
-    title: "🎧 Тренажёр звонков",
+    title: "Тренажёр звонков",
     body:
       "Пять коротких ситуаций, чтобы спокойно потренироваться до настоящего звонка.\n\n" +
-      "Выберите самый безопасный шаг. Я не буду показывать подробные сценарии обмана — только защитные решения.",
-    start: "▶️ Начать мини-квиз",
-    safety: "🛡 Правила безопасности",
+      "Выберите самый безопасный шаг. Я не показываю сценарии обмана — только защитные решения.",
+    start: "Начать (5 ситуаций)",
+    safety: "Правила безопасности",
   },
   uz: {
-    title: "🎧 Qo'ng'iroq treneri",
+    title: "Qo'ng'iroq treneri",
     body:
       "Haqiqiy qo'ng'iroqdan oldin xotirjam mashq qilish uchun beshta qisqa vaziyat.\n\n" +
-      "Eng xavfsiz qadamni tanlang. Men firibgarlik ssenariylarini batafsil ko'rsatmayman — faqat himoya qarorlarini beraman.",
-    start: "▶️ Mini-testni boshlash",
-    safety: "🛡 Xavfsizlik qoidalari",
+      "Eng xavfsiz qadamni tanlang. Men firibgarlik ssenariylarini ko'rsatmayman — faqat himoya qarorlarini beraman.",
+    start: "Boshlash (5 vaziyat)",
+    safety: "Xavfsizlik qoidalari",
   },
   en: {
-    title: "🎧 Call trainer",
+    title: "Call trainer",
     body:
       "Five short situations to practice calmly before a real call.\n\n" +
-      "Choose the safest next step. I will not show detailed scam scripts — only defensive decisions.",
-    start: "▶️ Start mini-quiz",
-    safety: "🛡 Safety rules",
+      "Choose the safest next step. I never show scam scripts — only defensive decisions.",
+    start: "Start (5 situations)",
+    safety: "Safety rules",
   },
 };
 
@@ -53,24 +53,24 @@ const QUESTION_COPY: Record<
 > = {
   ru: {
     question: "Что безопаснее сделать?",
-    right: "✅ Верно",
-    wrong: "⚠️ Небезопасно",
+    right: "Верно",
+    wrong: "Небезопасно",
     score: "Счёт",
     next: "Следующая ситуация",
     restart: "Пройти ещё раз",
   },
   uz: {
     question: "Qaysi qadam xavfsizroq?",
-    right: "✅ To'g'ri",
-    wrong: "⚠️ Xavfsiz emas",
+    right: "To'g'ri",
+    wrong: "Xavfsiz emas",
     score: "Hisob",
     next: "Keyingi vaziyat",
     restart: "Yana o'tish",
   },
   en: {
     question: "What is the safest step?",
-    right: "✅ Correct",
-    wrong: "⚠️ Not safe",
+    right: "Correct",
+    wrong: "Not safe",
     score: "Score",
     next: "Next situation",
     restart: "Try again",
@@ -79,24 +79,24 @@ const QUESTION_COPY: Record<
 
 const DONE: Record<Lang, { title: string; good: string; practice: string; panic: string }> = {
   ru: {
-    title: "🏁 Тренировка завершена",
+    title: "Тренировка завершена",
     good: "Хорошая цель: в реальном звонке не спорить, а поставить паузу и проверить через другой канал.",
     practice:
       "Если хотите, пройдите ещё раз — ситуации перемешивать не нужно, важна мышечная память безопасного шага.",
-    panic: "🆘 Помощь сейчас",
+    panic: "Срочная помощь",
   },
   uz: {
-    title: "🏁 Mashq tugadi",
+    title: "Mashq tugadi",
     good: "Asosiy maqsad: haqiqiy qo'ng'iroqda bahslashmaslik, pauza qilish va boshqa kanal orqali tekshirish.",
     practice:
       "Xohlasangiz, yana o'ting — vaziyatlarni aralashtirish shart emas, xavfsiz qadam odatga aylanishi muhim.",
-    panic: "🆘 Hozir yordam",
+    panic: "Shoshilinch yordam",
   },
   en: {
-    title: "🏁 Training complete",
+    title: "Training complete",
     good: "The key habit: in a real call, do not argue. Pause and verify through another channel.",
     practice: "You can repeat it. The point is to build muscle memory for the safe step.",
-    panic: "🆘 Help now",
+    panic: "Urgent help",
   },
 };
 
@@ -404,9 +404,9 @@ export function parseTrainerCallback(data: string): TrainerCallback | null {
 export function buildTrainerIntro(lang: Lang): { text: string; keyboard: InlineKeyboard } {
   const copy = INTRO[lang];
   return {
-    text: `${copy.title}\n━━━━━━━━━━━━━━━━━━━━\n\n${copy.body}`,
+    text: `${copy.title}\n\n${copy.body}`,
     keyboard: [
-      [{ text: copy.start, callback_data: trainerQuestionCallback(1, 0) }],
+      [{ text: copy.start, callback_data: trainerQuestionCallback(1, 0), style: "primary" }],
       [{ text: copy.safety, callback_data: "safety" }],
     ],
   };
@@ -421,9 +421,8 @@ export function buildTrainerQuestion(
   const copy = QUESTION_COPY[lang];
   return {
     text:
-      `🎧 ${copy.question} ${questionId}/${TRAINER_TOTAL}\n` +
-      "━━━━━━━━━━━━━━━━━━━━\n\n" +
-      `${question.title[lang]}\n\n${question.situation[lang]}\n\n${copy.question}`,
+      `${questionId}/${TRAINER_TOTAL} · ${question.title[lang]}\n\n` +
+      `${question.situation[lang]}\n\n${copy.question}`,
     keyboard: question.options.map((option, optionIndex) => [
       {
         text: option.text[lang],
@@ -438,12 +437,12 @@ function buildCompletion(score: number, lang: Lang): { text: string; keyboard: I
   const copy = QUESTION_COPY[lang];
   return {
     text:
-      `${done.title}\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+      `${done.title}\n\n` +
       `${copy.score}: ${score}/${TRAINER_TOTAL}\n\n` +
       `${done.good}\n\n${done.practice}`,
     keyboard: [
-      [{ text: copy.restart, callback_data: trainerQuestionCallback(1, 0) }],
-      [{ text: done.panic, callback_data: "emergency" }],
+      [{ text: copy.restart, callback_data: trainerQuestionCallback(1, 0), style: "primary" }],
+      [{ text: done.panic, callback_data: "emergency", style: "danger" }],
     ],
   };
 }
@@ -460,7 +459,7 @@ export function buildTrainerAnswer(
   const newScore = clampScore(score + (selected.correct ? 1 : 0));
   const result = selected.correct ? copy.right : copy.wrong;
   const text =
-    `${result}\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+    `${result}\n\n` +
     `${question.safeStep[lang]}\n\n` +
     `${question.why[lang]}\n\n` +
     `${copy.score}: ${newScore}/${TRAINER_TOTAL}`;
@@ -475,9 +474,43 @@ export function buildTrainerAnswer(
   return {
     text,
     keyboard: [
-      [{ text: copy.next, callback_data: trainerQuestionCallback(questionId + 1, newScore) }],
+      [
+        {
+          text: copy.next,
+          callback_data: trainerQuestionCallback(questionId + 1, newScore),
+          style: "primary",
+        },
+      ],
     ],
   };
+}
+
+/**
+ * Format trainer cards in the unified MarkdownV2 style: bold title + a single
+ * focused blockquote for the situation (on questions) or safe step (on answers).
+ */
+export function formatTrainerCard(rawText: string): string {
+  const blocks = rawText
+    .split("\n\n")
+    .map((b) => b.trim())
+    .filter(Boolean);
+  if (blocks.length === 0) return escapeMarkdownV2(rawText);
+  const [title, second, ...rest] = blocks;
+  if (!second) return `*${escapeMarkdownV2(title)}*`;
+  // Intro has 2 descriptive paragraphs (no blockquote needed); question & answer highlight block 2.
+  const isQuestionOrAnswer = rest.length >= 1;
+  if (!isQuestionOrAnswer) {
+    return `*${escapeMarkdownV2(title)}*\n\n${escapeMarkdownV2(second)}`;
+  }
+  const quotedSecond = second
+    .split("\n")
+    .map((l) => `>${escapeMarkdownV2(l)}`)
+    .join("\n");
+  return [
+    `*${escapeMarkdownV2(title)}*`,
+    quotedSecond,
+    ...rest.map((b) => escapeMarkdownV2(b)),
+  ].join("\n\n");
 }
 
 export function buildTrainerCallbackResponse(

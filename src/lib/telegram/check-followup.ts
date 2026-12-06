@@ -3,6 +3,12 @@ import type { RunCheckResult } from "@/lib/risk/check-core";
 import { VERIFIED_CONTACTS } from "@/lib/risk/verified-contacts";
 import { evaluateText, REASON_LABELS, type ReasonCode, type RiskLevel } from "@/lib/risk/rules";
 import { filterAdvice } from "@/lib/telegram/advice-filter";
+import { bt } from "@/lib/telegram/bot-i18n";
+import {
+  isJustShared,
+  neutralLinkKind,
+  neutralLinkReply,
+} from "@/lib/telegram/neutral-link-dialogue";
 import { hasConcreteArtifact } from "@/lib/telegram/concrete-artifact";
 import {
   stripConversationWrappers,
@@ -373,7 +379,27 @@ export function detectLastCheckContext(result: RunCheckResult): LastCheckContext
     return "phone";
   }
   if (result.type === "telegram") return "telegram_profile";
-  return "generic";
+  return neutralLinkKind(result) ?? "generic";
+}
+
+export function neutralLinkClarification(
+  text: string,
+  data: ReportDraft | undefined,
+  lang: Lang,
+  now = new Date(),
+): string | null {
+  const last = data?.lastCheck;
+  if (
+    !last ||
+    last.level !== "unknown" ||
+    last.type !== "url" ||
+    (last.context !== "youtube_url" && last.context !== "neutral_url") ||
+    !isRecent(last, now) ||
+    hasNewerRecentPanicContext(data, last, now) ||
+    !isJustShared(text)
+  )
+    return null;
+  return neutralLinkReply(last.context, lang, "done");
 }
 
 const EVIDENCE_SOURCE: Record<LastCheckEvidenceMethod, LastCheckEvidenceSource> = {
@@ -586,12 +612,13 @@ function bankContacts(lang: Lang): string {
 }
 
 function confidenceText(snapshot: LastCheckSnapshot, lang: Lang): string {
+  if (snapshot.context === "image_unreadable" && snapshot.level !== "high_risk") {
+    return bt("meta_why_failed", lang);
+  }
+
   if (lang === "uz") {
     if (snapshot.level === "high_risk") {
-      return "Men buni xavfli holatdek qabul qilgan bo'lardim.\n\nHozir:\n1. Suhbatni to'xtating.\n2. SMS-kod, karta, parol yoki login bermang.\n3. Tashkilotni rasmiy ilova yoki sayt orqali yoxud o‘sha yerdagi rasmiy raqamga qo‘ng‘iroq qilib tekshiring. Tanish odamga esa oldindan saqlangan raqamdan qayta qo‘ng‘iroq qiling.\n\nAgar bu xato bo'lsa ham, bu qadamlar sizga zarar qilmaydi.";
-    }
-    if (snapshot.context === "image_unreadable") {
-      return "Bu rasm bo'yicha aniq ayta olmayman: matn yoki QR ishonchli o'qilmadi.\n\nMen xavfni o'ylab topmayman. Aniq tekshirish uchun SMS/chat matnini, QR ochadigan havolani yoki sizdan nima so'rashganini yuboring.";
+      return "Ha, bu yerda aldov alomatlari bor. Sizdan so‘rashgan ishni qilmang. SMS-kod, parol yoki karta ma’lumotlarini bermang.\n\nTanishingizga telefoningizda saqlangan raqamdan qo‘ng‘iroq qiling. Tashkilot nomidan qo‘ng‘iroq qilishgan bo‘lsa, raqamni uning saytidan toping. Xabardagi raqamga qo‘ng‘iroq qilmang.";
     }
     if (snapshot.context === "qr_menu") {
       return `Aniq kafolat bera olmayman. Ko'rinib turgan rasm bo'yicha ${levelText(snapshot.level, lang)}: bu menyu yoki ma'lumot beruvchi QRga o'xshaydi.\n\nQRni ochsangiz, sahifa manzilini tekshiring. SMS-kod, karta ma'lumoti, login yoki to'lov so'ralsa — to'xtang va keyingi ekran skrinini yuboring.`;
@@ -610,10 +637,7 @@ function confidenceText(snapshot: LastCheckSnapshot, lang: Lang): string {
 
   if (lang === "en") {
     if (snapshot.level === "high_risk") {
-      return "I would treat this as risky.\n\nRight now:\n1. Stop the conversation.\n2. Do not share SMS codes, card data, passwords, or logins.\n3. Verify an organization in its official app or website, or call the official number shown there. Call a person back on a number you already had saved.\n\nEven if it turns out to be harmless, these steps do not hurt you.";
-    }
-    if (snapshot.context === "image_unreadable") {
-      return "I cannot be sure from that image: the text or QR was not readable enough.\n\nI will not invent a risk from a blurry picture. For a precise check, send the SMS/chat text, the link opened by the QR, or what they ask you to do.";
+      return "Yes, there are signs of a scam. Don’t do what they ask. Don’t share an SMS code, password or card details.\n\nIf it’s someone you know, call the number in your contacts. If they say they’re from an organization, look up the phone number on its website. Don’t use the number in the message.";
     }
     if (snapshot.context === "qr_menu") {
       return `I cannot guarantee it 100%. Based on the visible screenshot, ${levelText(snapshot.level, lang)}: it looks like a menu or informational QR.\n\nIf you open it, check the page address. If it asks for an SMS code, card data, login, or payment, stop and send me the next screen.`;
@@ -631,10 +655,7 @@ function confidenceText(snapshot: LastCheckSnapshot, lang: Lang): string {
   }
 
   if (snapshot.level === "high_risk") {
-    return "Я бы действовал как при реальном риске.\n\nСейчас:\n1. Остановите разговор.\n2. Не сообщайте SMS-код, карту, пароль или логин.\n3. Проверьте организацию через её официальное приложение или сайт либо сами позвоните по указанному там официальному номеру. Знакомому человеку перезвоните по номеру, который был сохранён у вас раньше.\n\nДаже если тревога окажется ложной, эти шаги вам не навредят.";
-  }
-  if (snapshot.context === "image_unreadable") {
-    return "По этой картинке я не могу сказать точно: текст или QR не прочитались достаточно надёжно.\n\nЯ не буду выдумывать риск по мутному скрину. Для точной проверки пришлите текст из SMS/чата, ссылку, которая открывается по QR, или коротко: что вас просят сделать.";
+    return "Да, здесь есть признаки обмана. Не выполняйте просьбу. Не сообщайте SMS-код, пароль или данные карты.\n\nЕсли это знакомый, позвоните ему по номеру из своих контактов. Если вам звонили из организации, найдите её телефон на её сайте. Не набирайте номер из сообщения.";
   }
   if (snapshot.context === "qr_menu") {
     return `Не могу гарантировать на 100%. По видимому скриншоту ${levelText(snapshot.level, lang)}: это похоже на меню или информационный QR.\n\nЕсли открываете QR — проверьте адрес страницы. Если попросят SMS-код, карту, логин или оплату, закройте страницу и пришлите следующий экран.`;
@@ -713,12 +734,12 @@ function trustedPersonText(lang: Lang): string {
 
 function recheckText(lang: Lang): string {
   if (lang === "uz") {
-    return "Qayta tekshiraman, lekin maxfiylik sabab oldingi link, matn yoki skrinshotni saqlamayman. Shu materialni yana yuboring — u yangi tekshiruvdan o'tadi.\n\nYangi dalilsiz oldingi natijani o'zgartirmayman va tekshiruv bo'lib o'tgandek ko'rsatmayman.";
+    return "Xabar, havola yoki skrinshotni yana yuboring. Asl nusxani saqlamayman, shuning uchun uni hozir qayta tekshira olmayman. Kod va parollarni yubormang.";
   }
   if (lang === "en") {
-    return "I can recheck it, but for privacy I do not keep the original link, text, or screenshot. Send the item again and it will go through a new check.\n\nWithout new evidence I will not change the previous result or pretend a recheck happened.";
+    return "Send the message, link or screenshot again. I don’t keep the original, so I can’t check it again until you send it. Leave out codes and passwords.";
   }
-  return "Могу перепроверить, но ради приватности я не храню исходную ссылку или текст, а также скриншот. Пришлите заново ссылку, текст или скриншот — материал пройдёт новую проверку.\n\nБез новых данных я не изменю прошлый результат и не буду делать вид, что перепроверка уже состоялась.";
+  return "Пришлите сообщение, ссылку или скриншот ещё раз. Я не храню оригинал, поэтому пока не могу проверить его заново. Уберите из копии коды и пароли.";
 }
 
 function disagreementText(snapshot: LastCheckSnapshot, lang: Lang): string {
@@ -735,16 +756,16 @@ function highRiskNextStepsText(snapshot: LastCheckSnapshot, lang: Lang): string 
   const reasonBoundActions = filterAdvice("high_risk", snapshot.reasons ?? [], lang);
   const fallback: Record<Lang, string[]> = {
     ru: [
-      "Остановите разговор или контакт и не выполняйте просьбу из сообщения или звонка",
-      "Проверьте организацию или человека независимо — не через присланный контакт",
+      "Положите трубку или перестаньте отвечать в чате. Не делайте того, о чём вас просят",
+      "Знакомому позвоните по номеру из своих контактов. Телефон организации найдите на её сайте, а не в сообщении",
     ],
     uz: [
-      "Muloqotni to'xtating va xabar yoki qo'ng'iroqdagi so'rovni bajarmang",
-      "Tashkilot yoki odamni yuborilgan kontakt orqali emas, mustaqil tekshiring",
+      "Go‘shakni qo‘ying yoki yozishmani to‘xtating. Sizdan so‘rashgan ishni qilmang",
+      "Tanishingizga telefoningizda saqlangan raqamdan qo‘ng‘iroq qiling. Tashkilot raqamini xabardan emas, uning saytidan oling",
     ],
     en: [
-      "Stop the interaction and do not carry out the request in the message or call",
-      "Verify the organization or person independently, not through the supplied contact",
+      "Hang up or stop replying in the chat. Don’t do what they ask",
+      "Call someone you know on a number you already have. For an organization, use the number on its own website, not the one in the message",
     ],
   };
   const actions = reasonBoundActions.length > 0 ? reasonBoundActions : fallback[lang];
@@ -763,10 +784,11 @@ function highRiskNextStepsText(snapshot: LastCheckSnapshot, lang: Lang): string 
 }
 
 function nextStepsText(snapshot: LastCheckSnapshot, lang: Lang): string {
+  if (snapshot.context === "image_unreadable") {
+    return bt("meta_why_failed", lang);
+  }
+
   if (lang === "uz") {
-    if (snapshot.context === "image_unreadable") {
-      return "Keyingi qadam:\n1. SMS/chat matnini qo'lda yuboring.\n2. QR ochilsa, ochilgan havolani yuboring.\n3. Agar faqat video/rasm bo'lsa, QR, username, rekvizit yoki va'da ko'ringan yaqinroq skrin yuboring.";
-    }
     if (snapshot.level === "high_risk") {
       return highRiskNextStepsText(snapshot, lang);
     }
@@ -783,9 +805,6 @@ function nextStepsText(snapshot: LastCheckSnapshot, lang: Lang): string {
   }
 
   if (lang === "en") {
-    if (snapshot.context === "image_unreadable") {
-      return "Next step:\n1. Paste the SMS/chat text manually.\n2. If it is a QR, send the link it opens.\n3. If it is only a video/image, send a closer screenshot showing the QR, username, payment details, or promise.";
-    }
     if (snapshot.level === "high_risk") {
       return highRiskNextStepsText(snapshot, lang);
     }
@@ -801,9 +820,6 @@ function nextStepsText(snapshot: LastCheckSnapshot, lang: Lang): string {
     return "Next step:\n1. If there is no link, code, card, or payment request, watch calmly.\n2. Send any new message or request separately.\n3. Pressure or threats are a warning sign.";
   }
 
-  if (snapshot.context === "image_unreadable") {
-    return "Следующий шаг:\n1. Пришлите текст из SMS/чата вручную.\n2. Если это QR — пришлите ссылку, которая открывается.\n3. Если это видео/картинка — пришлите более близкий скрин, где видны QR, username, реквизиты или обещание.";
-  }
   if (snapshot.level === "high_risk") {
     return highRiskNextStepsText(snapshot, lang);
   }
@@ -967,7 +983,7 @@ function simpleSignals(snapshot: LastCheckSnapshot, lang: Lang): string {
 function simpleReasonText(snapshot: LastCheckSnapshot, lang: Lang): string {
   if (lang === "uz") {
     if (snapshot.context === "image_unreadable") {
-      return "Rasm xira: men matn yoki QRni ishonchli o'qiy olmadim. Shuning uchun xavfni o'ylab topmayman.";
+      return "Rasmdagi matn yoki QR-kodni o‘qiy olmadim. Shu suratdan bu aldovmi yoki yo‘qmi, aytib bo‘lmaydi.";
     }
     if (hasPhysicalSafetyFollowUpReason(snapshot)) {
       return "Bu pul yoki akkaunt masalasi emas — jismoniy xavfsizlik masalasi. Tahdidni blef deb hisoblamang va xavfli talabni bajarmang.";
@@ -976,7 +992,7 @@ function simpleReasonText(snapshot: LastCheckSnapshot, lang: Lang): string {
       return "Jarima ballarini begona odam pul evaziga o'chira olmaydi. Shaxsiy karta yoki chatdagi rekvizitga to'lov so'ralishi — tuzoq belgisi.";
     }
     if (hasLastCheckReason(snapshot, "asks_for_money_transfer")) {
-      return "Xabardagi pul so'rovining o'zi oluvchi haqiqiyligini isbotlamaydi. Bosim yoki begona rekvizit bo'lsa, avval mustaqil tekshirish kerak.";
+      return "Pulni aslida kim so‘raganini bitta xabardan bilib bo‘lmaydi. Hatto tanish akkauntdan boshqa odam yozgan bo‘lishi mumkin.";
     }
     if (snapshot.level === "high_risk") {
       return "Bu holat kalitni notanish odamga berishga o'xshaydi. Kod, karta, parol, APK yoki QR-kirish pulingiz yoki akkauntingizga yo'l ochishi mumkin.";
@@ -1004,7 +1020,7 @@ function simpleReasonText(snapshot: LastCheckSnapshot, lang: Lang): string {
 
   if (lang === "en") {
     if (snapshot.context === "image_unreadable") {
-      return "The image was not clear enough: I could not reliably read the text or QR. So I will not invent danger.";
+      return "I can’t read the text or QR code in the picture. It doesn’t tell me whether this is a scam.";
     }
     if (hasPhysicalSafetyFollowUpReason(snapshot)) {
       return "This is a physical-safety issue, not just an account or payment risk. Do not assume the threat is a bluff, and do not carry out a dangerous demand.";
@@ -1013,7 +1029,7 @@ function simpleReasonText(snapshot: LastCheckSnapshot, lang: Lang): string {
       return "A stranger cannot erase official penalty points for a private payment. A request to pay card or account details from chat is a trap sign.";
     }
     if (hasLastCheckReason(snapshot, "asks_for_money_transfer")) {
-      return "A payment request in a message does not prove the recipient is genuine. Pressure or unfamiliar payment details mean you should verify independently first.";
+      return "A message alone can’t tell you who’s asking for money. Someone else could be using an account you recognize.";
     }
     if (snapshot.level === "high_risk") {
       return "This is like giving a key to a stranger. A code, card data, password, APK, or QR login can open access to your money or account.";
@@ -1040,7 +1056,7 @@ function simpleReasonText(snapshot: LastCheckSnapshot, lang: Lang): string {
   }
 
   if (snapshot.context === "image_unreadable") {
-    return "Картинка была недостаточно понятной: я не смог надёжно прочитать текст или QR. Поэтому я не придумываю опасность.";
+    return "Не могу разобрать текст или QR-код на снимке. По нему не понять, есть ли обман.";
   }
   if (hasPhysicalSafetyFollowUpReason(snapshot)) {
     return "Это вопрос физической безопасности, а не только денег или аккаунта. Не считайте угрозу блефом и не выполняйте опасное требование.";
@@ -1049,7 +1065,7 @@ function simpleReasonText(snapshot: LastCheckSnapshot, lang: Lang): string {
     return "Посторонний человек не может удалить официальные штрафные баллы за частный платёж. Просьба оплатить на карту или реквизиты из чата — признак ловушки.";
   }
   if (hasLastCheckReason(snapshot, "asks_for_money_transfer")) {
-    return "Просьба о переводе в сообщении не доказывает, что получатель настоящий. Давление или незнакомые реквизиты нужно сначала проверить независимо.";
+    return "По сообщению не видно, кто на самом деле просит деньги. Даже с привычного аккаунта может написать кто-то другой.";
   }
   if (snapshot.level === "high_risk") {
     return "Это похоже на ситуацию, где незнакомцу могут дать ключ от ваших денег или аккаунта. Код, карта, пароль, APK или вход через QR могут открыть доступ мошенникам.";
@@ -1078,7 +1094,7 @@ function simpleReasonText(snapshot: LastCheckSnapshot, lang: Lang): string {
 function simpleActionText(snapshot: LastCheckSnapshot, lang: Lang): string {
   if (lang === "uz") {
     if (snapshot.context === "image_unreadable") {
-      return "Xavfsiz qadam: xabar matnini, QR ochadigan havolani yoki sizdan nima so'ralganini yozib yuboring.";
+      return "Sizdan nima so‘rashganini o‘z so‘zingiz bilan yozing. Kod yoki parolni yubormang. QR-koddagi havolani ochish shart emas.";
     }
     if (hasPhysicalSafetyFollowUpReason(snapshot)) {
       return "Hozir xavfsiz qadam:\n1. Javob bermang va uchrashuvga rozi bo'lmang.\n2. Xavfsiz joyga o'ting.\n3. 102 ga qo'ng'iroq qiling va ishonchli odamga ayting.";
@@ -1087,7 +1103,7 @@ function simpleActionText(snapshot: LastCheckSnapshot, lang: Lang): string {
       return "Xavfsiz qadam: pul o'tkazmang. Jarima ballarini faqat rasmiy portal yoki o'zingiz topgan IIB aloqasi orqali tekshiring.";
     }
     if (hasLastCheckReason(snapshot, "asks_for_money_transfer")) {
-      return "Xavfsiz qadam: pul o'tkazmang. Suhbatni tugatib, oluvchi va to'lov sababini saqlangan yoki rasmiy aloqa orqali tekshiring.";
+      return "Pul o‘tkazmang. Tanishingizga o‘zingizda avvaldan bor raqamdan qo‘ng‘iroq qiling. Kompaniya nomidan pul so‘rashsa, raqamni uning saytidan toping. To‘lov kimga va nima uchun kerakligini so‘rang.";
     }
     if (snapshot.level === "high_risk") {
       return "Hozir xavfsiz qadam:\n1. Suhbatni to'xtating.\n2. Kod, karta, parol yoki hujjat rasmini yubormang.\n3. Faqat rasmiy ilova yoki rasmiy raqam orqali tekshiring.";
@@ -1100,7 +1116,7 @@ function simpleActionText(snapshot: LastCheckSnapshot, lang: Lang): string {
 
   if (lang === "en") {
     if (snapshot.context === "image_unreadable") {
-      return "Safe step: send the message text, the link opened by the QR, or what they asked you to do.";
+      return "Tell me in your own words what they asked you to do. Leave out any codes or passwords. You don’t need to open the QR link.";
     }
     if (hasPhysicalSafetyFollowUpReason(snapshot)) {
       return "Safe step now:\n1. Do not reply or agree to meet.\n2. Move somewhere safe.\n3. Call 102 and tell a trusted person.";
@@ -1109,7 +1125,7 @@ function simpleActionText(snapshot: LastCheckSnapshot, lang: Lang): string {
       return "Safe step: do not pay. Verify penalty points only through the official portal or a police contact you find yourself.";
     }
     if (hasLastCheckReason(snapshot, "asks_for_money_transfer")) {
-      return "Safe step: do not transfer money. End the conversation and verify the recipient and payment reason through a saved or official contact.";
+      return "Don’t transfer money. If it’s someone you know, call a number you already had. If it’s a company, find the number on its website. Ask who the payment is for and why.";
     }
     if (snapshot.level === "high_risk") {
       return "Safe step now:\n1. Stop the conversation.\n2. Do not send codes, card data, passwords, or document photos.\n3. Check only through the official app or official number.";
@@ -1121,7 +1137,7 @@ function simpleActionText(snapshot: LastCheckSnapshot, lang: Lang): string {
   }
 
   if (snapshot.context === "image_unreadable") {
-    return "Безопасный шаг: пришлите текст сообщения, ссылку из QR или словами, что вас просят сделать.";
+    return "Напишите своими словами, что вас попросили сделать. Сам код или пароль не присылайте. Открывать ссылку из QR-кода не нужно.";
   }
   if (hasPhysicalSafetyFollowUpReason(snapshot)) {
     return "Безопасный шаг сейчас:\n1. Не отвечайте и не соглашайтесь на встречу.\n2. Перейдите в безопасное место.\n3. Позвоните 102 и сообщите близкому человеку.";
@@ -1130,7 +1146,7 @@ function simpleActionText(snapshot: LastCheckSnapshot, lang: Lang): string {
     return "Безопасный шаг: не платите. Проверяйте штрафные баллы только через официальный портал или самостоятельно найденный контакт МВД.";
   }
   if (hasLastCheckReason(snapshot, "asks_for_money_transfer")) {
-    return "Безопасный шаг: не переводите деньги. Завершите разговор и проверьте получателя и причину платежа через сохранённый или официальный контакт.";
+    return "Не переводите деньги. Знакомому позвоните по номеру, который у вас уже был. Если деньги просит компания, найдите её номер на её сайте. Спросите, за что и кому нужно платить.";
   }
   if (snapshot.level === "high_risk") {
     return "Безопасный шаг сейчас:\n1. Прекратите разговор.\n2. Не отправляйте код, карту, пароль или фото документов.\n3. Проверяйте только через официальное приложение или официальный номер.";
@@ -1156,12 +1172,13 @@ function simpleExplainText(snapshot: LastCheckSnapshot, lang: Lang): string {
 }
 
 function explainText(snapshot: LastCheckSnapshot, lang: Lang): string {
+  if (snapshot.context === "image_unreadable") {
+    return bt("meta_why_failed", lang);
+  }
+
   const evidence = reasonEvidence(snapshot, lang);
 
   if (lang === "uz") {
-    if (snapshot.context === "image_unreadable") {
-      return "Sabab: rasmda matn/QR yetarlicha aniq ko'rinmadi. Bunday holatda men xavfni taxmin qilib aytmayman.\n\nEng yaxshi dalil: xabar matni, QR havolasi yoki sizdan nima so'ralgani.";
-    }
     if (snapshot.context === "qr_menu") {
       return `Qisqacha: QRning o'zi firibgarlik emas. Men ko'rinib turgan kontekstni baholadim: menyu/ma'lumot QRga o'xshaydi. Natija: ${levelText(snapshot.level, lang)}.\n\nXavf keyingi sahifada kod, karta, login yoki to'lov so'ralsa paydo bo'ladi.${evidence}`;
     }
@@ -1177,9 +1194,6 @@ function explainText(snapshot: LastCheckSnapshot, lang: Lang): string {
     return `Qisqacha: men oldingi xabarda ko'rinib turgan xavf belgilarini tekshirdim. Natija: ${levelText(snapshot.level, lang)}.${evidence}\n\nMen ichki ballarni ko'rsatmayman. Muhimi: kod, karta, parol, APK, pul o'tkazish yoki bosim bo'lsa — xavf oshadi.`;
   }
   if (lang === "en") {
-    if (snapshot.context === "image_unreadable") {
-      return "Reason: the image did not show readable text/QR clearly enough. In that case I do not guess or invent a threat.\n\nBest evidence: the message text, QR link, or what they ask you to do.";
-    }
     if (snapshot.context === "qr_menu") {
       return `Briefly: a QR code itself is not fraud. I checked the visible context: it looked like a menu or informational QR. Result: ${levelText(snapshot.level, lang)}.\n\nRisk starts on the next page if it asks for a code, card data, login, or payment.${evidence}`;
     }
@@ -1193,9 +1207,6 @@ function explainText(snapshot: LastCheckSnapshot, lang: Lang): string {
       return `Briefly: crypto/investment alone is not fraud. But fast profit, free start, paid signals, deposit, or a “withdrawal fee” are common funnel signs. Result: ${levelText(snapshot.level, lang)}.${evidence}`;
     }
     return `Briefly: I checked the visible risk signs in the previous item. Result: ${levelText(snapshot.level, lang)}.${evidence}\n\nI do not show internal scores. What matters: codes, card data, passwords, APKs, transfers, and pressure increase risk.`;
-  }
-  if (snapshot.context === "image_unreadable") {
-    return "Причина: на изображении не было достаточно читаемого текста или QR. В такой ситуации я не угадываю и не придумываю угрозу.\n\nЛучшее доказательство: текст сообщения, ссылка из QR или короткое описание, что вас просят сделать.";
   }
   if (snapshot.context === "qr_menu") {
     return `Коротко: сам QR не является скамом. Я оценил видимый контекст: похоже на меню или информационный QR. Итог: ${levelText(snapshot.level, lang)}.\n\nРиск начинается на следующей странице, если там просят код, карту, логин или оплату.${evidence}`;
@@ -1271,12 +1282,12 @@ function aiOriginText(snapshot: LastCheckSnapshot, lang: Lang): string {
 
 export function buildAcknowledgementFollowUpText(lang: Lang): string {
   if (lang === "uz") {
-    return "Yaxshi. Men yoningizdaman. Shoshilmang, bitta xavfsiz qadamdan boring.\n\nKod, karta, parol yoki hujjat rasmini yubormang. Yangi havola, ekran yoki iltimos chiqsa — shu yerga yuboring, tekshiraman.";
+    return "Yaxshi. Shoshilmay, bir qadamdan boshlang.\n\nKod, karta, parol yoki hujjat rasmini yubormang. Yangi havola, ekran yoki iltimos chiqsa — shu yerga yuboring, tekshiraman.";
   }
   if (lang === "en") {
-    return "Good. I am here with you. Take it calmly, one safe step at a time.\n\nDo not send codes, card details, passwords, or document photos. If a new link, screen, or request appears, send it here and I will check it.";
+    return "Take one step at a time.\n\nDo not send codes, card details, passwords, or document photos. If a new link, screen, or request appears, send it here and I will check it.";
   }
-  return "Хорошо. Я рядом. Делайте спокойно, по одному безопасному шагу.\n\nНе отправляйте коды, карту, пароль или фото документов. Если появится новая ссылка, экран или просьба — пришлите сюда, я проверю.";
+  return "Хорошо. Дальше — по одному шагу.\n\nНе отправляйте коды, карту, пароль или фото документов. Если появится новая ссылка, экран или просьба — пришлите сюда, я проверю.";
 }
 
 function confirmationRequestText(snapshot: LastCheckSnapshot | null, lang: Lang): string {
@@ -1309,13 +1320,11 @@ function replyScriptText(snapshot: LastCheckSnapshot | null, lang: Lang): string
     reasons.has("asks_to_transfer_to_safe_account") ||
     reasons.has("payment_before_service") ||
     reasons.has("fake_penalty_points_erasure");
-  const bankOrSecret =
-    snapshot?.context === "phone" ||
+  const asksForSecret =
     reasons.has("asks_for_otp") ||
     reasons.has("asks_for_sms_code") ||
     reasons.has("asks_for_card_cvv") ||
-    reasons.has("asks_for_pin") ||
-    reasons.has("impersonates_bank");
+    reasons.has("asks_for_pin");
 
   if (physicalDanger) {
     return {
@@ -1327,24 +1336,24 @@ function replyScriptText(snapshot: LastCheckSnapshot | null, lang: Lang): string
 
   if (paymentRequest) {
     return {
-      ru: "Можно ответить одной фразой: «Я не перевожу деньги до независимой проверки». После этого не продолжайте переписку и проверьте просьбу через официальный или ранее сохранённый контакт.",
-      uz: "Bitta jumla yozing: «Mustaqil tekshiruvsiz pul o'tkazmayman». Keyin yozishmani davom ettirmang va so'rovni rasmiy yoki oldindan saqlangan aloqa orqali tekshiring.",
-      en: "You can send one sentence: “I will not transfer money until I verify this independently.” Then stop replying and verify the request through an official or previously saved contact.",
+      ru: "Можно не отвечать. Если хотите ответить, хватит одной фразы: «Нет, пока переводить не буду». Знакомому позвоните по номеру из своих контактов. Если деньги просит компания, найдите её номер на её сайте.",
+      uz: "Javob berishingiz shart emas. Xohlasangiz, «Yo‘q, hozir pul o‘tkazmayman», deng. Tanishingizga telefoningizda saqlangan raqamdan qo‘ng‘iroq qiling. Kompaniya nomidan pul so‘rashsa, raqamni uning saytidan toping.",
+      en: "You don’t have to reply. If you want to, say: “No, I’m not sending money.” If it’s someone you know, call the number in your contacts. If it’s a company, look up the number on its website.",
     }[lang];
   }
 
-  if (bankOrSecret) {
+  if (asksForSecret) {
     return {
-      ru: "Скажите: «Я завершаю звонок и перезвоню по официальному номеру». Не объясняйте причину, не называйте код или данные карты и завершите разговор.",
-      uz: "Ayting: «Qo'ng'iroqni tugataman va rasmiy raqamga o'zim qo'ng'iroq qilaman». Sababni izohlamang, kod yoki karta ma'lumotini aytmang va suhbatni tugating.",
-      en: "Say: “I am ending this call and will call the official number myself.” Do not explain, share a code, or give card data; end the call.",
+      ru: "«Нет, код и данные карты я не скажу». Если вам звонят, положите трубку. Если пишут, можно просто не отвечать.",
+      uz: "«Yo‘q, kodni ham, karta ma’lumotlarini ham aytmayman». Telefon qilishgan bo‘lsa, go‘shakni qo‘ying. Xabar yozishgan bo‘lsa, javob bermasangiz ham bo‘ladi.",
+      en: "“No, I won’t give you a code or my card details.” If they’re calling, hang up. If they sent a message, you don’t have to reply.",
     }[lang];
   }
 
   return {
-    ru: "Ответьте одной фразой: «Я ничего не подтверждаю и сначала проверю это независимо». Затем не спорьте и не продолжайте разговор под давлением.",
-    uz: "Bitta jumla yozing: «Hech narsani tasdiqlamayman, avval mustaqil tekshiraman». Keyin bahslashmang va bosim ostida suhbatni davom ettirmang.",
-    en: "Send one sentence: “I will not confirm anything until I verify it independently.” Then do not argue or continue the conversation under pressure.",
+    ru: "Можно просто сказать: «Нет, спасибо». Не нужно спорить или объяснять почему. Положите трубку или перестаньте отвечать в чате.",
+    uz: "«Yo‘q, rahmat», desangiz yetadi. Bahslashishingiz yoki sababini aytishingiz shart emas. Go‘shakni qo‘ying yoki yozishmani to‘xtating.",
+    en: "“No, thank you” is enough. You don’t owe anyone an explanation. Hang up or stop replying in the chat.",
   }[lang];
 }
 
@@ -1364,6 +1373,16 @@ export function buildLastCheckFollowUpText(
   lang: Lang,
   userText?: string,
 ): string {
+  if (
+    snapshot.level === "unknown" &&
+    snapshot.type === "url" &&
+    (snapshot.context === "youtube_url" || snapshot.context === "neutral_url")
+  ) {
+    if (action === "explain" || action === "confidence")
+      return neutralLinkReply(snapshot.context, lang, "why");
+    if (action === "simple_explain" || action === "next_steps")
+      return neutralLinkReply(snapshot.context, lang, "simple");
+  }
   switch (action) {
     case "confidence":
       return confidenceText(snapshot, lang);
@@ -1427,12 +1446,12 @@ export function buildOrphanCheckFollowUpText(action: LastCheckFollowUpAction, la
   }
   if (action === "disagreement") {
     if (lang === "uz") {
-      return "Siz natijaga qo'shilmasligingiz mumkin. Hozir qaysi tekshiruv haqida gap ketayotganini ko'rmayapman. Materialni yana yuboring va uni rasmiy kanal orqali mustaqil tekshiring.";
+      return "Oldingi tekshiruv ko‘rinmayapti. Xabarni yana yuboring va nimaga qo‘shilmasligingizni ayting. Kod va parollarni yubormang.";
     }
     if (lang === "en") {
-      return "You may disagree with a result. I cannot see which check you mean right now. Send the item again and verify it independently through an official channel.";
+      return "I can’t see the earlier check. Send the message again and tell me what looks wrong. Leave out any codes or passwords.";
     }
-    return "Вы можете не соглашаться с результатом. Сейчас я не вижу, о какой проверке речь. Пришлите материал заново и проверьте его независимо через официальный канал.";
+    return "Я не вижу предыдущую проверку. Пришлите сообщение ещё раз и скажите, с чем вы не согласны. Коды и пароли присылать не нужно.";
   }
 
   if (action === "ai_origin") {
@@ -1447,7 +1466,7 @@ export function buildOrphanCheckFollowUpText(action: LastCheckFollowUpAction, la
 
   if (lang === "uz") {
     if (action === "confidence") {
-      return "Qaysi tekshiruv haqida so'rayotganingiz ko'rinmayapti. Link, raqam, skrinshot yoki xabarni qayta yuboring — shu bo'yicha aniq javob beraman.\n\nAgar savol QR haqida bo'lsa: QRning o'zi xavf emas. Ochilgandan keyin kod, karta, login yoki to'lov so'ralsa — to'xtang va shu ekranni yuboring.";
+      return "Qaysi tekshiruv haqida so‘rayotganingizni bilmayman. Xabar, havola, raqam yoki skrinshotni yuboring. SMS kod va parollarni yubormang.";
     }
     if (action === "explain") {
       return "Men sababni faqat aniq tekshiruv bo'yicha tushuntira olaman. Iltimos, link, raqam, username, skrinshot yoki xabar matnini yuboring.\n\nAgar hozir bosim bo'lsa: kod, PIN, CVV, parol yoki karta ma'lumotlarini bermang.";
@@ -1457,7 +1476,7 @@ export function buildOrphanCheckFollowUpText(action: LastCheckFollowUpAction, la
 
   if (lang === "en") {
     if (action === "confidence") {
-      return "I cannot see which previous check you mean. Send the link, number, screenshot, or message again and I will answer about that exact item.\n\nIf this is about a QR: the QR itself is not dangerous. If the next page asks for a code, card data, login, or payment, stop and send that screen.";
+      return "I cannot see which check you mean. Send the message, link, number or screenshot. Leave out SMS codes and passwords.";
     }
     if (action === "explain") {
       return "I can explain the reason only for a concrete check. Please send the link, number, username, screenshot, or message text.\n\nIf someone is pressuring you now: do not share SMS codes, PIN, CVV, passwords, or card data.";
@@ -1466,7 +1485,7 @@ export function buildOrphanCheckFollowUpText(action: LastCheckFollowUpAction, la
   }
 
   if (action === "confidence") {
-    return "Я не вижу, к какой именно проверке относится вопрос. Пришлите ссылку, номер, скриншот или сообщение ещё раз — отвечу по нему точно.\n\nЕсли вопрос про QR: сам QR не опасен. Опасно, если после открытия просят код, карту, логин или оплату. В таком случае закройте страницу, ничего не подтверждайте и пришлите следующий экран.";
+    return "Я не вижу, к какой именно проверке относится вопрос. Пришлите сообщение, ссылку, номер или скриншот. Коды из SMS и пароли не присылайте.";
   }
   if (action === "explain") {
     return "Я могу объяснить причину только по конкретной проверке. Пришлите ссылку, номер, username, скриншот или текст сообщения.\n\nЕсли на вас сейчас давят: не сообщайте SMS-код, PIN, CVV, пароль или данные карты.";

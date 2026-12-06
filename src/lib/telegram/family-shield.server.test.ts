@@ -237,6 +237,7 @@ import {
   familyIdFromCallback,
   familyPinMessageIdFromCallback,
   hasActiveFamilyLink,
+  familyMenuCard,
   notifyTrustedContact,
   parseFamilyCallback,
   parseFamilyStartArg,
@@ -289,8 +290,8 @@ describe("Family Shield v1", () => {
     const keyboard = buildFamilyInviteKeyboard(inviteUrl, "ru");
     const shareButton = keyboard[0]?.[0] as { text?: string; url?: string };
 
-    expect(bt("family_invite_text", "ru")).toContain("Эта ссылка не для вас");
-    expect(bt("family_invite_text", "ru")).toContain("В открывшемся окне Telegram");
+    expect(bt("family_invite_text", "ru")).toContain("Отправьте ссылку близкому");
+    expect(bt("family_invite_text", "ru")).toContain("нажать Start");
     expect(bt("family_accept_self", "ru")).toContain("связь не включилась");
     expect(shareButton.text).toContain("Отправить в чат близкого");
     expect(shareButton.url).toBeTruthy();
@@ -312,13 +313,48 @@ describe("Family Shield v1", () => {
 
     expect(setupCallbacks).toContain(FAMILY_CB.codewordGuide);
     expect(linkedCallbacks).toContain(FAMILY_CB.codewordGuide);
-    expect(bt("family_menu_text", "ru")).toContain("Как проверить голос");
+    expect(setupCallbacks).not.toContain(FAMILY_CB.notify);
     expect(text).toContain("Не пишите кодовое слово в бот");
     expect(text).toContain("сохранённому номеру");
     expect(text).toContain("личный вопрос");
     expect(text).not.toMatch(/введите|пришлите.*кодовое|сохраню|запомню/i);
     expect(buildFamilyCodewordGuideText("en")).toContain("Do not write the code word");
     expect(buildFamilyCodewordGuideText("uz")).toContain("Maxfiy so'zni botga");
+  });
+
+  it.each(["ru", "uz", "en"] as const)(
+    "shows only actionable family controls before and after acceptance (%s)",
+    async (lang) => {
+      const menu = () => familyMenuCard(901, lang);
+      const first = async () => (await menu()).keyboard?.[0][0];
+      expect((await first())?.callback_data).toBe(FAMILY_CB.invite);
+      const invite = await createFamilyInvite(901);
+      expect(invite.ok).toBe(true);
+      if (!invite.ok) throw new Error("missing test invite");
+      const pending = await menu();
+      expect(pending.text).toContain(">");
+      expect(pending.keyboard?.[0][0].text).toBe(bt("family_replace_invite", lang));
+      expect(pending.keyboard?.flat().map((b) => b.callback_data)).not.toContain(FAMILY_CB.notify);
+      expect((await familyMenuCard(903, lang)).keyboard?.[0][0].text).toBe(
+        bt("family_btn_create_invite", lang),
+      );
+      expect(hoisted.inserts).toHaveLength(1);
+      const token = parseFamilyStartArg(new URL(invite.inviteUrl).searchParams.get("start")!);
+      expect(
+        await acceptFamilyInvite({ token: token!, trustedTelegramUserId: 902, trustedChatId: 902 }),
+      ).toMatchObject({ ok: true });
+      expect((await first())?.callback_data).toBe(FAMILY_CB.notify);
+      expect(hoisted.sent).toHaveLength(0);
+    },
+  );
+
+  it("treats expired and revoked invitations as unlinked when reopening", async () => {
+    await createFamilyInvite(901);
+    hoisted.rows[0].created_at = new Date(Date.now() - 25 * 3600_000).toISOString();
+    const first = async () => (await familyMenuCard(901, "en")).keyboard?.[0][0].text;
+    expect(await first()).toBe(bt("family_btn_create_invite", "en"));
+    hoisted.rows[0].status = "revoked";
+    expect(await first()).toBe(bt("family_btn_create_invite", "en"));
   });
 
   it("rejects linking the guardian account as its own trusted contact", async () => {
@@ -460,7 +496,7 @@ describe("Family Shield v1", () => {
 
   it("offers explicit trilingual consent controls without weakening manual alerts", () => {
     for (const lang of ["ru", "uz", "en"] as const) {
-      const guardianCallbacks = buildFamilyAlreadyLinkedKeyboard(lang)
+      const guardianCallbacks = buildFamilyAlreadyLinkedKeyboard(lang, false)
         .flat()
         .map((button) => button.callback_data);
       const trustedCallbacks = buildTrustedConsentKeyboard(lang, "family-id-123")
@@ -469,7 +505,12 @@ describe("Family Shield v1", () => {
 
       expect(guardianCallbacks).toContain(FAMILY_CB.notify);
       expect(guardianCallbacks).toContain(FAMILY_CB.guardianAutoEnable);
-      expect(guardianCallbacks).toContain(FAMILY_CB.guardianAutoDisable);
+      expect(guardianCallbacks).not.toContain(FAMILY_CB.guardianAutoDisable);
+      const enabled = buildFamilyAlreadyLinkedKeyboard(lang, true)
+        .flat()
+        .map((b) => b.callback_data);
+      expect(enabled).toContain(FAMILY_CB.guardianAutoDisable);
+      expect(enabled).not.toContain(FAMILY_CB.guardianAutoEnable);
       expect(trustedCallbacks).toContain(`${FAMILY_CB.trustedAutoEnable}:family-id-123`);
       expect(trustedCallbacks).toContain(`${FAMILY_CB.trustedAutoDisable}:family-id-123`);
       expect(bt("family_accept_ok", lang)).toMatch(

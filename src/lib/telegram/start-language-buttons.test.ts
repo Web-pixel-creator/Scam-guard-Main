@@ -1,4 +1,4 @@
-// Test: /start and /menu send a calm 4-row / 5-button main screen while moving
+// Test: /start and /menu send five full-width actions while moving
 // the seven secondary sections + inline hint into «Ещё разделы» with «← Назад».
 //
 // _Requirements: 1.1_
@@ -7,17 +7,30 @@ import { describe, it, expect } from "vitest";
 import { formatMoreMenu, formatWelcome, CB } from "@/lib/telegram/format";
 import type { Lang } from "@/lib/i18n";
 
+import { qaCommandMenus } from "./qa-command-menus";
+
 const LANGS: Lang[] = ["ru", "uz", "en"];
+it("offers only one menu entry in every QA command list including the default", () => {
+  const menus = qaCommandMenus();
+  expect(menus.map((m) => m.language_code)).toEqual([undefined, ...LANGS]);
+  for (const menu of menus)
+    expect(menu.commands.map((c) => c.command)).toEqual(["menu", "family", "lang", "help"]);
+  expect(menus.map((m) => m.commands[0].description)).toEqual([
+    "Главное меню / Asosiy menyu",
+    "Главное меню",
+    "Asosiy menyu",
+    "Main menu",
+  ]);
+});
 
 describe("/start main menu and «More sections» submenu", () => {
   it.each(LANGS)(
-    "formatWelcome(%s) keeps 5 buttons in 4 calm rows with one blue and one red accent",
+    "formatWelcome(%s) keeps sections and language full-width, with one blue and one red accent",
     (lang) => {
       const { text, keyboard } = formatWelcome(lang);
 
       expect(keyboard).toBeDefined();
-      expect(keyboard).toHaveLength(4);
-      expect(keyboard.map((row) => row.length)).toEqual([1, 1, 1, 2]);
+      expect(keyboard.map((row) => row.length)).toEqual([1, 1, 1, 1, 1]);
 
       const flat = keyboard.flat();
       expect(flat.map((btn) => btn.callback_data)).toEqual([
@@ -37,11 +50,10 @@ describe("/start main menu and «More sections» submenu", () => {
         undefined,
       ]);
 
-      // No decorative line, no noisy emojis, no ALL CAPS shouting on main-screen buttons.
       expect(text).not.toContain("━━━");
       for (const btn of flat) {
         expect(btn.text.trim().length).toBeGreaterThan(0);
-        expect(btn.text).not.toMatch(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
+        expect(btn.text).not.toMatch(/\p{Extended_Pictographic}/u);
         expect(btn.text).not.toBe(btn.text.toUpperCase());
       }
     },
@@ -57,8 +69,8 @@ describe("/start main menu and «More sections» submenu", () => {
     expect(ru.keyboard[0][0].text).toBe("Проверить сообщение");
     expect(ru.keyboard[1][0].text).toBe("Мне сейчас звонят");
     expect(ru.keyboard[2][0].text).toBe("Срочная помощь");
-    expect(ru.keyboard[3][0].text).toBe("Ещё разделы");
-    expect(ru.keyboard[3][1].text).toBe("Язык / Til");
+    expect(ru.keyboard[3][0].text).toBe("Все разделы");
+    expect(ru.keyboard[4][0].text).toBe("Язык / Til");
 
     const uz = formatWelcome("uz");
     expect(uz.text).toContain("skrinshot");
@@ -66,14 +78,14 @@ describe("/start main menu and «More sections» submenu", () => {
     expect(uz.text).toContain("pul");
     expect(uz.text).toContain("ilova");
     expect(uz.text).toContain("Shoshilinch yordam");
-    expect(uz.keyboard[3][1].text).toBe("Til / Язык");
+    expect(uz.keyboard[4][0].text).toBe("Til / Язык");
 
     const en = formatWelcome("en");
     expect(en.text).toContain("screenshot");
     expect(en.text).toContain("code");
     expect(en.text).toContain("money");
     expect(en.text).toContain("app");
-    expect(en.keyboard[3][1].text).toBe("Language / Til");
+    expect(en.keyboard[4][0].text).toBe("Language / Til");
   });
 
   it.each(LANGS)(
@@ -109,6 +121,22 @@ describe("/start main menu and «More sections» submenu", () => {
             ? "Bot nimalar qila oladi"
             : "What the bot can do",
       );
+    },
+  );
+
+  it.each([
+    ["ru", "Кнопку нажимать не нужно", "полный номер карты"],
+    ["uz", "Tugma bosish shart emas", "karta raqamini"],
+    ["en", "No need to tap a button", "full card number"],
+  ] as const)(
+    "shows the first action and privacy warning without a tap (%s)",
+    (lang, cue, secret) => {
+      const { text, keyboard } = formatWelcome(lang);
+      const blocks = text.replaceAll("\\", "").split("\n\n");
+      expect(blocks[1]).toMatch(/^>/);
+      expect(blocks[1]).toContain(cue);
+      expect(blocks.slice(2).join(" ")).toContain(secret);
+      for (const row of [1, 2]) expect(text).toContain(keyboard[row][0].text.replace(/^📞 /u, ""));
     },
   );
 });

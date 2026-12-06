@@ -17,6 +17,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { Session } from "@/lib/telegram/session.server";
 
 const h = vi.hoisted(() => ({
+  lastSentId: 1000,
   sent: [] as Array<{ chatId: number; text: string; keyboard?: unknown; edited?: boolean }>,
   runChecks: [] as Array<{ type: string; level: string; score: number; reasons: string[] }>,
   dbMutations: [] as Array<{ table: string; operation: string }>,
@@ -79,7 +80,7 @@ vi.mock("@/lib/telegram/api.server", async (importActual) => {
     ...actual,
     sendMessage: async (opts: { chatId: number; text: string; keyboard?: unknown }) => {
       h.sent.push(opts);
-      return { ok: true };
+      return { ok: true, messageId: ++h.lastSentId };
     },
     editMessageText: async (opts: { chatId: number; text: string; keyboard?: unknown }) => {
       h.sent.push({ ...opts, edited: true });
@@ -171,7 +172,9 @@ vi.mock("@/lib/telegram/public-metadata.server", () => ({
 vi.mock("@/lib/telegram/reputation.server", () => ({
   enrichTelegramReputation: async (_input: string, result: unknown) => result,
 }));
-vi.mock("@/lib/telegram/family-shield.server", () => ({
+vi.mock("@/lib/telegram/family-shield.server", async (load) => ({
+  parseFamilyCallback: (await load<typeof import("@/lib/telegram/family-shield.server")>())
+    .parseFamilyCallback,
   notifyTrustedContact: async () => ({ ok: false as const, reason: "not_linked" as const }),
   getFamilyShieldStatus: async () => ({ kind: "none" as const }),
 }));
@@ -333,7 +336,8 @@ function assertHandoffRegression(rowId: string, turnNo: number, turn: TurnRecord
   }
   if (rowId === "ru-neutral-grandson-01" && turnNo === 1) {
     expect(turn.runChecks).toHaveLength(1);
-    expect(visible).toContain("Ссылка уже получена");
+    expect(visible).toContain("Само видео я не проверял");
+    expect(visible).toContain("попросили что");
     expect(visible).not.toContain("Пришлите ссылку");
   }
   if (rowId === "mismatch-uz-on-ru-01" && turnNo === 1) {
@@ -354,7 +358,12 @@ function assertHandoffRegression(rowId: string, turnNo: number, turn: TurnRecord
   if (rowId === "uz-lat-bank-code-01" && turnNo === 3) {
     expect(turn.runChecks).toHaveLength(0);
     expect(visible).toContain("Keyingi xavfsiz qadam: bankka");
-    expect(visible).toContain("SMS\\-kod/karta");
+    expect(visible).toContain("Bank kodini aytgan");
+    expect(visible).toContain("karta ma’lumotlarini bergan");
+    expect(visible).toContain("pul o‘tkazgan");
+    expect(turn.messages.flatMap((message) => message.buttons)).toContain(
+      "Barcha shoshilinch qadamlar",
+    );
   }
   if (rowId === "ru-safe-account-01" && turnNo === 1) {
     expect(turn.runChecks).toHaveLength(0);
@@ -434,6 +443,122 @@ describe("elderly-realism QA — direct chat", () => {
   });
 
   let rowIndex = 0;
+
+  it.each([
+    [
+      "Просят назвать код из SMS от банка. Я его не называла.",
+      "Код никому не называйте",
+      "После звонка",
+    ],
+    [
+      "Я уже назвала код из SMS от банка. Что делать?",
+      "Сейчас позвоните в свой банк",
+      "В том, что вы описали",
+    ],
+  ])(
+    "routes a new code request or disclosure after a video check: %s",
+    async (next, expected, forbidden) => {
+      const userId = next.startsWith("Я") ? 83_001_001 : 83_001_002;
+      await dispatchUpdate(
+        textUpdate(
+          userId,
+          "ru",
+          "Внук прислал ссылку youtube.com/watch?v=abc123 — это безопасно открыть?",
+        ),
+      );
+      h.sent.length = 0;
+      await dispatchUpdate(textUpdate(userId, "ru", next));
+      const visible = h.sent.map((m) => m.text).join("\n");
+      expect(visible).toContain(expected);
+      expect(visible).not.toContain(forbidden);
+    },
+  );
+
+  it.each([
+    [
+      "ru",
+      "Внук прислал ссылку youtube.com/watch?v=abc123 — это безопасно открыть?",
+      "Почему так?",
+      "Простыми словами",
+      "Просто видео, ничего не просил.",
+      "Само видео я не проверял",
+      "По адресу не видно",
+      "Если вас попросят",
+      "В том, что вы описали",
+    ],
+    [
+      "uz",
+      "Nabiram youtube.com/watch?v=abc123 havolasini yubordi. Uni ochsam xavfsizmi?",
+      "Nima uchun?",
+      "Oddiy tilda",
+      "Shunchaki video, hech narsa so‘ramadi.",
+      "Videoning o‘zini tekshirmadim",
+      "Manzilga qarab",
+      "Agar sizdan",
+      "Aytganlaringizda",
+    ],
+    [
+      "en",
+      "My grandson sent me youtube.com/watch?v=abc123 — is it safe to open?",
+      "Why?",
+      "In plain language",
+      "Just a video, he didn't ask for anything.",
+      "I haven’t checked the video itself",
+      "The address doesn’t tell me",
+      "If anyone asks",
+      "Nothing you’ve described",
+    ],
+  ] as const)(
+    "neutral video conversation stays on topic with both buttons (%s)",
+    async (lang, input, why, simple, plain, limit, whyMarker, simpleMarker, closeMarker) => {
+      const userId = 83_000_000 + ["ru", "uz", "en"].indexOf(lang);
+      await dispatchUpdate(textUpdate(userId, lang, input));
+      expect(h.sent).toHaveLength(1);
+      const primary = h.sent[0];
+      const primaryId = h.lastSentId;
+      const visible = primary.text.replaceAll("\\", "");
+      expect(visible).toContain("youtube.com");
+      expect(visible).toContain(limit);
+      expect(visible).not.toMatch(
+        /локальных признаков|точной оценки|local signs|precise assessment|mahalliy tekshiruv/i,
+      );
+      const buttons = (primary.keyboard as { text: string; callback_data: string }[][]).flat();
+      for (const [label, marker] of [
+        [why, whyMarker],
+        [simple, simpleMarker],
+      ]) {
+        const btn = buttons.find((b) => b.text === label);
+        expect(btn).toBeDefined();
+        h.sent.length = 0;
+        await dispatchUpdate({
+          update_id: ++updateId,
+          callback_query: {
+            id: String(updateId),
+            data: btn!.callback_data,
+            chat_instance: "offline",
+            from: { id: userId, first_name: "QA", language_code: lang },
+            message: {
+              message_id: primaryId,
+              date: 1_760_000_000,
+              chat: { id: userId, type: "private" },
+              text: primary.text,
+            },
+          },
+        } as TelegramUpdate);
+        expect(h.sent).toHaveLength(1);
+        expect(h.sent[0].text).toContain(marker);
+        expect(h.sent[0].text).not.toMatch(
+          /внутренние баллы|пришлите.{0,20}ссылку|send.{0,20}(?:link|screenshot)|havolani yuboring/iu,
+        );
+      }
+      h.sent.length = 0;
+      await dispatchUpdate(textUpdate(userId, lang, plain));
+      expect(h.runChecks).toHaveLength(1);
+      expect(h.sent).toHaveLength(1);
+      expect(h.sent[0].text).toContain(closeMarker);
+      expect(h.sent[0].text).not.toContain("?");
+    },
+  );
 
   it.each(ELDERLY_DIRECT_CORPUS as ElderlyQaRow[])("$id", async (row) => {
     rowIndex += 1;

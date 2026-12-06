@@ -10,8 +10,8 @@ describe("panic scenario first card human guidance", () => {
     const text = buildPanicScenarioText(2, "ru");
 
     expect(firstContentLine(text)).toContain("ВКЛЮЧИТЕ АВИАРЕЖИМ");
-    expect(text).toContain("Сначала изолируем телефон");
-    expect(text).toContain("SMS и уведомления");
+    expect(text).toContain("Выключите также Wi-Fi");
+    expect(text).toContain("Не открывайте банковское приложение на этом телефоне");
   });
 
   it("keeps the urgent card action first while explaining why to block it", () => {

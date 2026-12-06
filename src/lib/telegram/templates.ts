@@ -45,13 +45,13 @@ export const TEMPLATES: Record<RiskLevel, RiskTemplate> = {
  */
 export const SECTION_EMOJI: Record<SectionId, string> = {
   verdict: "",
-  brief: "💡",
-  reasons: "⚠️",
-  what_noticed: "📌",
-  action_now: "🚨",
-  safe_steps: "✅",
-  why_dangerous: "📌",
-  where_report: "🧾",
+  brief: "",
+  reasons: "",
+  what_noticed: "",
+  action_now: "",
+  safe_steps: "",
+  why_dangerous: "",
+  where_report: "",
   more_context_prompt: "",
 };
 

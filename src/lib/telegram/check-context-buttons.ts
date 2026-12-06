@@ -29,28 +29,28 @@ export function parseAskedContextCallback(data: string): AskedContextKind | null
 export function buildAskedContextKeyboardRows(lang: Lang): InlineKeyboard {
   const labels: Record<Lang, Record<AskedContextKind, string>> = {
     ru: {
-      code: "🔐 Просят код",
-      card: "💳 Просят карту",
-      transfer: "💸 Просят перевод",
-      apk: "📦 APK/приложение",
-      link_qr: "🔗 Ссылка/QR",
-      call: "📞 Звонят сейчас",
+      code: "Просят код",
+      card: "Просят карту",
+      transfer: "Просят перевод",
+      apk: "APK / приложение",
+      link_qr: "Ссылка / QR",
+      call: "Звонят сейчас",
     },
     uz: {
-      code: "🔐 Kod so'rashdi",
-      card: "💳 Karta so'rashdi",
-      transfer: "💸 Pul o'tkazish",
-      apk: "📦 APK/ilova",
-      link_qr: "🔗 Havola/QR",
-      call: "📞 Hozir qo'ng'iroq",
+      code: "Kod so'rashdi",
+      card: "Karta so'rashdi",
+      transfer: "Pul o'tkazish",
+      apk: "APK / ilova",
+      link_qr: "Havola / QR",
+      call: "Hozir qo'ng'iroq",
     },
     en: {
-      code: "🔐 Asked for code",
-      card: "💳 Asked for card",
-      transfer: "💸 Asked transfer",
-      apk: "📦 APK/app",
-      link_qr: "🔗 Link/QR",
-      call: "📞 Calling now",
+      code: "Asked for code",
+      card: "Asked for card",
+      transfer: "Asked transfer",
+      apk: "APK / app",
+      link_qr: "Link / QR",
+      call: "Calling now",
     },
   };
 
@@ -71,10 +71,19 @@ export function buildAskedContextKeyboardRows(lang: Lang): InlineKeyboard {
   ];
 }
 
-export function buildAskedContextFollowUpKeyboard(lang: Lang): InlineKeyboard {
+const installedLabel = {
+  ru: "Установил приложение",
+  uz: "Ilovani o‘rnatdim",
+  en: "I installed the app",
+};
+export function buildAskedContextFollowUpKeyboard(
+  lang: Lang,
+  kind?: AskedContextKind,
+): InlineKeyboard {
   return [
-    [{ text: bt("btn_emergency", lang), callback_data: "emergency" }],
-    [{ text: bt("btn_check_another", lang), callback_data: "check_another" }],
+    ...(kind === "apk" ? [[{ text: installedLabel[lang], callback_data: "panic:2" }]] : []),
+    [{ text: bt("btn_emergency", lang), callback_data: "emergency", style: "danger" }],
+    [{ text: bt("btn_check_another", lang), callback_data: "check_another", style: "primary" }],
   ];
 }
 
@@ -151,8 +160,8 @@ export function buildAskedContextText(kind: AskedContextKind, lang: Lang): strin
         "Оплата доступа, «безопасный счёт», комиссия за приз или возврат — частые схемы.",
         "",
         "Сделайте сейчас:",
-        "1. Не переводите повторно.",
-        "2. Сохраните чек, чат и номер получателя.",
+        "1. Если ещё не платили, не отправляйте деньги.",
+        "2. Если деньги уже ушли, сохраните чек и переписку.",
         "3. Если уже перевели — звоните в банк и просите заморозить операцию.",
       ].join("\n"),
       uz: [
@@ -161,8 +170,8 @@ export function buildAskedContextText(kind: AskedContextKind, lang: Lang): strin
         "Kirish to'lovi, «xavfsiz hisob», sovrin komissiyasi yoki qaytarish — keng tarqalgan sxemalar.",
         "",
         "Hozir qiling:",
-        "1. Qayta pul yubormang.",
-        "2. Chek, chat va qabul qiluvchi raqamini saqlang.",
+        "1. Hali to‘lamagan bo‘lsangiz, pul yubormang.",
+        "2. Pulni yuborgan bo‘lsangiz, chek va yozishmani saqlang.",
         "3. Yuborgan bo'lsangiz — bankka qo'ng'iroq qilib, operatsiyani muzlatishni so'rang.",
       ].join("\n"),
       en: [
@@ -171,8 +180,8 @@ export function buildAskedContextText(kind: AskedContextKind, lang: Lang): strin
         "Access fees, a “safe account”, prize commission, or refund fee are common scam paths.",
         "",
         "Do now:",
-        "1. Do not send more money.",
-        "2. Save the receipt, chat, and recipient number.",
+        "1. If you haven’t paid, don’t send money.",
+        "2. If you already paid, keep the receipt and conversation.",
         "3. If paid already, call the bank and ask to freeze the transaction.",
       ].join("\n"),
     },
@@ -184,8 +193,8 @@ export function buildAskedContextText(kind: AskedContextKind, lang: Lang): strin
         "",
         "Сделайте сейчас:",
         "1. Не устанавливайте файл.",
-        "2. Если установили — включите авиарежим.",
-        "3. Удалите приложение и смените пароли с другого устройства.",
+        "2. Если только скачали файл, удалите его из загрузок. Если открыли окно установки, закройте его.",
+        "3. Если приложение уже установлено, нажмите «" + installedLabel.ru + "».",
       ].join("\n"),
       uz: [
         "📦 APK yoki ilova o'rnatishni so'rashyapti",
@@ -194,8 +203,8 @@ export function buildAskedContextText(kind: AskedContextKind, lang: Lang): strin
         "",
         "Hozir qiling:",
         "1. Faylni o'rnatmang.",
-        "2. O'rnatgan bo'lsangiz — aviarejimni yoqing.",
-        "3. Ilovani o'chiring va parollarni boshqa qurilmadan almashtiring.",
+        "2. Faqat yuklab olgan bo‘lsangiz, faylni yuklamalardan o‘chiring. O‘rnatish oynasi ochilgan bo‘lsa, uni yoping.",
+        "3. O‘rnatib bo‘lgan bo‘lsangiz, «" + installedLabel.uz + "» tugmasini bosing.",
       ].join("\n"),
       en: [
         "📦 They asked you to install an APK or app",
@@ -204,8 +213,8 @@ export function buildAskedContextText(kind: AskedContextKind, lang: Lang): strin
         "",
         "Do now:",
         "1. Do not install it.",
-        "2. If installed, turn on airplane mode.",
-        "3. Remove the app and change passwords from another device.",
+        "2. If you only downloaded the file, delete it from Downloads. If the installation window opened, close it.",
+        "3. If the app is already installed, tap “" + installedLabel.en + "”.",
       ].join("\n"),
     },
     link_qr: {
@@ -249,7 +258,9 @@ export function buildAskedContextText(kind: AskedContextKind, lang: Lang): strin
         "Скажите одну фразу:",
         "«Я завершаю звонок и перезвоню по официальному номеру».",
         "",
-        "Потом положите трубку и нажмите «Что делать срочно».",
+        "Положите трубку. Если уже назвали код или перевели деньги, нажмите «" +
+          bt("btn_emergency", "ru") +
+          "».",
       ].join("\n"),
       uz: [
         "📞 Hozir qo'ng'iroq qilishyapti",
@@ -259,7 +270,9 @@ export function buildAskedContextText(kind: AskedContextKind, lang: Lang): strin
         "Bitta jumla ayting:",
         "«Men rasmiy raqamga o'zim qayta qo'ng'iroq qilaman».",
         "",
-        "Keyin qo'ng'iroqni tugating va «Shoshilinch qadamlar» tugmasini bosing.",
+        "Qo‘ng‘iroqni tugating. Kodni aytgan yoki pul o‘tkazgan bo‘lsangiz, «" +
+          bt("btn_emergency", "uz") +
+          "» tugmasini bosing.",
       ].join("\n"),
       en: [
         "📞 They are calling right now",
@@ -269,7 +282,9 @@ export function buildAskedContextText(kind: AskedContextKind, lang: Lang): strin
         "Say one phrase:",
         "“I will call back myself using the official number.”",
         "",
-        "Then hang up and press “Emergency steps”.",
+        "Hang up. If you already shared a code or sent money, tap “" +
+          bt("btn_emergency", "en") +
+          "”.",
       ].join("\n"),
     },
   };

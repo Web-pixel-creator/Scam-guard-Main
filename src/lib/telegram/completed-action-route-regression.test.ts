@@ -174,15 +174,15 @@ const COMPLETED_ACTION_CASES: CompletedActionCase[] = [
 
 const DIRECT_TOPIC: Record<Lang, Record<CompletedActionKind, RegExp>> = {
   ru: {
-    code: /позвоните в банк.{0,120}заблокируйте карту/isu,
+    code: /позвоните в свой банк.{0,240}заблокировать карту/isu,
     money: /позвоните в банк.{0,80}заморозить перевод/isu,
   },
   uz: {
-    code: /bankka qo'ng'iroq.{0,120}kartani bloklang/isu,
+    code: /o‘z bankingizga qo‘ng‘iroq.{0,260}kartamni bloklash/isu,
     money: /bankka qo'ng'iroq.{0,100}o'tkazmani muzlatishni/isu,
   },
   en: {
-    code: /call your bank.{0,120}block the card/isu,
+    code: /call your own bank.{0,240}block my card/isu,
     money: /call your bank.{0,100}freeze the transfer/isu,
   },
 };

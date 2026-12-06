@@ -12,6 +12,8 @@ describe("resolveInlineQueryLanguage", () => {
     ["Should I trust this payment link?", "uz", "en"],
     ["Пришел SМS-кoд и просят егo сказать", "en", "ru"],
     ["Менга кодни айтинг", "ru", "uz"],
+    ["Пулни юбордим", "ru", "uz"],
+    ["Пулни юбормадим", "en", "uz"],
     ["СМС кодни айтинг деб ёзишяпти", "ru", "uz"],
     ["Ишонч телефони 1344ми", "ru", "uz"],
     ["Kod beraymi?", "ru", "uz"],
@@ -28,6 +30,12 @@ describe("resolveInlineQueryLanguage", () => {
     ["Hello", "ru", "en"],
     ["Good afternoon", "uz", "en"],
     ["Ertaga qizim bilan kafeda soat beshda uchrashaman", "en", "uz"],
+    ["karta raqamimni kiritdim", "ru", "uz"],
+    ["Xaridor QR-kod yubordi", "ru", "uz"],
+    ["APKni o'rnatdim", "ru", "uz"],
+    ["kodni aytdim", "ru", "uz"],
+    ["pul o'tkazdim", "ru", "uz"],
+    ["oynani yopdim", "ru", "uz"],
   ] as const)("detects %s", (text, fallback, expected) => {
     expect(resolveInlineQueryLanguage(text, fallback)).toBe(expected);
   });

@@ -46,7 +46,8 @@ export type Scenario =
   | "report_desc" // ждём описание
   | "report_scamType" // опционально
   | "report_city" // опционально
-  | "report_amount"; // опционально
+  | "report_amount" // опционально
+  | "report_review"; // явное подтверждение перед отправкой
 
 export interface ReportDraft {
   /** Bounded report-card delivery metadata only; never another copy of OCR/media. */
@@ -90,6 +91,22 @@ export interface ReportDraft {
    * never raw user evidence, codes, phone numbers, links or card data.
    */
   lastPanicId?: number;
+  /** Confirmed facts for the current incident; never amounts, codes or account data. */
+  bankActions?: (1 | 2 | 3 | 4 | 6)[];
+  bankQuestion?: { messageId: number; at: string };
+  /** The code was disputed. Only explicit new facts can carry into a separate case. */
+  codeQuestion?: {
+    at: string;
+    messageId?: number;
+    reported: NonNullable<ReportDraft["bankActions"]>;
+  };
+  fileQuestion?: { messageId: number; at: string };
+  linkChoice?: {
+    sourceId: number;
+    promptId: number;
+    at: string;
+    action?: "transfer" | "file" | "code" | "login";
+  };
   lastPanicAt?: string;
   /**
    * Non-sensitive caller category for live-call SOS copy. Stores only a coarse
@@ -135,6 +152,8 @@ export interface ReportDraft {
 }
 
 export type LastCheckContext =
+  | "neutral_url"
+  | "youtube_url"
   | "image_unreadable"
   | "qr_menu"
   | "delivery"
@@ -249,6 +268,7 @@ const VALID_SCENARIOS: readonly Scenario[] = [
   "report_scamType",
   "report_city",
   "report_amount",
+  "report_review",
 ];
 
 /** Shape of a `telegram_sessions` row as declared by the SQL migration. */
@@ -339,6 +359,10 @@ function normalizeChatType(chatType?: SessionChatType): SessionChatType {
 function hasStatefulScenarioData(data: ReportDraft | undefined): boolean {
   if (!data) return false;
   return Boolean(
+    data.codeQuestion ??
+    data.fileQuestion ??
+    data.linkChoice ??
+    data.bankQuestion ??
     data.lastPanicId ??
     data.lastPanicAt ??
     data.lastCheck ??

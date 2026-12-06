@@ -71,6 +71,56 @@ const NATURAL_FOLLOW_UP_PARAPHRASES = [
 ] as const;
 
 describe("last check follow-up router", () => {
+  it.each([
+    [
+      "ru",
+      "пока переводить не буду",
+      "номеру из своих контактов",
+      "код и данные карты я не скажу",
+      "не отвечать",
+      "не нужно",
+    ],
+    [
+      "uz",
+      "hozir pul o‘tkazmayman",
+      "saqlangan raqam",
+      "karta ma’lumotlarini ham aytmayman",
+      "javob bermasangiz",
+      "shart emas",
+    ],
+    [
+      "en",
+      "I’m not sending money",
+      "number in your contacts",
+      "I won’t give you a code",
+      "don’t have to reply",
+      "don’t need to open",
+    ],
+  ] as const)(
+    "gives a usable reply and a safe way to clarify a blurry QR (%s)",
+    (lang, refusal, savedNumber, noCode, noReply, noNeedToOpen) => {
+      const now = new Date("2026-12-04T00:00:00Z");
+      const pay = buildLastCheckSnapshot(baseResult({ reasons: ["asks_for_money_transfer"] }), now);
+      const code = buildLastCheckSnapshot(baseResult({ reasons: ["asks_for_sms_code"] }), now);
+      const response = buildLastCheckFollowUpText("reply_script", pay, lang);
+      expect(response).toContain(refusal);
+      expect(response).toContain(savedNumber);
+      const bankReply = buildLastCheckFollowUpText("reply_script", code, lang);
+      expect(bankReply).toContain(noCode);
+      expect(bankReply).toContain(noReply);
+      const phone = buildLastCheckSnapshot(baseResult({ type: "phone", level: "unknown" }), now);
+      const unknownCaller = buildLastCheckFollowUpText("reply_script", phone, lang);
+      expect(unknownCaller).toBe(buildOrphanCheckFollowUpText("reply_script", lang));
+      expect(unknownCaller).not.toContain(noCode);
+      const image = buildImageUnreadableSnapshot(now);
+      for (const action of ["confidence", "next_steps", "explain", "simple_explain"] as const) {
+        const answer = buildLastCheckFollowUpText(action, image, lang);
+        expect(answer).toContain("QR");
+        expect(answer).toContain(noNeedToOpen);
+      }
+    },
+  );
+
   it.each(["Спасибо за помощь", "Thanks for your help", "Yordamingiz uchun rahmat"])(
     "keeps a wrapper-only acknowledgement as a follow-up: %s",
     (text) => {
@@ -207,14 +257,14 @@ describe("last check follow-up router", () => {
   );
 
   it.each([
-    ["что мне им сказать?", "ru", /не подтверждаю|не перевожу|завершаю/u],
-    ["что им ответить?", "ru", /не подтверждаю|не перевожу|завершаю/u],
-    ["мне отвечать?", "ru", /не подтверждаю|не перевожу|завершаю/u],
-    ["what should I say to them?", "en", /verify|official/u],
-    ["ularga nima deyay?", "uz", /mustaqil|rasmiy/u],
-    ["ularga nima yozay?", "uz", /mustaqil|rasmiy/u],
-    ["Ularga nima deb javob beray?", "uz", /mustaqil|rasmiy/u],
-    ["Уларга нима деб жавоб берай?", "uz", /mustaqil|rasmiy/u],
+    ["что мне им сказать?", "ru", /«Нет, спасибо»/u],
+    ["что им ответить?", "ru", /«Нет, спасибо»/u],
+    ["мне отвечать?", "ru", /«Нет, спасибо»/u],
+    ["what should I say to them?", "en", /“No, thank you”/u],
+    ["ularga nima deyay?", "uz", /«Yo‘q, rahmat»/u],
+    ["ularga nima yozay?", "uz", /«Yo‘q, rahmat»/u],
+    ["Ularga nima deb javob beray?", "uz", /«Yo‘q, rahmat»/u],
+    ["Уларга нима деб жавоб берай?", "uz", /«Yo‘q, rahmat»/u],
   ] as const)(
     "returns a sendable reply script instead of starting a generic check: %s",
     (phrase, lang, expected) => {
@@ -403,10 +453,10 @@ describe("last check follow-up router", () => {
     const text = buildLastCheckFollowUpText(action!, snapshot, "ru");
 
     expect(action).toBe("confidence");
-    expect(text).toContain("Я бы действовал как при реальном риске");
+    expect(text).toContain("есть признаки обмана");
     expect(text).toContain("Не сообщайте SMS-код");
-    expect(text).toContain("официальному номеру");
-    expect(text).toContain("эти шаги вам не навредят");
+    expect(text).toContain("найдите её телефон на её сайте");
+    expect(text).toContain("Не набирайте номер из сообщения");
     expect(text).not.toContain("Не могу гарантировать на 100%");
     expect(text).not.toContain("Перезвоните в банк");
   });
@@ -419,10 +469,14 @@ describe("last check follow-up router", () => {
     );
 
     expect(buildLastCheckFollowUpText("confidence", snapshot, "ru")).toContain(
-      "официальному номеру",
+      "найдите её телефон на её сайте",
     );
-    expect(buildLastCheckFollowUpText("confidence", snapshot, "uz")).toContain("rasmiy raqamga");
-    expect(buildLastCheckFollowUpText("confidence", snapshot, "en")).toContain("official number");
+    expect(buildLastCheckFollowUpText("confidence", snapshot, "uz")).toContain(
+      "raqamni uning saytidan toping",
+    );
+    expect(buildLastCheckFollowUpText("confidence", snapshot, "en")).toContain(
+      "number on its website",
+    );
   });
 
   it("does not expose weak topic-only evidence in unknown explanations", () => {
@@ -483,7 +537,7 @@ describe("last check follow-up router", () => {
   });
 
   it.each([
-    ["asks_for_money_transfer", /не переводите деньги.*проверьте получателя/isu],
+    ["asks_for_money_transfer", /не переводите деньги.*номер.*кому нужно платить/isu],
     ["fake_penalty_points_erasure", /не платите.*штрафные баллы.*официальн/isu],
   ] as const)("keeps simple-explain action specific for %s", (reason, expected) => {
     const now = new Date("2026-08-23T12:00:00.000Z");
@@ -591,8 +645,8 @@ describe("last check follow-up router", () => {
 
     expect(action).toBe("confidence");
     const text = buildLastCheckFollowUpText(action!, snapshot, "en");
-    expect(text).toContain("cannot be sure from that image");
-    expect(text).toContain("will not invent a risk");
+    expect(text).toContain("can’t read the text or QR code");
+    expect(text).toContain("Tell me what they asked you to do");
   });
 
   it("answers next-step questions after an unreadable image with concrete capture guidance", () => {
@@ -603,8 +657,8 @@ describe("last check follow-up router", () => {
 
     expect(action).toBe("next_steps");
     const text = buildLastCheckFollowUpText(action!, snapshot, "en");
-    expect(text).toContain("link it opens");
-    expect(text).toContain("closer screenshot");
+    expect(text).toContain("don’t need to open the QR link");
+    expect(text).toContain("closer picture");
     expect(JSON.stringify(snapshot)).not.toContain("data:image");
   });
 
@@ -614,7 +668,7 @@ describe("last check follow-up router", () => {
     expect(action).toBe("confidence");
     const text = buildOrphanCheckFollowUpText(action!, "ru");
     expect(text).toContain("не вижу, к какой именно проверке");
-    expect(text).toContain("сам QR не опасен");
+    expect(text).not.toContain("QR");
     expect(text).not.toContain("Недостаточно данных");
   });
 
@@ -846,8 +900,8 @@ describe("last check follow-up router", () => {
     expect(methodology).toContain("не доказывают владельца");
     expect(trusted).toMatch(/свяжитесь с близким сами/i);
     expect(trusted).not.toContain("я отправил");
-    expect(recheck).toContain("не храню исходную ссылку или текст");
-    expect(recheck).toMatch(/пришлите заново/i);
+    expect(recheck).toContain("не храню оригинал");
+    expect(recheck).toMatch(/пришлите.+ещё раз/i);
     expect(disagreement).toMatch(/можете не соглашаться/i);
     expect(disagreement).toContain("независимо");
   });

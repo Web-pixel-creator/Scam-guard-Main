@@ -41,6 +41,7 @@ import {
 } from "@/lib/telegram/api.server";
 import { CB, formatCheckResult } from "@/lib/telegram/format";
 import { bt } from "@/lib/telegram/bot-i18n";
+import { withVideoAddress } from "@/lib/telegram/neutral-link-dialogue";
 import {
   directDeliveryRetryMsFromSeconds,
   directDeliveryRetryAfterMs,
@@ -60,15 +61,11 @@ import {
   sendMediaProviderConsentFailure,
 } from "@/lib/telegram/media-provider-consent.server";
 import {
-  buildEmergencyFollowUpKeyboard,
-  buildEmergencyFollowUpText,
-  buildLiveCallActiveKeyboard,
+  buildEmergencyDetailKeyboard,
+  formatEmergencyFollowUpCard,
   classifyEmergencyFollowUp,
   asLiveCallContext,
-  formatPanicScenarioCard,
   hasRecentEmergencyContext,
-  withPanicContextData,
-  type PanicScenarioId,
 } from "@/lib/telegram/emergency";
 import {
   buildAcknowledgementFollowUpText,
@@ -79,13 +76,14 @@ import {
   classifyAcknowledgementFollowUp,
   classifyOrphanCheckFollowUp,
   classifyLastCheckFollowUp,
+  neutralLinkClarification,
 } from "@/lib/telegram/check-followup";
 import {
-  buildGuardianAngelIntro,
   buildGuardianAngelKeyboard,
   buildGuardianAngelSnapshot,
-  buildGuardianAngelText,
   classifyGuardianAngelFollowUp,
+  formatGuardianAngelIntroCard,
+  formatGuardianAngelTextCard,
   shouldAutoSendGuardianIntro,
   type GuardianAngelSnapshot,
 } from "@/lib/telegram/guardian-angel";
@@ -123,7 +121,6 @@ import {
 } from "@/lib/telegram/victim-intent";
 import { notifyTrustedContact } from "@/lib/telegram/family-shield.server";
 import {
-  classifyLiveCallContext,
   classifyTextPanicIntent,
   classifyVoicePanicIntent,
   isNegatedVoiceDoneIntent,
@@ -151,6 +148,15 @@ import {
   rememberReplyCheckContext,
 } from "@/lib/telegram/reply-check-context";
 import { resolveTelegramTextLanguage } from "@/lib/telegram/inline-query-language";
+import {
+  handleIncidentDialogue as handleKnownIncident,
+  sendPanicRoute,
+} from "../incident-dialogue.server";
+import { buyerPaymentQrAdvice } from "../buyer-payment-qr";
+import { classifyJobOfferPrompt, jobAnswerFromText } from "../job-offer-dialogue";
+import { answerJobQuestion, openJobQuestion } from "../job-offer-question.server";
+import { currentLinkChoice, linkAdvice } from "../link-choice";
+import { isJustShared } from "../neutral-link-dialogue";
 
 /** Канал бота — только для аналитики/логов, не влияет на scoring (design.md). */
 const CHANNEL = "telegram" as const;
@@ -615,6 +621,7 @@ function presentSingleEmbeddedUrlResult(
   result: RunCheckResult,
   checkedInput: string,
 ): RunCheckResult {
+  if (result.type === "url") return withVideoAddress(result, checkedInput.trim());
   if (
     result.type !== "text" ||
     (result.level !== "unknown" && result.level !== "safe") ||
@@ -639,11 +646,14 @@ function presentSingleEmbeddedUrlResult(
 
   const type = "url" as const;
   const normalizedUrl = normalize(url, type);
-  return {
-    ...result,
-    type,
-    display: maskForDisplay(normalizedUrl, type),
-  };
+  return withVideoAddress(
+    {
+      ...result,
+      type,
+      display: maskForDisplay(normalizedUrl, type),
+    },
+    url,
+  );
 }
 
 async function sendVictimIntentGuidance(
@@ -651,18 +661,38 @@ async function sendVictimIntentGuidance(
   match: VictimIntentMatch,
   lang: HandlerCtx["session"]["lang"],
   preserveEmergencyContext = false,
+  advice?: string,
 ): Promise<void> {
   const delivery = await sendMessage({
     chatId: ctx.chatId,
     text: contractReplyText(
       canonicalVictimIntentId(match.kind),
-      buildVictimIntentText(match, lang),
+      advice ?? buildVictimIntentText(match, lang),
     ),
     keyboard: buildVictimIntentKeyboard(lang, match),
   });
   if (!delivery?.ok) return;
 
   await rememberVictimGuidance(ctx, match, preserveEmergencyContext);
+}
+
+function handleIncidentDialogue(text: string, ctx: HandlerCtx): Promise<boolean> {
+  const incident = handleKnownIncident(text, ctx);
+  if (ctx.foreignDraft || ctx.session.scenario !== "none" || ctx.replyCheckSnapshot)
+    return incident;
+  const advice = buyerPaymentQrAdvice(text, ctx.session.lang);
+  if (!advice || classifyTextPanicIntent(text) !== null) return incident;
+  return incident.then(async (handled) => {
+    if (!handled)
+      await sendVictimIntentGuidance(
+        ctx,
+        { kind: "link_request", askedContext: "link_qr" },
+        ctx.session.lang,
+        true,
+        advice,
+      );
+    return true;
+  });
 }
 
 async function rememberVictimGuidance(
@@ -951,48 +981,6 @@ function isLowSignalVoiceTranscript(transcript: string): boolean {
   return meaningfulWords.length < VOICE_LOW_SIGNAL_MIN_MEANINGFUL_WORDS;
 }
 
-async function sendPanicRoute(
-  ctx: HandlerCtx,
-  panicId: PanicScenarioId,
-  triggerText?: string,
-  victimMatch?: VictimIntentMatch,
-): Promise<void> {
-  const {
-    guardian: _previousGuardian,
-    lastSensitiveSecret: _previousSensitiveSecret,
-    ...previousScenarioData
-  } = ctx.session.scenarioData;
-  const liveCallContext = panicId === 6 ? classifyLiveCallContext(triggerText) : undefined;
-  const victimContext = victimMatch ? buildVictimFollowUpContext(victimMatch) : null;
-  const nextScenarioData = {
-    ...withPanicContextData(previousScenarioData, panicId),
-    ...(victimContext ? { lastVictimIntent: victimContext } : {}),
-  };
-  if (liveCallContext !== undefined) {
-    nextScenarioData.lastLiveCallContext = liveCallContext;
-  }
-  await saveSession(ctx.userId, {
-    // Callback updates have no message text to resolve again. Keep their
-    // language aligned with this saved emergency card and its next actions.
-    lang: ctx.session.lang,
-    scenario: "none",
-    scenarioStep: 0,
-    scenarioData: withSessionChatScope(nextScenarioData, ctx.chatId, ctx.chatType),
-  });
-  await sendMessage({
-    chatId: ctx.chatId,
-    text: formatPanicScenarioCard(
-      panicId,
-      ctx.session.lang,
-      liveCallContext === undefined ? undefined : { liveCallContext },
-    ),
-    keyboard:
-      panicId === 6
-        ? buildLiveCallActiveKeyboard(ctx.session.lang)
-        : buildEmergencyFollowUpKeyboard(ctx.session.lang, panicId),
-  });
-}
-
 async function maybeAutoNotifyTrustedContact(
   ctx: HandlerCtx,
   guardian: ReturnType<typeof buildGuardianAngelSnapshot>,
@@ -1171,7 +1159,7 @@ async function sendCheckResult(ctx: HandlerCtx, result: RunCheckResult): Promise
   if (guardian && willSendGuardianIntro) {
     const guardianDelivery = await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(buildGuardianAngelIntro(guardian, ctx.session.lang)),
+      text: formatGuardianAngelIntroCard(guardian, ctx.session.lang),
       keyboard: buildGuardianAngelKeyboard(ctx.session.lang, guardian, { includeNewCheck: false }),
     });
     if (guardianDelivery?.ok === false) {
@@ -1255,12 +1243,13 @@ async function replyImageOcrFailed(ctx: HandlerCtx, mediaGroupId?: string): Prom
 async function withTypingIndicator<T>(
   chatId: number,
   work: () => Promise<T>,
-  options: { delayMs?: number; repeatMs?: number } = {},
+  options: { delayMs?: number; repeatMs?: number; shouldSend?: () => boolean } = {},
 ): Promise<T> {
   const delayMs = options.delayMs ?? TYPING_DELAY_MS;
   let interval: ReturnType<typeof setInterval> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
     timer = undefined;
+    if (options.shouldSend && !options.shouldSend()) return;
     void sendChatAction(chatId, "typing");
     if (options.repeatMs !== undefined && options.repeatMs > 0) {
       interval = setInterval(() => {
@@ -1281,26 +1270,6 @@ async function withTypingIndicator<T>(
  * (R10.2), любая другая ошибка → лог без Sensitive_Data + общая подсказка
  * (R11.3). Никогда не оставляет запрос без ответа.
  */
-async function withDeferredCheckStatus<T>(
-  ctx: HandlerCtx,
-  work: () => Promise<T>,
-  options: { shouldSend?: () => boolean } = {},
-): Promise<T> {
-  let finished = false;
-  const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
-    if (!finished && (options.shouldSend?.() ?? true)) {
-      void replyText(ctx.chatId, bt("check_processing", ctx.session.lang)).catch(() => undefined);
-    }
-  }, CHECK_PROCESSING_DELAY_MS);
-
-  try {
-    return await work();
-  } finally {
-    finished = true;
-    clearTimeout(timer);
-  }
-}
-
 async function guarded(ctx: HandlerCtx, label: string, work: () => Promise<void>): Promise<void> {
   try {
     await work();
@@ -1334,8 +1303,11 @@ export async function handleCheck(
 ): Promise<void> {
   const startedAt = Date.now();
   const trimmed = content.trim();
+  // A private forward can have no public source. Analyse it as incoming
+  // evidence, but do not treat its author as the person asking for help.
+  const ownTurn = !source && !ctx.isForwarded;
   const sensitiveSecretFollowUp =
-    source || ctx.replyCheckSnapshot
+    !ownTurn || ctx.replyCheckSnapshot
       ? null
       : classifySensitiveSecretFollowUp(trimmed, ctx.session.scenarioData.lastSensitiveSecret);
   const lang = sensitiveSecretFollowUp
@@ -1364,12 +1336,22 @@ export async function handleCheck(
   // credential value is present, sensitiveSecret remains authoritative and
   // the raw input never reaches the panic session, checker, AI, or storage.
   const sensitiveSecret = detectTelegramSensitiveSecret(trimmed);
-  const completedPanicId = source ? null : classifyTextPanicIntent(trimmed);
   if (
+    ownTurn &&
+    !sensitiveSecret &&
+    ctx.session.scenarioData.lastVictimIntent?.jobOfferMessageId !== undefined
+  ) {
+    const answer = jobAnswerFromText(trimmed);
+    if (answer && (await answerJobQuestion(ctx, answer, false))) return;
+  }
+  if (ownTurn && !sensitiveSecret && (await handleIncidentDialogue(trimmed, ctx))) return;
+  const completedPanicId = ownTurn ? classifyTextPanicIntent(trimmed) : null;
+  if (
+    completedPanicId !== null &&
     (completedPanicId === 1 || completedPanicId === 3) &&
     !hasPastedSensitiveSecretValue(trimmed)
   ) {
-    await sendPanicRoute(ctx, completedPanicId);
+    await sendPanicRoute(ctx, completedPanicId, trimmed);
     return;
   }
   if (sensitiveSecret) {
@@ -1404,7 +1386,7 @@ export async function handleCheck(
   }
 
   const advice =
-    completedPanicId === null || completedPanicId === 6
+    ownTurn && (completedPanicId === null || completedPanicId === 6)
       ? firstAdvice(trimmed, lang, completedPanicId === 6)
       : null;
   if (advice?.kind === "physical") {
@@ -1441,9 +1423,11 @@ export async function handleCheck(
   }
 
   const questionedPhone = extractQuestionedPhoneNumber(trimmed);
+  // A forward is evidence to check, not the user's next turn in their own
+  // incident. Hidden-user forwards have no public source but still set the bit.
 
   const victimGuidanceFollowUp =
-    source || ctx.replyCheckSnapshot
+    !ownTurn || ctx.replyCheckSnapshot
       ? null
       : questionedPhone
         ? null
@@ -1466,9 +1450,9 @@ export async function handleCheck(
   // A concrete number question must reach the verified-contact checker. The
   // generic bank-contact intent is useful when no number was supplied, but it
   // must not swallow short-code questions such as «Ишонч телефони 1344ми».
-  const directVictimIntent = source || questionedPhone ? null : classifyVictimIntent(trimmed);
+  const directVictimIntent = !ownTurn || questionedPhone ? null : classifyVictimIntent(trimmed);
   const contextualVictimIntent =
-    source || questionedPhone || ctx.replyCheckSnapshot
+    !ownTurn || questionedPhone || ctx.replyCheckSnapshot
       ? null
       : classifyVictimContextualFollowUp(trimmed, ctx.session.scenarioData.lastVictimIntent);
   // A narrow confirmation such as Uzbek «rostdan firibgarlarmi» belongs to
@@ -1478,7 +1462,18 @@ export async function handleCheck(
     directVictimIntent?.kind === "general_scam_concern" && contextualVictimIntent
       ? contextualVictimIntent
       : (directVictimIntent ?? contextualVictimIntent);
-  if (victimIntent !== null && shouldVictimIntentOverridePanic(victimIntent)) {
+  const completedCardDisclosure = completedPanicId === 4;
+  const victimOverridesCompleted =
+    victimIntent !== null &&
+    (victimIntent.kind === "violence_threat" ||
+      victimIntent.kind === "authority_physical_coercion" ||
+      victimIntent.kind === "relative_already_paid" ||
+      victimIntent.kind === "accidental_transfer_outgoing");
+  if (
+    victimIntent !== null &&
+    shouldVictimIntentOverridePanic(victimIntent) &&
+    (!completedCardDisclosure || victimOverridesCompleted)
+  ) {
     await sendVictimIntentGuidance(ctx, victimIntent, lang);
     return;
   }
@@ -1487,8 +1482,8 @@ export async function handleCheck(
   // message says money/code was already sent, route to urgent aftercare.
   const textPanicId =
     completedPanicId ??
-    classifyTextPanicIntent(trimmed, source) ??
-    (source || ctx.replyCheckSnapshot
+    (ownTurn ? classifyTextPanicIntent(trimmed) : null) ??
+    (!ownTurn || ctx.replyCheckSnapshot
       ? null
       : classifyVictimContextualPanicIntent(trimmed, ctx.session.scenarioData.lastVictimIntent));
   if (textPanicId !== null) {
@@ -1498,6 +1493,22 @@ export async function handleCheck(
       trimmed,
       victimIntent?.kind === "code_request" ? victimIntent : undefined,
     );
+    return;
+  }
+
+  if (
+    ownTurn &&
+    !ctx.foreignDraft &&
+    !ctx.replyToOwnBotMessage &&
+    !ctx.replyToMessageId &&
+    ctx.session.scenario === "none" &&
+    !questionedPhone &&
+    (!directVictimIntent ||
+      directVictimIntent.kind === "job_offer" ||
+      directVictimIntent.kind === "general_scam_concern") &&
+    classifyJobOfferPrompt(trimmed)
+  ) {
+    await openJobQuestion(ctx);
     return;
   }
 
@@ -1532,6 +1543,7 @@ export async function handleCheck(
   }
 
   const orphanReplyFollowUp =
+    ownTurn &&
     !questionedPhone &&
     ctx.replyToOwnBotMessage &&
     !ctx.replyCheckSnapshot &&
@@ -1551,20 +1563,23 @@ export async function handleCheck(
 
   const guardianScenarioData = ctx.replyGuardianSnapshot
     ? { guardian: ctx.replyGuardianSnapshot }
-    : ctx.replyCheckSnapshot
+    : ctx.replyCheckSnapshot || ctx.replyToOwnBotMessage
       ? undefined
       : ctx.session.scenarioData;
-  const guardianFollowUp = guardianScenarioData
-    ? questionedPhone
-      ? null
-      : classifyGuardianAngelFollowUp(trimmed, guardianScenarioData)
-    : null;
+  const guardianFollowUp =
+    ownTurn && guardianScenarioData
+      ? questionedPhone
+        ? null
+        : classifyGuardianAngelFollowUp(trimmed, guardianScenarioData)
+      : null;
   const guardianSnapshot = guardianScenarioData?.guardian;
   if (guardianFollowUp !== null && guardianSnapshot) {
     const delivery = await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(buildGuardianAngelText(guardianFollowUp, guardianSnapshot, lang)),
-      keyboard: buildGuardianAngelKeyboard(lang, guardianSnapshot),
+      text: formatGuardianAngelTextCard(guardianFollowUp, guardianSnapshot, lang),
+      keyboard: buildGuardianAngelKeyboard(lang, guardianSnapshot, {
+        afterAction: guardianFollowUp,
+      }),
     });
     const guardianLastCheck = ctx.replyCheckSnapshot ?? ctx.session.scenarioData.lastCheck;
     if (guardianLastCheck) {
@@ -1587,9 +1602,39 @@ export async function handleCheck(
   const lastCheckScenarioData = ctx.replyCheckSnapshot
     ? { lastCheck: ctx.replyCheckSnapshot }
     : ctx.session.scenarioData;
-  const lastCheckFollowUp = questionedPhone
-    ? null
-    : classifyLastCheckFollowUp(trimmed, lastCheckScenarioData);
+  const linkChoice = currentLinkChoice(ctx.session.scenarioData);
+  if (
+    ownTurn &&
+    !questionedPhone &&
+    linkChoice &&
+    (!ctx.replyToOwnBotMessage || ctx.replyCheckSnapshot?.at === linkChoice.at)
+  ) {
+    const follow = classifyLastCheckFollowUp(trimmed, lastCheckScenarioData);
+    if (isJustShared(trimmed) || follow === "explain" || follow === "simple_explain") {
+      if (linkChoice.action) {
+        const card = linkAdvice(linkChoice.action, lang);
+        await replyText(ctx.chatId, card.text, card.keyboard);
+      } else
+        await replyText(
+          ctx.chatId,
+          {
+            ru: "Вы сказали, что вас о чём-то попросили. Выберите, о чём именно, в последнем вопросе под ссылкой.",
+            uz: "Sizdan nimadir so‘rashganini aytdingiz. Havola ostidagi oxirgi savoldan mos javobni tanlang.",
+            en: "You said they asked you to do something. Choose what they asked in the last question under the link.",
+          }[lang],
+        );
+      return;
+    }
+  }
+  if (ownTurn && !questionedPhone && (!ctx.replyToOwnBotMessage || ctx.replyCheckSnapshot)) {
+    const reply = neutralLinkClarification(trimmed, lastCheckScenarioData, lang);
+    if (reply) {
+      await replyText(ctx.chatId, reply);
+      return;
+    }
+  }
+  const lastCheckFollowUp =
+    !ownTurn || questionedPhone ? null : classifyLastCheckFollowUp(trimmed, lastCheckScenarioData);
   const lastCheckSnapshot = questionedPhone ? undefined : lastCheckScenarioData.lastCheck;
   if (lastCheckFollowUp !== null && lastCheckSnapshot) {
     await sendMessage({
@@ -1602,9 +1647,10 @@ export async function handleCheck(
     return;
   }
 
-  const emergencyFollowUp = questionedPhone
-    ? null
-    : classifyEmergencyFollowUp(trimmed, ctx.session.scenarioData);
+  const emergencyFollowUp =
+    !ownTurn || questionedPhone
+      ? null
+      : classifyEmergencyFollowUp(trimmed, ctx.session.scenarioData);
   if (emergencyFollowUp !== null) {
     const liveCallContext =
       emergencyFollowUp.panicId === 6
@@ -1612,24 +1658,25 @@ export async function handleCheck(
         : null;
     await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(
-        buildEmergencyFollowUpText(
-          emergencyFollowUp.action,
-          emergencyFollowUp.panicId,
-          lang,
-          liveCallContext === null ? {} : { liveCallContext },
-        ),
+      text: formatEmergencyFollowUpCard(
+        emergencyFollowUp.action,
+        emergencyFollowUp.panicId,
+        lang,
+        liveCallContext === null ? {} : { liveCallContext },
       ),
-      keyboard: buildEmergencyFollowUpKeyboard(lang, emergencyFollowUp.panicId, {
-        includeVoice: false,
-        voiceAction: emergencyFollowUp.action,
-      }),
+      keyboard: buildEmergencyDetailKeyboard(
+        lang,
+        emergencyFollowUp.panicId,
+        emergencyFollowUp.action,
+        { liveCallContext: liveCallContext ?? undefined },
+      ),
     });
     return;
   }
 
   const emergencyAcknowledgement = classifyAcknowledgementFollowUp(trimmed);
   if (
+    ownTurn &&
     !questionedPhone &&
     emergencyAcknowledgement !== null &&
     hasRecentEmergencyContext(ctx.session.scenarioData ?? {})
@@ -1644,8 +1691,17 @@ export async function handleCheck(
     return;
   }
 
-  const orphanFollowUp = questionedPhone ? null : classifyOrphanCheckFollowUp(trimmed);
-  if (orphanFollowUp !== null) {
+  const orphanFollowUp = !ownTurn || questionedPhone ? null : classifyOrphanCheckFollowUp(trimmed);
+  // We just checked for an explicit continuation of the user's SOS. Do not
+  // match the same request again by substring in a quotation or a new story
+  // (e.g. “What's next? My mother got a prize message”). Let it be checked.
+  const overlapsRecentSos =
+    hasRecentEmergencyContext(ctx.session.scenarioData) &&
+    (orphanFollowUp === "contacts" ||
+      orphanFollowUp === "trusted_person" ||
+      orphanFollowUp === "next_steps" ||
+      orphanFollowUp === "reply_script");
+  if (orphanFollowUp !== null && !overlapsRecentSos) {
     await sendMessage({
       chatId: ctx.chatId,
       text: contractReplyText(
@@ -1663,8 +1719,8 @@ export async function handleCheck(
 
   await guarded(ctx, "handleCheck", async () => {
     let suppressDeferredCheckStatus = false;
-    await withDeferredCheckStatus(
-      ctx,
+    await withTypingIndicator(
+      ctx.chatId,
       async () => {
         const rateLimitKey = rateLimitKeyFor(ctx.userId);
         const publicPostStartedAt = Date.now();
@@ -1752,7 +1808,8 @@ export async function handleCheck(
           rememberInFlightCheckResult(cacheKey, checkWork);
         }
 
-        const enriched = await withTypingIndicator(ctx.chatId, () => checkWork);
+        const enriched = await checkWork;
+        suppressDeferredCheckStatus = true;
         await sendCheckResult(
           ctx,
           enrichForwardSourceContext(
@@ -1770,6 +1827,7 @@ export async function handleCheck(
         });
       },
       {
+        delayMs: CHECK_PROCESSING_DELAY_MS,
         shouldSend: () => !suppressDeferredCheckStatus,
       },
     );
@@ -1963,6 +2021,7 @@ async function handleResolvedVoiceTranscript(
     });
     return;
   }
+  if (await handleIncidentDialogue(transcriptText, ctx)) return;
   if (isLowSignalVoiceTranscript(transcriptText)) {
     await replyText(
       ctx.chatId,
@@ -2227,6 +2286,8 @@ export async function handleVoice(
 
         const transcriptText = transcriptOutcome.text;
         await sendVoiceTranscriptNote(ctx, transcriptText);
+        if (await handleIncidentDialogue(transcriptText, ctx))
+          return { kind: "incident_handled" as const };
         if (isLowSignalVoiceTranscript(transcriptText)) {
           return { kind: "uncertain" as const, transcriptChars: transcriptText.length };
         }
@@ -2267,6 +2328,7 @@ export async function handleVoice(
       { delayMs: 500, repeatMs: 4000 },
     );
 
+    if (outcome.kind === "incident_handled") return;
     if (outcome.kind === "failed") {
       await handleVoiceTranscriptionFailure(ctx, startedAt, meta);
       return;
