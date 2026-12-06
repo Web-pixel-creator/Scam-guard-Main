@@ -1,5 +1,43 @@
 # Changelog (AI memory)
 
+2026-12-06, closed-pilot prep (local): added mis-tap recovery (`job:back` on `job:only`/`job:fee`, retained `bankQuestion` on `bank:nothing`, dedicated expired-question copy); closed `BOT-03..06` (short buyer payment QR, live-call card disclosure, non-install download guidance, card-entry risk rule `CARD_DATA_ASK_RE` + Guardian Angel card priority + TTS summary); fixed Uzbek auto-detection for short action phrases on RU sessions; added a blind 72-case synthetic RU/UZ-Lat/UZ-Cyr/EN benchmark (**71/72**, `0` hallucinations, `0` missed actions) and an offline-by-default CLI runner. Deterministic bot only (`$0` LLM API spend).
+
+2026-12-06, BOT-07: keep explicit SOS continuations across RU, UZ (Latin/Cyrillic) and EN; don't misread a new story as a request for old bank instructions. Local vacancy question distinguishes an offer, a fee request, and actual payment. No model integration.
+
+2026-12-05, Telegram QA: BOT-01 no longer reports a sent alert on a rate-limited or duplicate tap. BOT-02 routes tested first-person RU/UZ (including Cyrillic)/EN media threats against a minor to trusted-adult guidance. Failed and successful fake deliveries plus second taps are tested separately. Physical Android acceptance remains open.
+
+2026-12-04 local QA: separated card disclosure, file/installation stages and payment requests in Telegram; corrected seller QR guidance and the fallback for family alerts during blackmail. Regression cases cover RU/UZ/EN.
+
+2026-12-04 local QA: resolving a disputed code now edits its message. Transfer, card and installation denials supersede older facts; transfer actions use the same bank label as the code card.
+
+2026-12-04 local QA: simplified the pending code question to five actions; bank-number help stays on the question. Removed the redundant transfer goal in RU/UZ/EN.
+
+2026-12-04 local QA: added the new-check footer to urgent cards and added a scoped correction when a previous code disclosure is denied; the transfer card no longer asserts that an unconfirmed code was shared.
+
+2026-12-04 local QA: aligned the new-check button with `/check`, retained code and transfer together within a case, and simplified the APK installation question and answers in RU, UZ and EN.
+
+2026-12-04 local QA: covered ordinary punctuation, typed/voice installer replies, ending a call, stale link choices, group messages during private reporting and Uzbek Cyrillic loss amounts with regression tests.
+
+2026-12-04, local QA: unified site/bot loss-amount parsing and incident-only reporting; protected active drafts and chat boundaries; added multi-turn and multilingual urgent-action checks, link context choices, and a text fallback instead of the superseded bank-code recording. Release still requires real-device and audio acceptance.
+
+Local QA: rewrote the complete neutral link conversation (first result, Why/Simple and benign clarification). Added three-language end-to-end tests with message-bound buttons and negative safety cases.
+
+Local QA: simplified ordinary check prompts, matched payment and impersonation advice, spoken refusals, and unreadable-image follow-ups in RU/UZ/EN. No changes to scoring, consent, or recorded audio.
+
+Local QA: removed case-title prefixes from SOS speech, rewrote the installed-app script and family requests, and tested rendered RU/UZ/EN cards. Prerecorded audio was not regenerated.
+
+Local Telegram QA: separated All sections and Language, switched the private family home by link state, added bound cancellation at report entry, and removed the duplicate home command from the QA picker.
+
+Local Telegram QA: split the transfer/card-data contact guide from its directory; formatted the unsent report preview and clarified the wallet protection button in RU/UZ/EN.
+
+2026-12-03 (local only): Fixed exact report amounts, zero vs. unspecified loss, cross-chat draft preservation and recoverable confirmation buttons on RU/UZ/EN.
+
+2026-12-03 (QA only): Separated report review from submission, shared the completed-transfer/card scripts across the two bank contact paths, and removed persistent text-check progress messages.
+
+2026-12-03 (QA only): Made direct submission explicit at start; separated contextual callback advice from the bank/service directory. RU/UZ/EN regression paths and phone walkthrough: [flow review](TELEGRAM_USER_FLOW_REVIEW.md).
+
+2026-12-03 (QA only): Fixed the post-hangup incident chooser, APK contact guide, bank outcome branches and trusted-person script for blackmail. Updated conversation results and removed the family guide self-link. [Review, coverage and phone checklist](TELEGRAM_USER_FLOW_REVIEW.md).
+
 Newest first. This tracks documentation/memory files, not every code commit.
 
 ## 2026-11-23 — unified local release candidate (C0–C4)

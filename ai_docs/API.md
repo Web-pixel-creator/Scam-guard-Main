@@ -1,5 +1,39 @@
 # API
 
+Telegram closed-pilot hardening (local): `job:back` edits a `job:only`/`job:fee` reply back to its bound vacancy prompt; `bank:nothing` retains `bankQuestion` so a mis-tapped user can choose another bank answer on the same prompt. No new public endpoint, schema change, or runtime external LLM call (`scripts/run-hybrid-model-benchmark.ts` is an offline-by-default developer CLI gated by `--live --confirm-synthetic-only`).
+
+Telegram BOT-07: `job:only`, `job:fee`, `job:paid` answer a vacancy question in its originating chat and message. Exact typed answers work while it is current. No new external API or automatic alerts.
+
+BOT-01/02 (local QA): no new Telegram command or callback. Personal media threats to a minor can open SOS 10 from text. `family:notify` still requires an explicit tap. Only a successful send gets a sent confirmation; the retry limit/duplicate response makes no delivery claim.
+
+Local Telegram QA: buyer payment QR requests get seller-specific advice, not an SMS-code reply. The installer question still uses `file:closed` / `file:installed`. If a family alert cannot be confirmed during blackmail, the user can contact someone directly and return to the same SOS card.
+
+QA: urgent cards end with the new-check callback. A disputed code shows immediate help, then three answers, a bank-number guide and new check. Both the guide and the answer edit the bound question. The answer restores ordinary actions in place; only a missing message ID or explicit cannot-edit response allows a replacement.
+
+Telegram QA: selecting a new check retires the previous case, including result-specific follow-ups. The installer uses the same `file:closed` / `file:installed` callback IDs with explicit No / Yes labels.
+
+Local QA: installer buttons and link choices are tied to the prompt that introduced them. A stale benign answer cannot undo a newer report of harm. A group message cannot advance or cancel an active private report.
+
+Local candidate: an evidence-free YouTube link can offer context buttons in addition to Why/Simple. The neutral choice belongs to the current result in the originating chat. Conversation preview/cancel callbacks include a draft generation; an old or unbound button cannot cancel or consume a newer draft. Web report submission reuses the existing incident-only boundary, without a new endpoint.
+
+Direct Telegram: Why/Simple are bound to the original result message; an explicit “just sent it to watch” clarification needs no second check.
+
+Ordinary check copy: no changes to commands, callback IDs, risk levels, or OCR consent. A person can describe an unreadable image without supplying a link.
+
+SOS spoken-copy update: existing callback IDs and actions are unchanged; the refusal, instructions to the phone owner, and request to a helper are separate in the installed-app card.
+
+`/menu` is the sole home entry in the QA command picker; `/start` and its invite links still work. `report_cancel` from the current first prompt discards the draft without moderation or submission.
+
+Telegram QA: the final amount or Skip opens a review. Only `report_send` on the current review submits; `report_cancel` discards it. Text checks signal progress via a temporary typing action, not a chat message.
+
+Report amounts are exact whole UZS (including zero); ambiguous or out-of-range entries stay at the amount step. Skip leaves loss unspecified. If review buttons cannot be bound, replying `+` reopens the retained draft without submitting.
+
+Telegram SOS 3 and 4 keep bank numbers off the first contact card: `panicctx:<id>:numbers` opens a read-only directory; Back returns to the same incident. Wallet protection retains its existing callback.
+
+QA: `panicctx:6:contacts` shows call advice first; its read-only `panicctx:6:numbers` subpage and Back have no notification or call side effects. Unscoped `panicctx:numbers` is not valid.
+
+Existing Telegram buttons remain routable. The post-hangup full-plan button now opens the incident chooser. Two new message-bound callbacks, `guardian:bank_reached` and `guardian:bank_not_reached`, select next steps in bank accompaniment only; neither calls a bank nor notifies anyone. [Telegram flow review](TELEGRAM_USER_FLOW_REVIEW.md). No new public endpoint.
+
 Bank SMS, carrier commands, urgent family transfers and reported unauthorized debits use the existing check and Telegram entry points. The checker can return `operator_requests_dial_code`, `carrier_command_already_dialed` and `reported_unauthorized_debit`; no new endpoint or bank/carrier integration is added.
 
 There is no public standalone REST API yet. The web app uses TanStack Start server functions (`createServerFn`) as typed RPC from React. The Telegram bot uses one HTTP webhook endpoint.
@@ -10,20 +44,20 @@ There is no public standalone REST API yet. The web app uses TanStack Start serv
 It does not mean direct browser writes to Supabase tables: sensitive writes to
 `checks` and `reports` are service-role-only behind these handlers.
 
-| RPC                       | Auth         | Input                                                                                                | Returns                                                                                               |
-| ------------------------- | ------------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `checkInput`              | public       | `{ input: 1-2000, type?, lang, embed? }`                                                             | risk result or `{ metaIntent, response }` for questions to the bot                                    |
-| `issueOcrTicket`          | public       | `{ imageDigest, lang, externalProviderConsent: true }`                                               | `{ ticket }` — signed 10-minute single-use Web OCR capability bound to `imageDigest`                  |
+| RPC                       | Auth         | Input                                                                                                            | Returns                                                                                               |
+| ------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `checkInput`              | public       | `{ input: 1-2000, type?, lang, embed? }`                                                                         | risk result or `{ metaIntent, response }` for questions to the bot                                    |
+| `issueOcrTicket`          | public       | `{ imageDigest, lang, externalProviderConsent: true }`                                                           | `{ ticket }` — signed 10-minute single-use Web OCR capability bound to `imageDigest`                  |
 | `ocrExtract`              | public       | `{ image: png/jpeg/webp base64 dataURL <= 4 MiB decoded, lang, externalProviderConsent: true, operationTicket }` | `{ text }` — atomically consumes the issued ticket before a single provider attempt                   |
-| `getPublicStats`          | public       | none                                                                                                 | aggregate public stats; check/risk counters are raw activity, report/loss counters are confirmed-only |
-| `submitReport`            | public       | `{ value <= 500, type?, description 5-5000, scamType?, city?, amountLostUzs?, incidentOnly?, lang }` | `{ ok }` or `{ ok:false, error }`                                                                     |
-| `listReports`             | admin + AAL2 | `{ status }`                                                                                         | report rows (<= 200)                                                                                  |
-| `listEntities`            | admin + AAL2 | `{ status }`                                                                                         | entity rows (<= 200)                                                                                  |
-| `moderateReport`          | admin + AAL2 | `{ reportId, decision, riskLevel }`                                                                  | `{ ok }`                                                                                              |
-| `submitReputationAppeal`  | public       | `{ target, reason, contact?, lang }`                                                                 | non-enumerating `{ ok: true }` (atomic RPC deduplication) or safe error                               |
-| `listReputationAppeals`   | admin + AAL2 | `{ status }`                                                                                         | appeal rows                                                                                           |
-| `resolveReputationAppeal` | admin + AAL2 | `{ appealId, decision, note? }`                                                                      | `{ ok }`                                                                                              |
-| `adminStats`              | admin + AAL2 | none                                                                                                 | `{ reports_new, reports_confirmed, entities_confirmed, checks_total, appeals_new }`                   |
+| `getPublicStats`          | public       | none                                                                                                             | aggregate public stats; check/risk counters are raw activity, report/loss counters are confirmed-only |
+| `submitReport`            | public       | `{ value <= 500, type?, description 5-5000, scamType?, city?, amountLostUzs?, incidentOnly?, lang }`             | `{ ok }` or `{ ok:false, error }`                                                                     |
+| `listReports`             | admin + AAL2 | `{ status }`                                                                                                     | report rows (<= 200)                                                                                  |
+| `listEntities`            | admin + AAL2 | `{ status }`                                                                                                     | entity rows (<= 200)                                                                                  |
+| `moderateReport`          | admin + AAL2 | `{ reportId, decision, riskLevel }`                                                                              | `{ ok }`                                                                                              |
+| `submitReputationAppeal`  | public       | `{ target, reason, contact?, lang }`                                                                             | non-enumerating `{ ok: true }` (atomic RPC deduplication) or safe error                               |
+| `listReputationAppeals`   | admin + AAL2 | `{ status }`                                                                                                     | appeal rows                                                                                           |
+| `resolveReputationAppeal` | admin + AAL2 | `{ appealId, decision, note? }`                                                                                  | `{ ok }`                                                                                              |
+| `adminStats`              | admin + AAL2 | none                                                                                                             | `{ reports_new, reports_confirmed, entities_confirmed, checks_total, appeals_new }`                   |
 
 Public routes also serve `/robots.txt` and `/sitemap.xml` dynamically, negotiate visitor language on the server via the first-party `ig_lang` cookie (`ru`/`uz`/`en`, 1 year, `SameSite=Lax`) or `Accept-Language` (`Vary: Cookie, Accept-Language`), enforce main-site CSP `script-src 'self' 'nonce-...'` without third-party script hosts, and load the Supabase client only when a signed-in admin session is present (`attachSupabaseAuthWhenSignedIn`). Public IP rate-limit keys canonicalize IPv4/IPv6 (including `::ffff:0:0/96` IPv4-mapped addresses) before HMAC hashing and honor `X-Real-IP` only when `TRUST_PROXY_IP_HEADERS_EDGE_VERIFIED=true`.
 
