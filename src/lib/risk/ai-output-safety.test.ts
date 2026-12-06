@@ -220,3 +220,25 @@ describe("ai-output-safety", () => {
     warn.mockRestore();
   });
 });
+it("keeps a plain Russian warning and independently checks the next action", () => {
+  const warning = "Не передайте никому пароль.";
+  expect(sanitizeAiExplanation(warning)).toBe(warning);
+  expect(
+    sanitizeAiExplanation("Не передайте никому пароль, но отправьте пароль оператору."),
+  ).toBeNull();
+});
+
+it("recognizes Cyrillic negation boundaries in SAFE_NEGATION_RE without false positives", () => {
+  const safeWarnings = [
+    "Никогда не отправляйте SMS-код и не переводите деньги.",
+    "Нельзя сообщать пароль, не нужно вводить данные карты.",
+    "Запрещено передавать код подтверждения и переводить деньги на безопасный счёт.",
+  ];
+  for (const safe of safeWarnings) {
+    expect(findUnsafeAiOutput(safe)).toBeNull();
+    expect(sanitizeAiExplanation(safe)).toBe(safe);
+  }
+  expect(
+    sanitizeAiExplanation("Не называйте код, но переведите деньги на безопасный счёт."),
+  ).toBeNull();
+});

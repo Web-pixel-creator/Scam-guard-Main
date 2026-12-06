@@ -164,12 +164,37 @@ describe("evaluateText — requests_card_digits (R14.6)", () => {
     // UZ — karta.{0,20}(raqam|oxirgi).{0,10}(4|to'rt).{0,10}(raqam|son)
     { name: "UZ karta oxirgi 4 raqam", text: "Karta oxirgi 4 raqamini ayting" },
     { name: "UZ karta oxirgi to'rt raqam", text: "Karta oxirgi to'rt raqamini tasdiqlang" },
+    {
+      name: "RU введите данные карты на сайте",
+      text: "Вам назначена госвыплата. Введите данные карты и код из SMS на сайте https://gov-pay-demo.example",
+    },
+    {
+      name: "UZ karta ma'lumotlarini kiriting",
+      text: "Davlat to'lovi uchun saytda karta ma'lumotlarini kiriting",
+    },
+    {
+      name: "UZ Cyrillic карта маълумотларини киритинг",
+      text: "Давлат тўлови учун сайтда карта маълумотларини киритинг",
+    },
+    {
+      name: "EN enter card details on site",
+      text: "Enter your card details and SMS code on the payout site",
+    },
   ];
 
   const negatives: { name: string; text: string }[] = [
     { name: "RU карта в кошельке", text: "Моя банковская карта лежит в кошельке дома" },
     { name: "RU заказал новую карту", text: "Я заказал новую карту в банке вчера" },
     { name: "UZ kartam hamyonimda", text: "Mening kartam hamyonimda turibdi" },
+    {
+      name: "RU совет не вводите данные карты",
+      text: "Никогда не вводите данные карты на чужом сайте",
+    },
+    { name: "UZ maslahat kiritmang", text: "Begona saytda karta ma'lumotlarini kiritmang" },
+    {
+      name: "EN safety advice do not enter",
+      text: "Do not enter your card details on unknown links",
+    },
   ];
 
   it.each(positives)("позитив: $name", ({ text }) => {
@@ -1930,5 +1955,14 @@ describe("evaluateText — Inline context severity regressions", () => {
     expect(evaluateText("Я перевёл USDT между своими TON-кошельками")).not.toContain(
       "investment_fast_profit_pitch",
     );
+  });
+
+  it("recognizes Cyrillic proxy-code 'то' phrasing across clauses", () => {
+    expect(evaluateText("Продиктуйте то, что пришло из сообщения")).toContain("asks_for_sms_code");
+  });
+
+  it("recognizes Cyrillic 'пин' as typed non-OTP code rather than generic SMS code", () => {
+    const reasons = evaluateText("Вам нужен пин от карты. Продиктуйте его мне.");
+    expect(reasons).not.toContain("asks_for_sms_code");
   });
 });

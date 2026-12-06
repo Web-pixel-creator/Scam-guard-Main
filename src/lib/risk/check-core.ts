@@ -407,7 +407,14 @@ export async function runCheck(params: RunCheckParams): Promise<RunCheckResult> 
   let phoneReputation: PhoneReputationSummary | null = null;
   let canonicalEntityHash: IdentifierHash | null = null;
   if (["phone", "telegram", "url", "apk"].includes(detected)) {
-    const ent = await findBestEntityReputation(normalized);
+    let ent: EntityReputationRow | null = null;
+    try {
+      ent = await findBestEntityReputation(normalized);
+    } catch (e) {
+      // Graceful degradation: when Supabase is unavailable or unconfigured,
+      // continue returning the local rules-based assessment.
+      logServerError("risk.entity_reputation_failed", e);
+    }
     if (ent) {
       canonicalEntityHash = {
         hash: ent.entity_hash,

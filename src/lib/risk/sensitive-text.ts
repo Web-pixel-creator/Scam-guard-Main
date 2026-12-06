@@ -363,7 +363,11 @@ function isLikelyPasswordValue(value: string, separator: string): boolean {
   ) {
     return false;
   }
-  if (/[:=]/u.test(separator) || /\b(?:is|это|bu)\b/iu.test(separator)) return true;
+  if (
+    /[:=]/u.test(separator) ||
+    /(?<![\p{L}\p{N}_])(?:is|это|bu)(?![\p{L}\p{N}_])/iu.test(separator)
+  )
+    return true;
   if (/[\p{N}\p{P}\p{S}]/u.test(candidate)) return true;
   return candidate.length >= 8;
 }
