@@ -80,6 +80,8 @@ vi.mock("@/lib/telegram/media-provider-consent.server", () => ({
 }));
 
 import { handleCheck, handleVoice } from "./check";
+import { handleIncidentDialogue } from "../incident-dialogue.server";
+import { stageCard } from "../file-call-stage";
 import { bt } from "../bot-i18n";
 import {
   VOICE_STT_PROVIDER_REPLAY_FIXTURES,
@@ -101,6 +103,26 @@ function ctx(lang: Session["lang"] = "ru", withConsent = true): HandlerCtx {
   return { chatId: 100, userId: 42, session };
 }
 
+it.each([
+  ["Я открыл APK", "Приложение установилось?"],
+  ["Я открыл APK, но не устанавливал приложение", "загрузок"],
+  ["I opened the APK", "Did the app install?"],
+  ["APK faylini ochdim", "Ilova o‘rnatildimi?"],
+])(
+  "December dialogue continuity: installer stage in fresh and cached voice: %s",
+  async (transcript, fragment) => {
+    const lang = transcript.startsWith("I ") ? "en" : transcript.startsWith("APK") ? "uz" : "ru";
+    hoisted.transcribeVoiceCore.mockResolvedValue({ text: transcript });
+    const meta = { fileSize: 1024, duration: 8, fileUniqueId: "installer-" + transcript };
+    for (const i of [1, 2]) {
+      await handleVoice("voice-" + i, ctx(lang), meta);
+      const last = hoisted.sendMessage.mock.calls.at(-1)?.[0];
+      expect(last?.text).toContain(fragment);
+      expect(last?.text).not.toMatch(/заблокируйте карты/iu);
+    }
+  },
+);
+
 beforeEach(() => {
   vi.clearAllMocks();
   hoisted.getFile.mockResolvedValue({ filePath: "voice/file_1.oga", fileSize: 1024 });
@@ -110,6 +132,72 @@ beforeEach(() => {
   hoisted.checkSharedRateLimit.mockResolvedValue({ ok: true, remaining: 4, retryAfterSec: 0 });
   hoisted.consentResult.current = "consumed";
   hoisted.transferLeaseCurrent.current = true;
+});
+
+describe("installer question and its typed replies", () => {
+  it.each([
+    ["ru", "Приложение установилось?", "Нет, не установил", "Да, установил"],
+    ["uz", "Ilova o‘rnatildimi?", "Yo‘q, o‘rnatmadim", "Ha, o‘rnatdim"],
+    ["en", "Did the app install?", "No, I didn’t install it", "Yes, I installed it"],
+  ] as const)(
+    "uses a short question and two unambiguous full-width choices in %s",
+    (lang, text, no, yes) => {
+      expect(stageCard("opened", lang)).toEqual({
+        text,
+        keyboard: [
+          [{ text: no, callback_data: "file:closed" }],
+          [{ text: yes, callback_data: "file:installed", style: "danger" }],
+        ],
+      });
+    },
+  );
+  it.each([
+    ["ru", "Да", true],
+    ["ru", "Нет", false],
+    ["ru", "Да, установил", true],
+    ["ru", "Нет, не установила", false],
+    ["uz", "Ha", true],
+    ["uz", "Yo‘q", false],
+    ["uz", "Ҳа, ўрнатдим", true],
+    ["uz", "Йўқ, ўрнатмадим", false],
+    ["en", "Yes", true],
+    ["en", "No", false],
+    ["en", "Yes, I installed it", true],
+    ["en", "No, I didn’t install it", false],
+    ["ru", "Закрыл окно", false],
+    ["uz", "Oynani yopdim", false],
+    ["en", "I closed the window", false],
+  ] as const)(
+    "accepts a typed answer with an open question: %s %s",
+    async (lang, reply, installed) => {
+      const c = ctx(lang);
+      c.session.scenarioData.fileQuestion = { messageId: 4, at: new Date().toISOString() };
+      expect(await handleIncidentDialogue(reply, c)).toBe(true);
+      const saved = hoisted.saveSession.mock.calls.at(-1)?.[1]?.scenarioData;
+      expect(saved).toBeDefined();
+      expect(saved.fileQuestion).toBeUndefined();
+      if (installed) expect(saved.lastPanicId).toBe(2);
+      else
+        expect(hoisted.sendMessage.mock.calls.at(-1)?.[0]?.text).toBe(
+          stageCard("download", lang).text,
+        );
+    },
+  );
+  it.each(["Да", "Нет", "Ha", "Yo‘q", "Yes", "No"])(
+    "doesn't interpret %s as an installation answer outside this question",
+    async (reply) => {
+      for (const expired of [false, true]) {
+        const c = ctx();
+        if (expired)
+          c.session.scenarioData.fileQuestion = {
+            messageId: 33,
+            at: new Date(Date.now() - 21 * 60_000).toISOString(),
+          };
+        expect(await handleIncidentDialogue(reply, c)).toBe(false);
+        expect(hoisted.saveSession).not.toHaveBeenCalled();
+      }
+    },
+  );
 });
 
 describe("handleVoice", () => {
@@ -568,7 +656,7 @@ describe("handleVoice", () => {
     expect(hoisted.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         chatId: 100,
-        text: expect.stringContaining("Я уже отправил SMS-код"),
+        text: expect.stringContaining("Передал код банка"),
       }),
     );
   });
@@ -784,9 +872,14 @@ describe("handleVoice", () => {
 
       expect(hoisted.runCheck).not.toHaveBeenCalled();
       expect(hoisted.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          text: bt("voice_negated_done_ack", fixture.lang),
-        }),
+        fixture.id === "uz-not-transfer-money"
+          ? expect.objectContaining({
+              text: expect.stringContaining("Pul o‘tkazmaganingizni"),
+              keyboard: expect.arrayContaining([
+                [expect.objectContaining({ callback_data: "bank:nothing" })],
+              ]),
+            })
+          : expect.objectContaining({ text: bt("voice_negated_done_ack", fixture.lang) }),
       );
       expect(hoisted.saveSession).not.toHaveBeenCalledWith(
         42,
@@ -975,7 +1068,9 @@ describe("handleVoice", () => {
     expect(hoisted.transcribeVoiceCore).not.toHaveBeenCalled();
     expect(hoisted.runCheck).not.toHaveBeenCalled();
     expect(hoisted.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ text: expect.stringContaining("Лимит распознавания голосовых") }),
+      expect.objectContaining({
+        text: expect.stringMatching(/лимит голосовых.*напишите.*\/call.*\/panic/iu),
+      }),
     );
   });
 

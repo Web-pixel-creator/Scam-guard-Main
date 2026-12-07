@@ -1169,7 +1169,7 @@ describe("dispatchUpdate — command interrupts an active scenario (R15.4)", () 
     });
     const { deps, calls, resetScenario, loadSession } = makeDeps(activeSession);
 
-    await dispatchUpdate(messageUpdate({ text: "/help" }), deps);
+    await dispatchUpdate(messageUpdate({ text: "/start" }), deps);
 
     // The session was loaded for the user (language hint comes from the
     // update's `from.language_code`; absent here).
@@ -1181,7 +1181,7 @@ describe("dispatchUpdate — command interrupts an active scenario (R15.4)", () 
     // Exactly the COMMAND handler ran — NOT the scenario-step handler.
     expect(calls).toHaveLength(1);
     expect(calls[0].name).toBe("handleCommand");
-    expect(calls[0].arg).toEqual({ command: "/help", arg: "" });
+    expect(calls[0].arg).toEqual({ command: "/start", arg: "" });
 
     // The command handler sees a NEUTRAL session (scenario cleared).
     expect(calls[0].ctx.session).toMatchObject({
@@ -1191,18 +1191,21 @@ describe("dispatchUpdate — command interrupts an active scenario (R15.4)", () 
     });
   });
 
-  it("resets the scenario for an unknown command too, then routes to out-of-scope", async () => {
-    const activeSession = makeSession({ scenario: "report_desc", scenarioStep: 2 });
+  it("preserves a scoped draft on a command typo and routes it to out-of-scope", async () => {
+    const activeSession = makeSession({
+      scenario: "report_desc",
+      scenarioStep: 2,
+      scenarioData: withSessionChatScope({}, 100),
+    });
     const { deps, calls, resetScenario } = makeDeps(activeSession);
 
     await dispatchUpdate(messageUpdate({ text: "/foo" }), deps);
 
-    expect(resetScenario).toHaveBeenCalledTimes(1);
+    expect(resetScenario).not.toHaveBeenCalled();
     expect(calls).toHaveLength(1);
     expect(calls[0].name).toBe("handleOutOfScope");
     expect(calls[0].arg).toBe("unknown_command");
-    // The (out-of-scope) handler also sees the neutralised session.
-    expect(calls[0].ctx.session.scenario).toBe("none");
+    expect(calls[0].ctx.session.scenario).toBe("report_desc");
   });
 
   it("does NOT reset when a non-command message arrives during a scenario", async () => {
@@ -1280,46 +1283,184 @@ describe("dispatchUpdate chat-scopes Telegram session state", () => {
     expect(calls[0].arg).toBe("@bad_actor");
   });
 
-  it("clears report callback state before a colliding message id is used from another chat", async () => {
-    const messageId = 77;
+  it.each(["report_skip", "report_no_value", "report_retry", "report_send", "report_cancel"])(
+    "/report regression — ignores cross-chat %s without destroying the private draft",
+    async (button) => {
+      const messageId = 77;
+      const activeSession = makeSession({
+        scenario: "report_city",
+        scenarioStep: 3,
+        scenarioData: withSessionChatScope(
+          {
+            reportCallbackBinding: {
+              messageId,
+              action: "report_skip",
+              scenario: "report_city",
+              at: "2026-08-13T08:00:00.000Z",
+            },
+          },
+          100,
+          "private",
+        ),
+      });
+      const { deps, calls, resetScenario } = makeDeps(activeSession);
+
+      await dispatchUpdate(
+        callbackUpdate(button, {
+          userId: 100,
+          chatId: -100777,
+          chatType: "supergroup",
+          messageId,
+        }),
+        deps,
+      );
+
+      expect(resetScenario).not.toHaveBeenCalled();
+      expect(calls).toHaveLength(1);
+      expect(calls[0].name).toBe("handleCallback");
+      expect(calls[0].arg).toBe(button);
+      expect(calls[0].ctx).toMatchObject({
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId,
+        session: { scenario: "none", scenarioStep: 0, scenarioData: {} },
+      });
+    },
+  );
+
+  it("keeps an active private scenario intact when /menu is called in the same private chat", async () => {
     const activeSession = makeSession({
-      scenario: "report_city",
-      scenarioStep: 3,
+      scenario: "report_desc",
+      scenarioStep: 1,
+      scenarioData: withSessionChatScope({ value: "+998901112233" }, 100, "private"),
+    });
+    const { deps, calls, resetScenario } = makeDeps(activeSession);
+
+    await dispatchUpdate(
+      messageUpdate({ text: "/menu" }, { userId: 100, chatId: 100, chatType: "private" }),
+      deps,
+    );
+
+    expect(resetScenario).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].name).toBe("handleCommand");
+    expect(calls[0].arg).toEqual({ command: "/menu", arg: "" });
+  });
+
+  it("does not abort private help or leak private state when passive menu or reference buttons are used in a group", async () => {
+    const activeSession = makeSession({
+      scenario: "report_desc",
+      scenarioStep: 1,
+      scenarioData: withSessionChatScope(
+        { value: "+998901112233", lastPanicId: 3 },
+        100,
+        "private",
+      ),
+    });
+
+    for (const update of [
+      ...[
+        "panicctx:3:contacts",
+        "panicctx:3:numbers",
+        "panicctx:4:contacts",
+        "panicctx:4:numbers",
+      ].map((data) =>
+        callbackUpdate(data, {
+          userId: 100,
+          chatId: -100777,
+          chatType: "supergroup",
+          messageId: 91,
+        }),
+      ),
+      callbackUpdate("menu:more", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      callbackUpdate("menu:main", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      callbackUpdate("show_lang", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      callbackUpdate("lang:uz", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      callbackUpdate("safety", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      callbackUpdate("how_it_works", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      callbackUpdate("digest", {
+        userId: 100,
+        chatId: -100777,
+        chatType: "supergroup",
+        messageId: 91,
+      }),
+      messageUpdate({ text: "/menu" }, { userId: 100, chatId: -100777, chatType: "supergroup" }),
+    ]) {
+      const { deps, calls, resetScenario } = makeDeps(activeSession);
+      await dispatchUpdate(update, deps);
+
+      expect(resetScenario).not.toHaveBeenCalled();
+      expect(calls).toHaveLength(1);
+      expect(calls[0].ctx).toMatchObject({
+        chatId: -100777,
+        chatType: "supergroup",
+        session: { scenario: "none", scenarioStep: 0, scenarioData: {} },
+      });
+    }
+  });
+
+  it("ignores Telegram pinned_message service updates before touching session or advancing an active report", async () => {
+    const activeReportSession = makeSession({
+      scenario: "report_amount",
+      scenarioStep: 4,
       scenarioData: withSessionChatScope(
         {
-          reportCallbackBinding: {
-            messageId,
-            action: "report_skip",
-            scenario: "report_city",
-            at: "2026-08-13T08:00:00.000Z",
-          },
+          target: { type: "phone", hash: "h1", display: "+998 90 ••• 33", incidentOnly: false },
+          description: "scam description",
         },
         100,
         "private",
       ),
     });
-    const { deps, calls, resetScenario } = makeDeps(activeSession);
 
-    await dispatchUpdate(
-      callbackUpdate("report_skip", {
-        userId: 100,
-        chatId: -100777,
-        chatType: "supergroup",
-        messageId,
-      }),
-      deps,
+    const privatePinUpdate = messageUpdate(
+      { pinned_message: { message_id: 55, text: "pinned" } },
+      { userId: 100, chatId: 100, chatType: "private" },
+    );
+    const groupPinUpdate = messageUpdate(
+      { pinned_message: { message_id: 56, text: "pinned in group" } },
+      { userId: 100, chatId: -100777, chatType: "supergroup" },
     );
 
-    expect(resetScenario).toHaveBeenCalledWith(100);
-    expect(calls).toHaveLength(1);
-    expect(calls[0].name).toBe("handleCallback");
-    expect(calls[0].arg).toBe("report_skip");
-    expect(calls[0].ctx).toMatchObject({
-      chatId: -100777,
-      chatType: "supergroup",
-      messageId,
-      session: { scenario: "none", scenarioStep: 0, scenarioData: {} },
-    });
+    expect(decideRoute(privatePinUpdate, activeReportSession)).toEqual({ kind: "ignore" });
+
+    for (const update of [privatePinUpdate, groupPinUpdate]) {
+      const { deps, calls, loadSession, resetScenario } = makeDeps(activeReportSession);
+      await dispatchUpdate(update, deps);
+      expect(loadSession).not.toHaveBeenCalled();
+      expect(resetScenario).not.toHaveBeenCalled();
+      expect(calls).toHaveLength(0);
+    }
   });
 });
 

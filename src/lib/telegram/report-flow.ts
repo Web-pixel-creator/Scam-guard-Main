@@ -5,19 +5,33 @@ import type { Lang } from "@/lib/i18n";
 export const REPORT_SKIP_CALLBACK = "report_skip";
 export const REPORT_NO_VALUE_CALLBACK = "report_no_value";
 export const REPORT_RETRY_CALLBACK = "report_retry";
+export const REPORT_SEND_CALLBACK = "report_send";
+export const REPORT_CANCEL_CALLBACK = "report_cancel";
+const BOUND_REPORT_CALLBACKS: ReadonlySet<string> = new Set([
+  REPORT_SKIP_CALLBACK,
+  REPORT_NO_VALUE_CALLBACK,
+  REPORT_RETRY_CALLBACK,
+  REPORT_SEND_CALLBACK,
+  REPORT_CANCEL_CALLBACK,
+]);
+export function isBoundReportCallback(data: string | undefined): boolean {
+  return data !== undefined && BOUND_REPORT_CALLBACKS.has(data);
+}
 /** Keep report buttons aligned with the bot's other short-lived conversation context. */
 export const REPORT_CALLBACK_BINDING_TTL_MS = 20 * 60 * 1000;
 
 export type ReportCallbackAction =
   | typeof REPORT_SKIP_CALLBACK
   | typeof REPORT_NO_VALUE_CALLBACK
-  | typeof REPORT_RETRY_CALLBACK;
+  | typeof REPORT_RETRY_CALLBACK
+  | typeof REPORT_SEND_CALLBACK;
 
 export type ReportCallbackScenario =
   | "report_value"
   | "report_scamType"
   | "report_city"
-  | "report_amount";
+  | "report_amount"
+  | "report_review";
 
 export interface ReportCallbackBinding {
   messageId: number;
@@ -98,7 +112,10 @@ export function matchesReportCallbackBinding(
 }
 
 export function reportValueKeyboard(lang: Lang): InlineKeyboard {
-  return [[{ text: bt("btn_report_no_value", lang), callback_data: REPORT_NO_VALUE_CALLBACK }]];
+  return [
+    [{ text: bt("btn_report_no_value", lang), callback_data: REPORT_NO_VALUE_CALLBACK }],
+    [{ text: bt("btn_conversation_cancel", lang), callback_data: REPORT_CANCEL_CALLBACK }],
+  ];
 }
 
 export function reportSkipKeyboard(lang: Lang): InlineKeyboard {
@@ -107,4 +124,11 @@ export function reportSkipKeyboard(lang: Lang): InlineKeyboard {
 
 export function reportRetryKeyboard(lang: Lang): InlineKeyboard {
   return [[{ text: bt("btn_report_retry", lang), callback_data: REPORT_RETRY_CALLBACK }]];
+}
+
+export function reportReviewKeyboard(lang: Lang): InlineKeyboard {
+  return [
+    [{ text: bt("btn_report_send", lang), callback_data: REPORT_SEND_CALLBACK, style: "primary" }],
+    [{ text: bt("btn_conversation_cancel", lang), callback_data: REPORT_CANCEL_CALLBACK }],
+  ];
 }

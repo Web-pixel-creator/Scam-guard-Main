@@ -132,6 +132,8 @@ export interface VictimIntentMatch {
 /** Coarse, privacy-safe context for a short reply to recent victim guidance. */
 export interface VictimFollowUpContext extends VictimIntentMatch {
   at: string;
+  /** Only for a pending job-fee question; Telegram message ID, never chat text. */
+  jobOfferMessageId?: number;
 }
 
 export type VictimGuidanceFollowUpAction =
@@ -385,8 +387,8 @@ const SAFE_PHYSICAL_ACCESS_CODE_RE =
 
 function withoutQrCodeLabel(text: string): string {
   return text
-    .replace(/\bqr[\s-]*(?:code|код|kod)\b/giu, "qr")
-    .replace(/\b(?:code|код|kod)[\s-]*qr\b/giu, "qr");
+    .replace(/(?<![\p{L}\p{N}_])qr[\s-]*(?:code|код|kod)(?![\p{L}\p{N}_])/giu, "qr")
+    .replace(/(?<![\p{L}\p{N}_])(?:code|код|kod)[\s-]*qr(?![\p{L}\p{N}_])/giu, "qr");
 }
 
 function normalizeVictimText(text: string): string {
@@ -413,7 +415,7 @@ function hasConcreteArtifact(text: string): boolean {
 }
 
 const DEEPFAKE_FULL_CHECK_SIGNAL_RE =
-  /(?:видеокруж\w*|видео[\s-]*круж\w*|кружоч\w*|кружок|video\s*(?:note|circle)|video\s*(?:xabar|doira|aylana)|dumaloq\s+video|дипфейк|deepfake|dipfeyk|поддел\w*\s+(?:голос|видео)|клон\w*\s+голос|voice\s+clon|soxta\s+(?:ovoz|video)|начальник|директор|руководител|хоким|министр|депутат|шеф|\bboss\b|\bdirector\b|\bceo\b|hokim|rahbar|direktor|boshliq|не\s+звон|не\s+перезван|не\s+могу\s+говорить|don['’]?t\s+call|can['’]?t\s+talk|qo['’]?ng['’]?iroq\s+qilma|gaplasha\s+olmay)/iu;
+  /(?:видеокруж\p{L}*|видео[\s-]*круж\p{L}*|кружоч\p{L}*|кружок|video\s*(?:note|circle)|video\s*(?:xabar|doira|aylana)|dumaloq\s+video|дипфейк|deepfake|dipfeyk|поддел\p{L}*\s+(?:голос|видео)|клон\p{L}*\s+голос|voice\s+clon|soxta\s+(?:ovoz|video)|начальник|директор|руководител|хоким|министр|депутат|шеф|\bboss\b|\bdirector\b|\bceo\b|hokim|rahbar|direktor|boshliq|не\s+звон|не\s+перезван|не\s+могу\s+говорить|don['’]?t\s+call|can['’]?t\s+talk|qo['’]?ng['’]?iroq\s+qilma|gaplasha\s+olmay)/iu;
 
 function looksLikeScamPayloadRatherThanVictimPhrase(text: string): boolean {
   if (text.length > LONG_MESSAGE_LIMIT) return true;
@@ -2678,13 +2680,13 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
     /(?:меня|нас|мени|бизни|менга|маму|папу|друга|meni|bizni|menga|menya|menia|nas)[\s\S]{0,60}(?:[оа]бманул|развел|кинул|надул|облапошил|aldashdi|aldab\s+ket|aldadi|алдашди|алдаб\s+кет|obmanul|razveli|kinuli)/iu.test(
       normalized,
     ) ||
-    /(?:украли|сняли|списали|увели|похитили|ukrali)[\s\S]{0,40}(?:ден[ьи]?г|пул|pul|dengi)|(?:ден[ьи]?г\w*|пул|pul|dengi)[\s\S]{0,50}(?:украли|сняли|списали|увели|ушли|пропали|исчезли|ushli|yechib\s+olishdi|yechildi|ketdi|yo['’]?qoldi|o['’]?g['’]?irlashdi|кетди|йуколди)/iu.test(
+    /(?:украли|сняли|списали|увели|похитили|ukrali)[\s\S]{0,40}(?:ден[ьи]?г|пул|pul|dengi)|(?:ден[ьи]?г\p{L}*|пул|pul|dengi)[\s\S]{0,50}(?:украли|сняли|списали|увели|ушли|пропали|исчезли|ushli|yechib\s+olishdi|yechildi|ketdi|yo['’]?qoldi|o['’]?g['’]?irlashdi|кетди|йуколди)/iu.test(
       normalized,
     ) ||
     /(?:kartamdan|hisobimdan|картамдан|хисобимдан|ҳисобимдан)[\s\S]{0,50}(?:pul|пул)[\s\S]{0,50}(?:yech|olishdi|ket|еч|олишди|кет)/iu.test(
       normalized,
     ) ||
-    /(?:как|можно\s+ли|поможет\s+ли|получится\s+ли|реально\s+ли|kak)\s+[\s\S]{0,30}?(?:вернуть|vernut)\s+(?:ден[ьи]?г\w*|перевод|средства|dengi)|pulni\s+(?:qanday\s+)?qaytar|(?:get|got)\s+(?:my\s+)?money\s+back/iu.test(
+    /(?:как|можно\s+ли|поможет\s+ли|получится\s+ли|реально\s+ли|kak)\s+[\s\S]{0,30}?(?:вернуть|vernut)\s+(?:ден[ьи]?г\p{L}*|перевод|средства|dengi)|pulni\s+(?:qanday\s+)?qaytar|(?:get|got)\s+(?:my\s+)?money\s+back/iu.test(
       normalized,
     )
   ) {
@@ -3524,9 +3526,9 @@ export function buildVictimIntentText(match: VictimIntentMatch, lang: Lang): str
 
   const byKind: Record<VictimIntentKind, Record<Lang, string>> = {
     emotional_help: {
-      ru: "Я рядом. Давайте спокойно разберёмся. Пока ничего не отправляйте и не оплачивайте.\n\nЧто происходит прямо сейчас: вам звонят, прислали ссылку или файл, просят код, данные карты либо перевод? Нажмите подходящую кнопку ниже или напишите одной фразой.",
-      uz: "Men yoningizdaman. Keling, vaziyatni xotirjam aniqlaymiz. Hozircha hech narsa yubormang va to'lamang.\n\nHozir nima bo'lyapti: qo'ng'iroq qilishyaptimi, havola yoki fayl yuborishdimi, kod, karta ma'lumoti yoxud pul so'rashyaptimi? Pastdagi tugmani bosing yoki bir jumla bilan yozing.",
-      en: "I am here with you. Let us work through this calmly. Do not send or pay anything yet.\n\nWhat is happening right now: are they calling, did they send a link or file, or are they asking for a code, card data, or transfer? Tap a button below or write one short sentence.",
+      ru: "Пока ничего не отправляйте и не оплачивайте.\n\nЧто происходит прямо сейчас: вам звонят, прислали ссылку или файл, просят код, данные карты либо перевод? Нажмите подходящую кнопку ниже или напишите одной фразой.",
+      uz: "Hozircha hech narsa yubormang va to'lamang.\n\nHozir nima bo'lyapti: qo'ng'iroq qilishyaptimi, havola yoki fayl yuborishdimi, kod, karta ma'lumoti yoxud pul so'rashyaptimi? Pastdagi tugmani bosing yoki bir jumla bilan yozing.",
+      en: "Do not send or pay anything yet.\n\nWhat is happening right now: are they calling, did they send a link or file, or are they asking for a code, card data, or transfer? Tap a button below or write one short sentence.",
     },
     general_scam_concern: {
       ru: "Хорошо, что вы решили проверить. Пока ничего не отправляйте и не оплачивайте.\n\nНапишите, что именно вас просят сделать: назвать код, дать данные карты, перевести деньги, установить APK, открыть ссылку/QR или просто продолжить общение?",
@@ -3779,9 +3781,9 @@ export function buildVictimIntentText(match: VictimIntentMatch, lang: Lang): str
       en: "This is extortion. Do not pay: payment does not delete the material and usually leads to new demands.\n\nDo not reply or send money. Save screenshots of the chat and the sender's profile, then block them and report to Telegram. If it feels heavy alone, involve a trusted person. Step-by-step help is in /panic.",
     },
     acknowledgement: {
-      ru: "Хорошо. Делайте спокойно, по одному безопасному шагу.\n\nЕсли появится новая просьба — код, карта, перевод, APK, ссылка или звонок — пришлите сюда, я помогу проверить.",
-      uz: "Yaxshi. Xotirjam, bitta xavfsiz qadam bilan boring.\n\nYangi so'rov chiqsa — kod, karta, pul, APK, havola yoki qo'ng'iroq — shu yerga yuboring, tekshirishga yordam beraman.",
-      en: "Good. Take it calmly, one safe step at a time.\n\nIf a new request appears — code, card, transfer, APK, link, or call — send it here and I will help check it.",
+      ru: "Хорошо. Дальше — по одному шагу. Если вас попросят ещё о чём-то, опишите просьбу. Сам код, пароль или полный номер карты не присылайте.",
+      uz: "Yaxshi. Shoshilmay, bir qadamdan boshlang. Yana biror narsa so‘rashsa, nima so‘rashganini yozing. Kod, parol yoki kartaning to‘liq raqamini yubormang.",
+      en: "Take it one step at a time. If someone asks for anything else, describe the request. Don’t send the actual code, password or full card number.",
     },
     code_request: unreachableAskedContextText,
     card_request: unreachableAskedContextText,

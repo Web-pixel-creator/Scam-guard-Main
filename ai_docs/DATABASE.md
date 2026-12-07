@@ -1,5 +1,37 @@
 # Database
 
+BOT-07: no migration. The optional `lastVictimIntent.jobOfferMessageId` inside existing session JSON identifies the pending question; use the context timestamp and chat scope. Do not store the vacancy, salary, employer, or raw reply.
+
+BOT-01/02 (local QA): no migration or new session field. Reuse SOS category 10; no raw threat, age or images are needed for this route. The existing claim/complete mechanism still prevents duplicate alerts. A cooldown/duplicate decision does not establish delivery.
+
+Local QA: the card, file and buyer-QR fixes reuse existing session fields. No schema changes or raw messages stored by these routes.
+
+QA session JSON: `codeQuestion` stores only a timestamp, Telegram prompt ID and action-category IDs explicitly reported in the latest statement. Opening the bank guide does not resolve it or extend its expiry; only a successful replacement of an uneditable prompt changes its ID. Explicitly retracted acts are removed from the current case; a failed resolution delivery remains retryable. No migration.
+
+Starting a new check replaces `scenario_data` with the current chat scope. Language preferences and media-provider grants are not part of this replacement. No schema change.
+
+QA-only session changes, no SQL migration: `fileQuestion` holds a prompt ID and timestamp; `linkChoice` holds message IDs, the source timestamp and an optional action enum. Neither contains URLs, transcripts or report evidence.
+
+No migration or new table for these QA changes. The existing chat-scoped session JSON can store `bankActions` (numeric categories only) and `bankQuestion` (message ID and timestamp). A website report with no identifier follows the existing incident-only path; it does not create a directory entry. Zero is an amount; blank remains null.
+
+Neutral link follow-ups store only a category (neutral_url / youtube_url) in the existing short-lived check snapshot. No URL, video ID, sender name or migration.
+
+Ordinary check copy uses the existing result and language. No added fields, retention, or migration.
+
+SOS spoken examples are static translations, not stored messages. No migration, session, or family-notification changes.
+
+Family menu reads the existing guardian/status and pending creation time. Report first-step cancellation reuses the session’s expiring prompt binding. No schema change.
+
+Telegram QA: `report_review` uses the existing session scenario and redacted draft. Its two buttons share one expiring message binding; no schema, retention or moderation change.
+
+Explicit no loss is stored as `amount_lost_uzs = 0`; skipping the question leaves it NULL. Reopening a review only replaces the message binding; it does not create a report.
+
+Presentation of the report review and bank directory adds no stored fields or migration.
+
+QA welcome and callback directory: no schema, lookup, contact or retention changes. Browsing numbers does not persist a new scenario.
+
+Telegram follow-up QA: the bank-contact question uses existing message-scoped Guardian context. No new database fields, bank details, consent writes or family notifications. [Scope](TELEGRAM_USER_FLOW_REVIEW.md).
+
 Postgres via Supabase. `public` is the primary exposed application schema; internal operational/security objects live in `private`. RLS is enabled on all app tables, and `private` objects rely on explicit least-privilege grants. Source of truth: `supabase/migrations/*.sql` (38 migrations total: 33 deployed through `20260729131000`, plus 5 candidate migrations below); generated TypeScript types live in `src/integrations/supabase/types.ts`.
 
 ## Candidate migrations (33 → 38, pending approved cutover)

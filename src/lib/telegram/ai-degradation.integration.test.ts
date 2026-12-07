@@ -609,15 +609,15 @@ describe("AI degradation — end-to-end через handleCheck (R13.1, R13.2, R1
     const sent = hoisted.sendCalls[0];
     expect(sent.chatId).toBe(ctx.chatId);
     expect(hoisted.sendCalls[1].chatId).toBe(ctx.chatId);
-    expect(hoisted.sendCalls[1].text).toContain("Я рядом");
-    expect(hoisted.sendCalls[1].text).toContain("один безопасный шаг");
+    expect(hoisted.sendCalls[1].text).toMatch(/>Сейчас: \S/u);
+    expect(hoisted.sendCalls[1].text).toContain("Сделал шаг");
 
     // Уровень + verdict присутствуют, блок AI-объяснения отсутствует.
     const levelLabel = t("risk_high", "ru");
     expect(sent.text).toContain(escapeMarkdownV2(levelLabel));
     // In UX v2, context-aware advice is used instead of ADVICE[level][lang].
     // Just verify the verdict line and reason codes are present.
-    expect(sent.text).toContain(escapeMarkdownV2("🚨 Высокий риск мошенничества"));
+    expect(sent.text).toContain(escapeMarkdownV2("Высокий риск мошенничества"));
     expect(sent.text).not.toContain(escapeMarkdownV2(t("ai_explanation", "ru")));
 
     // Деградация AI не пишет explanation в БД (checks.ai_explanation = null).

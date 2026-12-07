@@ -412,7 +412,7 @@ describe("checkInput web contract (telegram-bot-mvp Task 2.3)", () => {
 
     expect(result).toMatchObject({
       metaIntent: "why_failed",
-      response: expect.stringContaining("изображение"),
+      response: expect.stringMatching(/снимке.*(?:напишите|пришлите).*спрячьте коды/iu),
     });
     expect(hoisted.runCheckCalls).toHaveLength(0);
   });

@@ -22,12 +22,16 @@ export function sanitizePartner(value: unknown): string | null {
   return cleaned.length > 0 ? cleaned : null;
 }
 
-export function buildEmbedWidgetUrl(baseUrl: string, options: EmbedWidgetOptions = {}): string {
-  const url = new URL(EMBED_WIDGET_PATH, normalizeBaseUrl(baseUrl));
-  url.searchParams.set("lang", normalizeEmbedLang(options.lang));
+export function buildEmbedWidgetPath(options: EmbedWidgetOptions = {}): string {
+  const params = new URLSearchParams();
+  params.set("lang", normalizeEmbedLang(options.lang));
   const partner = sanitizePartner(options.partner);
-  if (partner) url.searchParams.set("partner", partner);
-  return url.toString();
+  if (partner) params.set("partner", partner);
+  return `${EMBED_WIDGET_PATH}?${params.toString()}`;
+}
+
+export function buildEmbedWidgetUrl(baseUrl: string, options: EmbedWidgetOptions = {}): string {
+  return new URL(buildEmbedWidgetPath(options), normalizeBaseUrl(baseUrl)).toString();
 }
 
 const EMBED_IFRAME_TITLE: Record<Lang, string> = {

@@ -134,6 +134,16 @@ function AppealPage() {
       uz: "Telefon raqami, Telegram username/havola yoki URL kiriting. Erkin matnni shikoyat sifatida yuborgan ma’qul.",
       en: "Enter a phone number, Telegram username/link, or URL. Free text is better submitted as a report.",
     },
+    targetTooShort: {
+      ru: "Укажите номер, @username или ссылку (не короче 3 символов, без учёта пробелов).",
+      uz: "Raqam, @username yoki havolani kiriting (kamida 3 ta belgi, bo‘sh joysiz).",
+      en: "Enter a phone number, @username, or link (at least 3 non-space characters).",
+    },
+    reasonTooShort: {
+      ru: "Опишите причину хотя бы в 10 символах, не считая пробелов по краям.",
+      uz: "Sababni kamida 10 ta belgida yozing (bosh va oxiridagi bo‘sh joylarsiz).",
+      en: "Describe the reason in at least 10 non-space characters.",
+    },
     rate: {
       ru: "Слишком много запросов. Попробуйте позже.",
       uz: "So‘rovlar juda ko‘p. Keyinroq urinib ko‘ring.",
@@ -149,13 +159,23 @@ function AppealPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
+    const trimmedTarget = target.trim();
+    const trimmedReason = reason.trim();
+    if (trimmedTarget.length < 3) {
+      setError(copy.targetTooShort[lang]);
+      return;
+    }
+    if (trimmedReason.length < 10) {
+      setError(copy.reasonTooShort[lang]);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const result = await submit({
         data: {
-          target: target.trim(),
-          reason: reason.trim(),
+          target: trimmedTarget,
+          reason: trimmedReason,
           contact: contact.trim() || undefined,
           lang,
         },
@@ -265,7 +285,10 @@ function AppealPage() {
                   maxLength={500}
                   disabled={loading}
                   value={target}
-                  onChange={(e) => setTarget(e.target.value)}
+                  onChange={(e) => {
+                    setTarget(e.target.value);
+                    if (error) setError(null);
+                  }}
                   placeholder="+998 90 ••• •• •• / @username / https://…"
                   className="vp-input"
                 />
@@ -281,7 +304,10 @@ function AppealPage() {
                   rows={6}
                   disabled={loading}
                   value={reason}
-                  onChange={(e) => setReason(e.target.value)}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                    if (error) setError(null);
+                  }}
                   className="vp-input"
                   placeholder={
                     {

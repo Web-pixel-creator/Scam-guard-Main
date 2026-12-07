@@ -1,5 +1,6 @@
 import { sendMessage, escapeMarkdownV2, type InlineKeyboard } from "@/lib/telegram/api.server";
 import { bt } from "@/lib/telegram/bot-i18n";
+import { formatGuideText } from "@/lib/telegram/format";
 import type { HandlerCtx } from "@/lib/telegram/router";
 import {
   saveSession,
@@ -13,7 +14,7 @@ import {
   buildConversationCollectKeyboard,
   buildConversationLastCheckSnapshot,
   buildConversationResultKeyboard,
-  buildConversationResultText,
+  formatConversationResult,
   createConversationDraft,
   isConversationCancelPhrase,
   isConversationDonePhrase,
@@ -51,11 +52,17 @@ async function saveConversationDraft(
 export async function startConversationCheck(ctx: HandlerCtx): Promise<void> {
   const draft = createConversationDraft();
   await saveConversationDraft(ctx, draft);
-  await replyText(
-    ctx.chatId,
-    bt("conversation_prompt", ctx.session.lang, { max: MAX_CONVERSATION_MESSAGES }),
-    buildConversationCollectKeyboard(ctx.session.lang),
-  );
+  await sendMessage({
+    chatId: ctx.chatId,
+    text: formatGuideText(
+      bt("conversation_prompt", ctx.session.lang, { max: MAX_CONVERSATION_MESSAGES }),
+    ),
+    keyboard: buildConversationCollectKeyboard(
+      ctx.session.lang,
+      draft.messageCount,
+      draft.startedAt,
+    ),
+  });
 }
 
 export async function handleConversationCancel(ctx: HandlerCtx): Promise<void> {
@@ -83,7 +90,7 @@ export async function handleConversationAnalyze(ctx: HandlerCtx): Promise<void> 
     await replyText(
       ctx.chatId,
       bt("conversation_not_enough", ctx.session.lang),
-      buildConversationCollectKeyboard(ctx.session.lang),
+      buildConversationCollectKeyboard(ctx.session.lang, draft.messageCount, draft.startedAt),
     );
     return;
   }
@@ -100,7 +107,7 @@ export async function handleConversationAnalyze(ctx: HandlerCtx): Promise<void> 
   });
   const delivery = await sendMessage({
     chatId: ctx.chatId,
-    text: escapeMarkdownV2(buildConversationResultText(draft, ctx.session.lang)),
+    text: formatConversationResult(draft, ctx.session.lang),
     keyboard: buildConversationResultKeyboard(ctx.session.lang),
   });
   if (delivery?.messageId !== undefined) {
@@ -147,7 +154,7 @@ export async function handleConversationScenarioStep(text: string, ctx: HandlerC
     await replyText(
       ctx.chatId,
       bt(key, ctx.session.lang, { max: MAX_CONVERSATION_MESSAGES }),
-      buildConversationCollectKeyboard(ctx.session.lang),
+      buildConversationCollectKeyboard(ctx.session.lang, draft.messageCount, draft.startedAt),
     );
     return;
   }
@@ -155,10 +162,22 @@ export async function handleConversationScenarioStep(text: string, ctx: HandlerC
   await saveConversationDraft(ctx, appended.draft);
   await replyText(
     ctx.chatId,
-    bt("conversation_added", ctx.session.lang, {
-      count: appended.draft.messageCount,
-      max: MAX_CONVERSATION_MESSAGES,
-    }),
-    buildConversationCollectKeyboard(ctx.session.lang),
+    bt(
+      appended.draft.messageCount === 1
+        ? "conversation_first_added"
+        : appended.draft.messageCount >= MAX_CONVERSATION_MESSAGES
+          ? "conversation_ready"
+          : "conversation_added",
+      ctx.session.lang,
+      {
+        count: appended.draft.messageCount,
+        max: MAX_CONVERSATION_MESSAGES,
+      },
+    ),
+    buildConversationCollectKeyboard(
+      ctx.session.lang,
+      appended.draft.messageCount,
+      appended.draft.startedAt,
+    ),
   );
 }

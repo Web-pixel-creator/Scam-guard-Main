@@ -1,6 +1,8 @@
 import type { LiveCallContext, PanicScenarioId } from "@/lib/telegram/emergency";
 import type { TelegramForwardSourceContext } from "@/lib/telegram/forward-context";
 import { uzbekLatinMatchingVariant } from "@/lib/risk/uz-cyrillic-translit";
+import { readBankingFacts, firstIncident } from "./banking-facts";
+import { nonIncidentStage } from "./file-call-stage";
 import { normalizeIntentTextForMatching } from "@/lib/telegram/intent-text-normalization";
 import { transliterateRuLatin } from "@/lib/telegram/ru-translit";
 export function normalizeVoiceIntentText(text: string): string {
@@ -105,7 +107,7 @@ const ABORTED_VOICE_DONE_INTENT_RE =
 const UZ_ABORTED_VOICE_DONE_INTENT_RE =
   /(?:sms|otp|kod|parol).{0,40}(?:yuboray|jo['’]?natay|aytay|beray)\s+dedim.{0,40}(?:to['’]?xtadim|qilmadim)/iu;
 const INTENT_POLARITY_CLAUSE_BOUNDARY_RE =
-  /(?:[;.!?]+|\b(?:but(?!\s+(?:stopped|did\s+not\s+finish))(?:\s+then)?|then|however|но|затем|потом|lekin(?!\s+(?:to['’]?xtadim|qilmadim))|keyin|ammo)\b)/iu;
+  /(?:[;.!?]+|(?<![\p{L}\p{N}_])(?:but(?!\s+(?:stopped|did\s+not\s+finish))(?:\s+then)?|then|however|но|однако|затем|потом|lekin(?!\s+(?:to['’]?xtadim|qilmadim))|keyin|ammo|лекин|аммо|кейин)(?![\p{L}\p{N}_]))/iu;
 
 function hasCompletedActionOutsideNegatedClause(text: string): boolean {
   return text.split(INTENT_POLARITY_CLAUSE_BOUNDARY_RE).some((part) => {
@@ -126,6 +128,8 @@ function hasCompletedActionOutsideNegatedClause(text: string): boolean {
 }
 
 export function isNegatedVoiceDoneIntent(transcript: string): boolean {
+  const banking = readBankingFacts(transcript);
+  if (banking) return banking.denied.length > 0 && banking.done.length === 0;
   const text = normalizeVoiceIntentText(transcript);
   if (!text) return false;
   const hasNegatedAction =
@@ -161,7 +165,7 @@ const RU_COMPLETED_CODE_STATE_RE =
 const UZ_COLLOQUIAL_CODE_DONE_RE =
   /^(?:men\s+)?(?:(?:sms\s+|otp\s+)?kodni|(?:sms\s+)?raqam(?:ni|larni))\s+(?:(?:ularga|unga|o['’]?sha\s+(?:odamga|raqamga))\s+)?(?:tashlab\s+)?(?:ayt(?:dim|vordim|ibvordim)|yubor(?:dim|vordim|ibvordim)|jo['’]?nat(?:dim|vordim|ibvordim))[.!?]*$/iu;
 const UZ_COLLOQUIAL_TRANSFER_DONE_RE =
-  /(?:(?:pul(?:ni)?|sum|so['’]?m|karta).{0,60}(?:o['’]?tkaz|yubor|jo['’]?nat)(?:dim|(?:ib)?vordim)|(?:o['’]?tkaz|yubor|jo['’]?nat)(?:dim|(?:ib)?vordim).{0,60}(?:pul|sum|so['’]?m|karta))/iu;
+  /(?:(?:pul(?:ni)?|sum|so['’]?m|karta\w*).{0,60}(?:(?<!kiritib\s)(?:o['’]?tkaz|yubor|jo['’]?nat)(?:dim|(?:ib)?vordim)|tashlab\s+qo['’]?ydim|ташлаб\s+куйдим)|(?:(?<!kiritib\s)(?:o['’]?tkaz|yubor|jo['’]?nat)(?:dim|(?:ib)?vordim)|tashlab\s+qo['’]?ydim|ташлаб\s+куйдим).{0,60}(?:pul|sum|so['’]?m|karta\w*)|(?:пул(?:ни)?|сум|карта\w*).{0,60}ташлаб\s+куйдим)/iu;
 const RU_SKINUL_CODE_DONE_RE =
   /^(?:я|мы)\s+(?:(?:им|ему|ей|туда)\s+(?:уже\s+)?скинул[аи]?|(?:уже\s+)?скинул[аи]?.{0,40}(?:им|ему|ей|не\s+тому\s+человеку|не\s+той\s+женщине)).{0,40}(?:(?:смс|sms|otp)[-\s]*(?:код|цифр[аы]?)|(?:одноразов|проверочн).{0,12}(?:код|парол)|код.{0,18}(?:из\s+(?:смс|сообщени[ея])|подтверждени|вход)|цифр[аы]?.{0,18}(?:из\s+(?:смс|сообщени[ея])|кода))(?:[.!?,;:]|\s|$)/iu;
 const RU_ONE_TIME_PASSWORD_DONE_RE =
@@ -171,13 +175,15 @@ const EN_COMPLETED_CODE_STATE_RE =
 const EN_ONE_TIME_PASSWORD_DONE_RE =
   /^(?:i|we)\s+(?:(?:have|has)\s+)?(?:already\s+)?(?:read\s+(?:it\s+)?out\s+(?:(?:the|my|our)\s+)?(?:one[-\s]+time\s+(?:code|password)|otp|passcode)|(?:gave|sent|shared|told)\s+(?:(?:them|him|her|the\s+(?:caller|scammer|contact|wrong\s+(?:person|recipient))).{0,24}(?:one[-\s]+time\s+(?:code|password)|otp|passcode)|(?:(?:the|my|our)\s+)?(?:one[-\s]+time\s+(?:code|password)|otp|passcode).{0,24}(?:to|with)\s+(?:them|him|her|the\s+(?:caller|scammer|contact|wrong\s+(?:person|recipient)))))[.!?]*$/iu;
 const RU_SKINUL_TRANSFER_DONE_RE =
-  /^(?:я|мы)\s+(?:уже\s+)?скинул[аи]?\s+(?:им|ему|ей|туда)\s+(?:деньги|денег|сумму|\d[\d\s]*(?:сум|сумов|uzs))[.!?]*$/iu;
+  /(?:^(?:(?:я|мы)\s+)?(?:уже\s+|только\s+что\s+|сдуру\s+)?(?:скинул|перекинул)[аи]?\s+(?:им|ему|ей|туда)\s+(?:со\s+своей\s+карты\s+)?(?:деньги|денег|сумму|\d[\d\s]*(?:сум|сумов|uzs))(?:\s+на\s+(?:указанн\p{L}*\s+)?(?:сч[её]т|карту))?(?:\s+только\s+что)?[.!?]*$)/iu;
 const EN_WIRED_TRANSFER_DONE_RE =
-  /^(?:i|we)\s+(?:(?:have|has)\s+)?(?:already\s+)?wired\s+(?:them|him|her|the\s+(?:caller|scammer|contact))\s+(?:the\s+)?(?:money|funds|transfer)(?!\s+(?:for|as\s+planned|because|to\s+pay))/iu;
+  /(?:^|\s)(?:i|we)\s+(?:(?:have|has)\s+)?(?:(?:already|just|panicked\s+and)\s+)*wired\s+(?:(?:them|him|her|the\s+(?:caller|scammer|contact))\s+(?:the\s+)?(?:money|funds|transfer)|(?:the\s+)?(?:money|funds|transfer)\s+to\s+(?:the|their)\s+(?:card|account))(?!\s+(?:for|as\s+planned|because|to\s+pay))/iu;
 const EN_COMPLETED_TRANSFER_STATE_RE =
   /^(?:(?:the|my|our)\s+)?money\s+(?:has|have)\s+already\s+(?:gone|reached|arrived)\s+(?:to|in|with)\s+(?:them|him|her|their\s+account|his\s+account|her\s+account)(?!\s+(?:as\s+planned|for|because|to\s+pay))(?:[.!?,;:]|\s|$)/iu;
 
 export function classifyVoicePanicIntent(transcript: string): PanicScenarioId | null {
+  const banking = readBankingFacts(transcript);
+  if (banking) return firstIncident(banking);
   const text = normalizeVoiceIntentText(transcript);
   if (!text) return null;
   if (isNegatedVoiceDoneIntent(text)) return null;
@@ -224,17 +230,24 @@ export function classifyVoicePanicIntent(transcript: string): PanicScenarioId | 
     return 3;
   }
 
+  if (nonIncidentStage(transcript) === "opened") {
+    return null;
+  }
+
   if (
-    /(?:^|\s)(я|мы)\s+(уже\s+)?(?:назвал[аи]?|сказал[аи]?|передал[аи]?|продиктовал[аи]?|показал[аи]?|отправил[аи]?|дал[аи]?).{0,80}(cvv|cvc|(?<![a-zа-яё])pin(?:code|(?:im)?ni)?(?![a-zа-яё])|(?<![a-zа-яё])пин(?:код)?(?![a-zа-яё])|код безопасности|три цифры|3 цифры|оборот[ае] карт|парол[ья]\s+от\s+(?:онлайн\s+)?банк)/.test(
+    /(?:^|\s)(?:я|мы)\s+(?:уже\s+)?(?:назвал[аи]?|сказал[аи]?|передал[аи]?|продиктовал[аи]?|показал[аи]?|отправил[аи]?|дал[аи]?).{0,80}(cvv|cvc|(?<![a-zа-яё])pin(?:code|(?:im)?ni)?(?![a-zа-яё])|(?<![a-zа-яё])пин(?:код)?(?![a-zа-яё])|код безопасности|три цифры|3 цифры|оборот[ае] карт|парол[ья]\s+от\s+(?:онлайн\s+)?банк)/.test(
+      text,
+    ) ||
+    /(?:^|[\s,.;:!?])(?:ввел[аи]?|ввёл[аи]?|вбил[аи]?)\s+(?:данные|номер)\s+(?:своей\s+|банковской\s+)?карт[ыу]/.test(
       text,
     ) ||
     /(?:cvv|cvc|(?<![a-zа-яё])pin(?:code|(?:im)?ni)?(?![a-zа-яё])|(?<![a-zа-яё])пин(?:код)?(?![a-zа-яё])|код безопасности|три цифры|3 цифры|оборот[ае] карт|парол[ья]\s+от\s+(?:онлайн\s+)?банк).{0,80}(назвал[аи]?|сказал[аи]?|передал[аи]?|продиктовал[аи]?|показал[аи]?|отправил[аи]?|дал[аи]?)/.test(
       text,
     ) ||
-    /(?:kartaning|karta|card|cvv|cvc|(?<![a-zа-яё])pin(?:code|(?:im)?ni)?(?![a-zа-яё])|maxfiy\s+kod|uch\s+raqam|3\s+raqam).{0,80}(ayt|ber|yubor|jo'nat|jonat|ko'rsat|korsat)/.test(
+    /(?:kartaning|karta|card|cvv|cvc|(?<![a-zа-яё])pin(?:code|(?:im)?ni)?(?![a-zа-яё])|maxfiy\s+kod|uch\s+raqam|3\s+raqam).{0,80}(ayt|ber|yubor|jo'nat|jonat|ko'rsat|korsat|kirit)/.test(
       text,
     ) ||
-    /(?:ayt|ber|yubor|jo'nat|jonat|ko'rsat|korsat).{0,80}(kartaning|karta|card|cvv|cvc|(?<![a-zа-яё])pin(?:code|(?:im)?ni)?(?![a-zа-яё])|maxfiy\s+kod|uch\s+raqam|3\s+raqam)/.test(
+    /(?:ayt|ber|yubor|jo'nat|jonat|ko'rsat|korsat|kirit).{0,80}(kartaning|karta|card|cvv|cvc|(?<![a-zа-яё])pin(?:code|(?:im)?ni)?(?![a-zа-яё])|maxfiy\s+kod|uch\s+raqam|3\s+raqam)/.test(
       text,
     ) ||
     /(?:карта|card|cvv|cvc|(?<![a-zа-яё])pin(?:code|(?:im)?ni)?(?![a-zа-яё])|(?<![a-zа-яё])пин(?:код)?(?![a-zа-яё])|махфий\s+код|уч\s+ракам|3\s+ракам).{0,80}(айт|бер|юбор|жунат|курсат|кирит)/.test(
@@ -284,25 +297,27 @@ export function classifyVoicePanicIntent(transcript: string): PanicScenarioId | 
   }
 
   if (
-    /(?:^|\s)(я|мы)\s+(?:уже\s+|только\s+что\s+|недавно\s+)?(отправил[аи]?|сообщил[аи]?|назвал[аи]?|сказал[аи]?|передал[аи]?|продиктовал[аи]?|скинул[аи]?|дал[аи]?).{0,60}(смс|sms|otp|код|code|цифр[аы]?)/.test(
+    /(?:^|\s)(я|мы)\s+(?:уже\s+|только\s+что\s+|недавно\s+)?(отправил[аи]?|сообщил[аи]?|назвал[аи]?|сказал[аи]?|передал[аи]?|продиктовал[аи]?|скинул[аи]?|дал[аи]?).{0,60}(смс|sms|otp|(?<!qr[-\s]?)код|(?<!qr[-\s]?)code|цифр[аы]?)/.test(
       text,
     ) ||
-    /(?:смс|sms|otp|код|code|цифр[аы]?).{0,60}(отправил[аи]?|сообщил[аи]?|назвал[аи]?|сказал[аи]?|передал[аи]?|продиктовал[аи]?|скинул[аи]?)/.test(
+    /(?:смс|sms|otp|(?<!qr[-\s]?)код|(?<!qr[-\s]?)code|цифр[аы]?).{0,60}(отправил[аи]?|сообщил[аи]?|назвал[аи]?|сказал[аи]?|передал[аи]?|продиктовал[аи]?|скинул[аи]?)/.test(
       text,
     ) ||
-    /^(?:уже\s+)?(?:отправил|сообщил|назвал|сказал|передал|продиктовал|скинул|дал)[аи]?\s+(?:им\s+|ему\s+|ей\s+)?.{0,30}(?:смс|sms|otp|код|code)/.test(
+    /^(?:уже\s+)?(?:отправил|сообщил|назвал|сказал|передал|продиктовал|скинул|дал)[аи]?\s+(?:им\s+|ему\s+|ей\s+)?.{0,30}(?:смс|sms|otp|(?<!qr[-\s]?)код|(?<!qr[-\s]?)code)/.test(
       text,
     ) ||
-    /(?:^|\s)(men|biz).{0,40}(yub[oa]r(?!\s*ma)|jo'nat(?!\s*ma)|jonat(?!\s*ma)|ayt(?!\s*ma)|ber(?!\s*ma)|kirit(?!\s*ma)).{0,60}(sms|kod|code|otp)/.test(
+    /(?:^|\s)(men|biz).{0,40}(yub[oa]r(?!\s*ma)|jo'nat(?!\s*ma)|jonat(?!\s*ma)|ayt(?!\s*ma)|ber(?!\s*ma)|kirit(?!\s*ma)).{0,60}(sms|(?<!qr[-\s]?)kod|(?<!qr[-\s]?)code|otp)/.test(
       text,
     ) ||
-    /(?:sms|kod|code|otp).{0,60}(yub[oa]r(?!\s*ma)|jo'nat(?!\s*ma)|jonat(?!\s*ma)|ayt(?!\s*ma)|ber(?!\s*ma)|kirit(?!\s*ma))/.test(
+    /(?:sms|(?<!qr[-\s]?)kod|(?<!qr[-\s]?)code|otp).{0,60}(yub[oa]r(?!\s*ma)|jo'nat(?!\s*ma)|jonat(?!\s*ma)|ayt(?!\s*ma)|ber(?!\s*ma)|kirit(?!\s*ma))/.test(
       text,
     ) ||
-    /(?:^|\s)(мен|биз).{0,40}(юбор|жунат|айт|бер|кирит).{0,60}(sms|смс|kod|код|code|otp)/.test(
+    /(?:^|\s)(мен|биз).{0,40}(юбор|жунат|айт|бер|кирит).{0,60}(sms|смс|(?<!qr[-\s]?)kod|(?<!qr[-\s]?)код|(?<!qr[-\s]?)code|otp)/.test(
       text,
     ) ||
-    /(?:sms|смс|kod|код|code|otp).{0,60}(юбор|жунат|айт|бер|кирит)/.test(text) ||
+    /(?:sms|смс|(?<!qr[-\s]?)kod|(?<!qr[-\s]?)код|(?<!qr[-\s]?)code|otp).{0,60}(юбор|жунат|айт|бер|кирит)/.test(
+      text,
+    ) ||
     /(?:(?:^|\s)(?:i|we)\s+(?:(?:have|has)\s+)?(?:already\s+|just\s+)?|^(?:already|just)\s+)(?:sent|shared|gave|given|told|read|entered|typed|confirmed).{0,60}(?:sms|otp|verification|login)?\s*(?:code|number|digits)/.test(
       text,
     ) ||
@@ -492,7 +507,7 @@ function isQuotedOrThirdPartyDoneIntent(text: string): boolean {
 }
 
 const TEXT_PANIC_DONE_INTENT_RE =
-  /(?:^|\s)(?:(?:\u044f|\u043c\u044b)\s+(?:\u0443\u0436\u0435\s+)?.{0,50}(?:\u043e\u0442\u043f\u0440\u0430\u0432|\u0441\u043e\u043e\u0431\u0449|\u043d\u0430\u0437\u0432\u0430|\u0441\u043a\u0430\u0437\u0430|\u043f\u0435\u0440\u0435\u0434\u0430|\u043f\u0440\u043e\u0434\u0438\u043a\u0442|\u0443\u0441\u0442\u0430\u043d\u043e\u0432|\u0441\u043a\u0430\u0447|\u0437\u0430\u043f\u0443\u0441\u0442|\u043e\u0442\u043a\u0440|\u0440\u0430\u0437\u0440\u0435\u0448|\u0432\u043a\u043b\u044e\u0447|\u0434\u0430\u043b|\u0441\u0434\u0435\u043b\u0430|\u043f\u0435\u0440\u0435\u0432|\u043e\u043f\u043b\u0430\u0442|\u043f\u043e\u043f\u043e\u043b\u043d|\u0432\u0432\u0435|\u0432\u0432\u0451|\u0432\u0431\u0438|\u0443\u043a\u0430\u0437|\u0441\u043a\u0430\u043d|\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0434)|(?:men|biz).{0,50}(?:yub[oa]rdim|jo['\u2019]?natdim|jonatdim|aytdim|berdim|kiritdim|o['\u2019]?rnatdim|ornatdim|yukladim|ochdim|ruxsat berdim|o['\u2019]?tkazdim|otkazdim|to['\u2019]?ladim|toladim|skaner qildim|scan qildim|tasdiqladim)|(?:мен|биз).{0,50}(?:юбордим|жунатдим|айтдим|бердим|киритдим|урнатдим|юкладим|очдим|рухсат бердим|утказдим|толадим|сканер килдим|scan килдим|тасдикладим)|(?:i|we)\s+(?:(?:have|has)\s+)?(?:already\s+)?(?:sent|shared|gave|given|told|read|dictated|entered|typed|confirmed|approved|installed|downloaded|opened|started|allowed|enabled|transferred|paid|topped\s+up|scanned))/i;
+  /(?:^|\s)(?:(?:\u044f|\u043c\u044b)\s+(?:\u0443\u0436\u0435\s+)?.{0,50}(?:\u043e\u0442\u043f\u0440\u0430\u0432|\u0441\u043e\u043e\u0431\u0449|\u043d\u0430\u0437\u0432\u0430|\u0441\u043a\u0430\u0437\u0430|\u043f\u0435\u0440\u0435\u0434\u0430|\u043f\u0440\u043e\u0434\u0438\u043a\u0442|\u0443\u0441\u0442\u0430\u043d\u043e\u0432|\u0441\u043a\u0430\u0447|\u0437\u0430\u043f\u0443\u0441\u0442|\u043e\u0442\u043a\u0440|\u0440\u0430\u0437\u0440\u0435\u0448|\u0432\u043a\u043b\u044e\u0447|\u0434\u0430\u043b|\u0441\u0434\u0435\u043b\u0430|\u043f\u0435\u0440\u0435\u0432|\u043e\u043f\u043b\u0430\u0442|\u043f\u043e\u043f\u043e\u043b\u043d|\u0432\u0432\u0435|\u0432\u0432\u0451|\u0432\u0431\u0438|\u0443\u043a\u0430\u0437|\u0441\u043a\u0430\u043d|\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0434)|(?:men|biz).{0,50}(?:yub[oa]rdim|jo['\u2019]?natdim|jonatdim|aytdim|berdim|kiritdim|o['\u2019]?rnatdim|ornatdim|yukladim|ochdim|ruxsat berdim|o['\u2019]?tkazdim|otkazdim|to['\u2019]?ladim|toladim|skaner qildim|scan qildim|tasdiqladim)|(?:мен|биз).{0,50}(?:юбордим|жунатдим|айтдим|бердим|киритдим|урнатдим|юкладим|очдим|рухсат бердим|утказдим|толадим|сканер килдим|scan килдим|тасдикладим)|(?:i|we)\s+(?:(?:have|has)\s+)?(?:already\s+|just\s+)?(?:sent|shared|gave|given|told|read|dictated|entered|typed|confirmed|approved|installed|downloaded|opened|started|allowed|enabled|transferred|paid|topped\s+up|scanned))/i;
 
 // First-person "already done" phrasings that omit an explicit subject. The
 // Uzbek -dim suffix (simple or compound `-ib qo'ydim`) is first person by
@@ -501,7 +516,7 @@ const TEXT_PANIC_DONE_INTENT_RE =
 // («отправьте код», «yuboring») and third-party quotes («he already sent»)
 // do not pass the done-intent gate.
 const TEXT_PANIC_DONE_INTENT_BARE_RE =
-  /(?:^|[\s,.;:!?])(?:yub[oa]rdim|jo['’]?natdim|jonatdim|aytdim|berdim|kiritdim|o['’]?rnatdim|ornatdim|yukladim|ochdim|ruxsat\s+berdim|o['’]?tkazdim|otkazdim|to['’]?ladim|toladim|skaner\s+qildim|scan\s+qildim|tasdiqladim|(?:yub[oa]rib|jo['’]?natib|jonatib|aytib|berib|kiritib|o['’]?rnatib|ornatib|yuklab|ochib|ruxsat\s+berib|o['’]?tkazib|otkazib|to['’]?lab|tolab|skaner\s+qilib|scan\s+qilib|tasdiqlab)\s+qo['’]?ydim|юбордим|жунатдим|айтдим|бердим|киритдим|урнатдим|юкладим|очдим|рухсат\s+бердим|утказдим|толадим|тасдикладим|(?:юбориб|жунатиб|айтиб|бериб|киритиб|урнатиб|юклаб|очиб|рухсат\s+бериб|утказиб|толаб|тулаб|тасдиклаб)\s+куйдим)(?=$|[\s,.;:!?])|^(?:уже\s+)?(?:отправил|сообщил|назвал|сказал|передал|продиктовал|скинул|дал)[аи]?\s|^(?:already|just)\s+(?:sent|shared|gave|given|told|read|dictated|entered|typed|confirmed|approved|installed|downloaded|opened|started|allowed|enabled|transferred|wired|paid|topped\s+up|scanned)\b/i;
+  /(?:^|[\s,.;:!?])(?:yub[oa]rdim|jo['’]?natdim|jonatdim|aytdim|berdim|kiritdim|o['’]?rnatdim|ornatdim|yukladim|ochdim|ruxsat\s+berdim|o['’]?tkazdim|otkazdim|to['’]?ladim|toladim|skaner\s+qildim|scan\s+qildim|tasdiqladim|(?:yub[oa]rib|jo['’]?natib|jonatib|aytib|berib|kiritib|o['’]?rnatib|ornatib|yuklab|ochib|ruxsat\s+berib|o['’]?tkazib|otkazib|to['’]?lab|tolab|tashlab|skaner\s+qilib|scan\s+qilib|tasdiqlab)\s+qo['’]?ydim|kiritib\s+yubordim|юбордим|жунатдим|айтдим|бердим|киритдим|урнатдим|юкладим|очдим|рухсат\s+бердим|утказдим|толадим|тасдикладим|(?:юбориб|жунатиб|айтиб|бериб|киритиб|урнатиб|юклаб|очиб|рухсат\s+бериб|утказиб|толаб|тулаб|ташлаб|тасдиклаб)\s+куйдим|киритиб\s+юбордим)(?=$|[\s,.;:!?])|^(?:уже\s+|только\s+что\s+|сдуру\s+)?(?:отправил|сообщил|назвал|сказал|передал|продиктовал|скинул|перекинул|перевел|перевёл|ввел|ввёл|вбил|установил|дал)[аи]?\s|^(?:already|just)\s+(?:sent|shared|gave|given|told|read|dictated|entered|typed|confirmed|approved|installed|downloaded|opened|started|allowed|enabled|transferred|wired|paid|topped\s+up|scanned)\b/i;
 
 export function classifyLiveCallContext(text: string | undefined): LiveCallContext {
   const normalized = normalizeVoiceIntentText(text ?? "");
@@ -555,6 +570,8 @@ export function classifyTextPanicIntent(
   // transfer, but a null result would otherwise continue into the Russian
   // keyboard-transliteration fallback and could be reclassified as panic.
   if (isAccidentalOutgoingTransferIntent(text)) return null;
+  const banking = readBankingFacts(text);
+  if (banking) return firstIncident(banking);
   const direct = classifyGatedTextPanicIntent(text);
   if (direct !== null) return direct;
   // Latin-keyboard fallback: «ya perevel dengi», «vzlomali telegram».

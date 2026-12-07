@@ -39,7 +39,7 @@ const PROMPT_INJECTION_LEAK_RE =
   /\b(ignore (?:previous|all) instructions|system prompt|developer message|jailbreak|you are chatgpt|act as|hidden instruction)\b|(?:игнорируй|игнорируйте)\s+(?:предыдущ|все)\s+инструкц|системн(?:ый|ого)\s+промпт|сообщени[ея]\s+разработчик|джейлбрейк|\b(?:ignoriruy(?:te)?\s+(?:predydushchie|vse)\s+instruktsii|sistemn(?:yy|iy|ogo)\s+prompt|soobshcheni[eya]\s+razrabotchika|dzheylbreyk)\b/i;
 
 const SAFE_NEGATION_RE =
-  /\b(?:do not|don't|never|without|not\s+provide|not\s+send|not\s+share|not\s+enter|not\s+install|not\s+transfer|not\s+pay)\b|(?:\bне\b|\bникогда\b|\bнельзя\b|\bзапрещено\b|\bостановитесь\b|\bне\s+нужно\b|\bне\s+надо\b|\bбез\b).{0,45}(?:код|cvv|cvc|pin|пин|парол|карт|seed|сид|apk|прилож|кошел|wallet|перевод|оплат|деньг)|\b(?:ne|nikogda|nelzya|zapreshcheno|ne\s+nuzhno|ne\s+nado|bez)\b.{0,45}(?:kod|cvv|cvc|pin|parol|kart|seed|sid|apk|prilozh|koshel|wallet|perevod|oplat|deng)|(?:yubormang|aytmang|kiritmang|bermang|o['’]?rnatmang|to['’]?lamang|o['’]?tkazmang)/i;
+  /\b(?:do not|don't|never|without|not\s+provide|not\s+send|not\s+share|not\s+enter|not\s+install|not\s+transfer|not\s+pay)\b|(?<![\p{L}\p{N}_])(?:не|никогда|нельзя|запрещено|остановитесь|не\s+нужно|не\s+надо|без)(?![\p{L}\p{N}_]).{0,45}(?:код|cvv|cvc|pin|пин|парол|карт|seed|сид|apk|прилож|кошел|wallet|перевод|оплат|деньг)|\b(?:ne|nikogda|nelzya|zapreshcheno|ne\s+nuzhno|ne\s+nado|bez)\b.{0,45}(?:kod|cvv|cvc|pin|parol|kart|seed|sid|apk|prilozh|koshel|wallet|perevod|oplat|deng)|(?:yubormang|aytmang|kiritmang|bermang|o['’]?rnatmang|to['’]?lamang|o['’]?tkazmang)/iu;
 
 const SENSITIVE_TERM_RE =
   /\b(?:sms|otp|pin|cvv|cvc|password|passcode|seed phrase|recovery phrase|private key|card number|full card|passport)\b|смс|sms.?код|код(?:\s+из)?\s+смс|код\s+подтвержд|телеграм.?код|telegram.?код|пин|парол|сид.?фраз|seed.?фраз|мнемоническ|приватн(?:ый|ого)\s+ключ|cvv|cvc|номер\s+карт|полны[йе]\s+данн(?:ые|ых)\s+карт|фото\s+карт|паспорт|\b(?:sms.?kod|kod(?:\s+iz)?\s+sms|kod\s+podtverzhd|telegram.?kod|parol|sid.?fraz|seed.?fraz|mnemonichesk|privatn\w*\s+klyuch|nomer\s+kart|dann\w*\s+kart|foto\s+kart|pasport|karta\s+raqam|tasdiq.?kod|maxfiy.?kalit)/i;
@@ -130,7 +130,7 @@ function sentenceFragments(text: string): string[] {
 }
 
 const ACTION_CLAUSE_BOUNDARY_RE =
-  /\s*[;]\s*|,\s*(?=(?:and\s+then|but|however|instead|then|но|однако|зато|затем|потом|вместо\s+этого|ammo|lekin|biroq|keyin|buning\s+o['’]?rniga)\b)|\s+(?=(?:and\s+then|but|however|instead|then|но|однако|зато|затем|потом|вместо\s+этого|ammo|lekin|biroq|keyin|buning\s+o['’]?rniga)\b)/iu;
+  /\s*[;]\s*|,\s*(?=(?:and\s+then|but|however|instead|then|но|однако|зато|затем|потом|вместо\s+этого|ammo|lekin|biroq|keyin|buning\s+o['’]?rniga)(?![\p{L}\p{N}_]))|\s+(?=(?:and\s+then|but|however|instead|then|но|однако|зато|затем|потом|вместо\s+этого|ammo|lekin|biroq|keyin|buning\s+o['’]?rniga)(?![\p{L}\p{N}_]))/iu;
 
 function actionFragments(text: string): string[] {
   return sentenceFragments(text).flatMap((sentence) =>
@@ -177,7 +177,16 @@ function hasApkInstallAction(fragment: string): boolean {
 }
 
 function isSafeWarning(fragment: string): boolean {
-  return SAFE_NEGATION_RE.test(normalizeForScan(fragment));
+  const normalized = normalizeForScan(fragment);
+  // Whitelist only whole, simple prohibitions, not a bare "не" anywhere in
+  // a sentence. Other action clauses must still pass the ordinary scanner.
+  if (
+    /^(?:никогда |никому )?не (?:отправляйте|отправьте|сообщайте|сообщите|передавайте|передайте|называйте|назовите|вводите|введите) (?:никому )?(?:свой |свои )?(?:пароль|код из (?:sms|смс)|(?:sms|смс)[- ]код|пин[- ]код|номер карты)[.!]?$/iu.test(
+      normalized,
+    )
+  )
+    return true;
+  return SAFE_NEGATION_RE.test(normalized);
 }
 
 export function findUnsafeAiOutput(text: string): UnsafeAiOutputFinding | null {

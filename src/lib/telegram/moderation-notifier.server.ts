@@ -1,4 +1,5 @@
 import { getPublicAppUrl } from "@/lib/config.server";
+import { formatReportedLoss } from "@/lib/report-boundary";
 import { type InputType, redactText } from "@/lib/risk/detect";
 import {
   getTrendSeverityRank,
@@ -94,11 +95,6 @@ function targetLabel(notice: ModerationNotice): string {
   }
   if (notice.incidentOnly) return "incident-only: no public target";
   return `${notice.entityType}: ${scrub(notice.redactedValue, MAX_TARGET)}`;
-}
-
-function formatAmount(value?: number | null): string {
-  if (!value || !Number.isFinite(value) || value <= 0) return "не указан";
-  return `${Math.round(value).toLocaleString("en-US")} UZS`;
 }
 
 function toResearchItem(trend: PublicSchemeTrend): ModerationResearchItem {
@@ -212,7 +208,7 @@ export function formatModerationNoticeForTelegram(notice: ModerationNotice): str
     `• Объект: ${targetLabel(notice)}`,
     `• Тип схемы: ${scrub(notice.scamType ?? "не указан")}`,
     `• Город: ${scrub(notice.city ?? "не указан")}`,
-    `• Ущерб: ${formatAmount(notice.amountLostUzs)}`,
+    `• Ущерб: ${formatReportedLoss(notice.amountLostUzs, "en-US")}`,
     `• Язык: ${notice.language}`,
     "",
     notice.duplicateOfExisting

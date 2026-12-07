@@ -6,6 +6,7 @@ import { evaluateUrl, scoreFromCodes } from "./rules";
 // Mock supabase + rate-limit for runCheck tests
 const hoisted = vi.hoisted(() => ({
   insertCalls: [] as Array<Record<string, unknown>>,
+  throwEntitiesLookup: false,
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -21,7 +22,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         : {
             select: () => ({
               eq: () => ({
-                maybeSingle: () => Promise.resolve({ data: null, error: null }),
+                maybeSingle: () =>
+                  hoisted.throwEntitiesLookup
+                    ? Promise.reject(new Error("Missing Supabase environment variable(s)"))
+                    : Promise.resolve({ data: null, error: null }),
               }),
             }),
           },
@@ -50,6 +54,7 @@ const originalUrlReputationEnv = Object.fromEntries(
 
 beforeEach(() => {
   hoisted.insertCalls.length = 0;
+  hoisted.throwEntitiesLookup = false;
   for (const key of URL_REPUTATION_ENV_KEYS) {
     delete process.env[key];
   }
@@ -357,5 +362,25 @@ describe("runCheck — Unicode and DNS canonicalization", () => {
 
     expect(result.reasons).not.toContain("brand_impersonation");
     expect(result.level).toBe("unknown");
+  });
+
+  it("gracefully degrades to local rules when entities reputation lookup throws", async () => {
+    hoisted.throwEntitiesLookup = true;
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const result = await runCheck({
+        input: "https://click-uz-bonus-verify.xyz/card-confirm",
+        lang: "ru",
+        rateLimitKey: nextKey(),
+        channel: "web",
+        skipAi: true,
+      });
+
+      expect(result.type).toBe("url");
+      expect(result.reasons).toContain("brand_impersonation");
+      expect(["suspicious", "high_risk"]).toContain(result.level);
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 });

@@ -40,49 +40,85 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
   {
     area: "emotion",
     text: "помогите",
-    expected: { kind: "victim_intent", intent: "emotional_help", replyIncludes: "Я рядом" },
+    expected: {
+      kind: "victim_intent",
+      intent: "emotional_help",
+      replyIncludes: "Пока ничего не отправляйте",
+    },
   },
   {
     area: "emotion",
     text: "срочно помогите",
-    expected: { kind: "victim_intent", intent: "emotional_help", replyIncludes: "Я рядом" },
+    expected: {
+      kind: "victim_intent",
+      intent: "emotional_help",
+      replyIncludes: "Пока ничего не отправляйте",
+    },
   },
   {
     area: "emotion",
     text: "я боюсь",
-    expected: { kind: "victim_intent", intent: "emotional_help", replyIncludes: "Я рядом" },
+    expected: {
+      kind: "victim_intent",
+      intent: "emotional_help",
+      replyIncludes: "Пока ничего не отправляйте",
+    },
   },
   {
     area: "emotion",
     text: "мне страшно",
-    expected: { kind: "victim_intent", intent: "emotional_help", replyIncludes: "Я рядом" },
+    expected: {
+      kind: "victim_intent",
+      intent: "emotional_help",
+      replyIncludes: "Пока ничего не отправляйте",
+    },
   },
   {
     area: "emotion",
     text: "мне нужна помощь",
-    expected: { kind: "victim_intent", intent: "emotional_help", replyIncludes: "Я рядом" },
+    expected: {
+      kind: "victim_intent",
+      intent: "emotional_help",
+      replyIncludes: "Пока ничего не отправляйте",
+    },
   },
   {
     area: "emotion",
     text: "я запутался",
-    expected: { kind: "victim_intent", intent: "emotional_help", replyIncludes: "Я рядом" },
+    expected: {
+      kind: "victim_intent",
+      intent: "emotional_help",
+      replyIncludes: "Пока ничего не отправляйте",
+    },
   },
   {
     area: "emotion",
     text: "я волнуюсь",
-    expected: { kind: "victim_intent", intent: "emotional_help", replyIncludes: "Я рядом" },
+    expected: {
+      kind: "victim_intent",
+      intent: "emotional_help",
+      replyIncludes: "Пока ничего не отправляйте",
+    },
   },
   {
     area: "emotion",
     text: "help me",
     lang: "en",
-    expected: { kind: "victim_intent", intent: "emotional_help", replyIncludes: "I am here" },
+    expected: {
+      kind: "victim_intent",
+      intent: "emotional_help",
+      replyIncludes: "Do not send or pay",
+    },
   },
   {
     area: "emotion",
     text: "I am scared",
     lang: "en",
-    expected: { kind: "victim_intent", intent: "emotional_help", replyIncludes: "I am here" },
+    expected: {
+      kind: "victim_intent",
+      intent: "emotional_help",
+      replyIncludes: "Do not send or pay",
+    },
   },
   {
     area: "emotion",
@@ -91,7 +127,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "victim_intent",
       intent: "emotional_help",
-      replyIncludes: "Men yoningizdaman",
+      replyIncludes: "Hozircha hech narsa",
     },
   },
   {
@@ -101,7 +137,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "victim_intent",
       intent: "emotional_help",
-      replyIncludes: "Men yoningizdaman",
+      replyIncludes: "Hozircha hech narsa",
     },
   },
   {
@@ -1255,7 +1291,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "victim_intent",
       intent: "acknowledgement",
-      replyIncludes: "по одному безопасному шагу",
+      replyIncludes: "по одному шагу",
     },
   },
   {
@@ -1264,7 +1300,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "victim_intent",
       intent: "acknowledgement",
-      replyIncludes: "по одному безопасному шагу",
+      replyIncludes: "по одному шагу",
     },
   },
   {
@@ -1273,7 +1309,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "victim_intent",
       intent: "acknowledgement",
-      replyIncludes: "по одному безопасному шагу",
+      replyIncludes: "по одному шагу",
     },
   },
   {
@@ -1283,7 +1319,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "victim_intent",
       intent: "acknowledgement",
-      replyIncludes: "bitta xavfsiz qadam",
+      replyIncludes: "bir qadamdan boshlang",
     },
   },
   {
@@ -1745,7 +1781,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "handler_reply",
       route: "orphan_followup",
-      replyIncludes: "не храню исходную ссылку",
+      replyIncludes: "не храню оригинал",
     },
   },
   {
@@ -1755,7 +1791,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "handler_reply",
       route: "orphan_followup",
-      replyIncludes: "oldingi link",
+      replyIncludes: "Asl nusxani saqlamayman",
     },
   },
   {
@@ -1765,7 +1801,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "handler_reply",
       route: "orphan_followup",
-      replyIncludes: "do not keep the original link",
+      replyIncludes: "don’t keep the original",
     },
   },
   {
@@ -1831,7 +1867,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "handler_reply",
       route: "orphan_followup",
-      replyIncludes: "не храню исходную ссылку",
+      replyIncludes: "не храню оригинал",
     },
   },
   {
@@ -1840,7 +1876,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "handler_reply",
       route: "orphan_followup",
-      replyIncludes: "не храню исходную ссылку",
+      replyIncludes: "не храню оригинал",
     },
   },
   {
@@ -1850,7 +1886,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "handler_reply",
       route: "orphan_followup",
-      replyIncludes: "do not keep the original link",
+      replyIncludes: "don’t keep the original",
     },
   },
   {
@@ -1859,7 +1895,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "handler_reply",
       route: "orphan_followup",
-      replyIncludes: "можете не соглашаться",
+      replyIncludes: "с чем вы не согласны",
     },
   },
   {
@@ -1869,7 +1905,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "handler_reply",
       route: "orphan_followup",
-      replyIncludes: "qo'shilmasligingiz mumkin",
+      replyIncludes: "nimaga qo‘shilmasligingizni",
     },
   },
   {
@@ -1879,7 +1915,7 @@ export const LIVE_PHRASE_CASES: readonly LivePhraseCase[] = [
     expected: {
       kind: "handler_reply",
       route: "orphan_followup",
-      replyIncludes: "may disagree",
+      replyIncludes: "what looks wrong",
     },
   },
 ];

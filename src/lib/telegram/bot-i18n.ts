@@ -19,16 +19,23 @@ type BotDict = Record<string, { ru: string; uz: string; en: string }>;
 export const bot_dict: BotDict = {
   // ── /start: greeting + capabilities (R1.1, R1.5) ──────────────────────────
   welcome: {
-    ru: "🛡 Ishonch Guard\n━━━━━━━━━━━━━━━━━━━━\n\nЯ рядом: помогу спокойно проверить номер, ссылку, username, скриншот, голосовое или сообщение.\n\nЕсли вам звонят прямо сейчас — нажмите «МНЕ ЗВОНЯТ СЕЙЧАС». Если уже сообщили код, установили APK или переводите деньги — нажмите «Помощь сейчас».\n\nВ любом чате можно набрать @scamguard_bot и вставить номер или ссылку — проверка появится прямо там.",
-    uz: "🛡 Ishonch Guard\n━━━━━━━━━━━━━━━━━━━━\n\nMen yoningizdaman: raqam, havola, username, skrinshot, ovozli xabar yoki matnni xotirjam tekshirishga yordam beraman.\n\nAgar hozir qo'ng'iroq qilishayotgan bo'lsa — «HOZIR QO'NG'IROQ»ni bosing. Agar kod yuborgan, APK o'rnatgan yoki pul o'tkazayotgan bo'lsangiz — «Hozir yordam»ni bosing.\n\nIstalgan chatda @scamguard_bot yozib, raqam yoki havolani kiriting — tekshiruv shu yerda chiqadi.",
-    en: "🛡 Ishonch Guard\n━━━━━━━━━━━━━━━━━━━━\n\nI am with you: send a number, link, username, screenshot, voice note, or message and I will help you choose a safe next step.\n\nIf someone is calling right now — tap “CALLING ME NOW”. If you already sent a code, installed an APK, or are transferring money — tap “Help now”.\n\nIn any chat, type @scamguard_bot and paste a number or link — the check will appear right there.",
+    ru: "Ishonch Guard · Проверка на обман\n\nПришлите сюда подозрительное сообщение, ссылку, номер или скриншот. Кнопку нажимать не нужно.\n\nНе присылайте SMS-коды, пароли и полный номер карты.\n\nЗвонок ещё идёт? → «Мне сейчас звонят».\nУже назвали код, перевели деньги или установили приложение по чужой просьбе? → «Срочная помощь».",
+    uz: "Ishonch Guard · Aldovni tekshirish\n\nShubhali xabar, havola, raqam yoki skrinshotni shu yerga yuboring. Tugma bosish shart emas.\n\nSMS-kod, parol yoki to‘liq karta raqamini yubormang.\n\nHali telefonda gaplashyapsizmi? → «Hozir qo‘ng‘iroq qilishyapti».\nKodni aytib qo‘ydingizmi, pul o‘tkazdingizmi yoki birovning iltimosi bilan ilova o‘rnatdingizmi? → «Shoshilinch yordam».",
+    en: "Ishonch Guard · Scam check\n\nSend the suspicious message, link, number or screenshot here. No need to tap a button.\n\nDon’t send SMS codes, passwords or your full card number.\n\nStill on the call? → “Someone is calling me now”.\nAlready shared a code, sent money or installed an app at someone’s request? → “Urgent help”.",
+  },
+
+  // ── «Ещё разделы» submenu (secondary sections + inline hint) ──────────────
+  more_menu: {
+    ru: "Все разделы\n\nЗдесь можно разобрать переписку, сообщить о случае или подключить близкого. Выберите, что вам нужно.\n\nДля проверки в другом чате наберите @{bot} и добавьте номер или ссылку.",
+    uz: "Barcha bo‘limlar\n\nBu yerda yozishmani tekshirish, hodisa haqida xabar berish yoki yaqin kishini ulash mumkin. Kerakli bo‘limni tanlang.\n\nBoshqa chatda tekshirish uchun @{bot} deb yozib, raqam yoki havolani kiriting.",
+    en: "All sections\n\nCheck a conversation, report an incident, or connect someone you trust. Choose a section below.\n\nTo check something in another chat, type @{bot} followed by the number or link.",
   },
 
   // Prompt shown when asking the user to pick/switch a language (R2.1) ────────
   choose_language: {
-    ru: "Выберите язык:",
-    uz: "Tilni tanlang:",
-    en: "Choose a language:",
+    ru: "Язык / Til / Language\n\nВыберите удобный язык:",
+    uz: "Til / Язык / Language\n\nQulay tilni tanlang:",
+    en: "Language / Til / Язык\n\nChoose your preferred language:",
   },
 
   // Confirmation after a language was changed (R2.2) ─────────────────────────
@@ -47,29 +54,34 @@ export const bot_dict: BotDict = {
 
   // ── /check (R4.1) ─────────────────────────────────────────────────────────
   check_prompt: {
-    ru: "Пришлите новый объект проверки: номер, username, ссылку, текст сообщения или скриншот.",
-    uz: "Yangi tekshiruv uchun yuboring: raqam, username, havola, xabar matni yoki skrinshot.",
-    en: "Send a new item to check: a number, username, link, message text, or screenshot.",
+    ru: "Проверить сообщение\n\nЧто вам прислали? Отправьте сообщение, ссылку, номер телефона, имя в Telegram (с @) или скриншот. Я посмотрю, нет ли признаков обмана.\n\nСначала уберите SMS-коды, пароли и полный номер карты.",
+    uz: "Xabarni tekshirish\n\nSizga nima yuborishdi? Xabarni, havolani, telefon raqamini, Telegramdagi ismni (@ bilan) yoki skrinshotni yuboring. Aldov alomatlari bormi, ko‘rib chiqaman.\n\nAvval SMS-kodlar, parollar va kartaning to‘liq raqamini olib tashlang.",
+    en: "Check a message\n\nWhat did you receive? Send the message, link, phone number, Telegram username (with @), or a screenshot. I’ll look for signs of a scam.\n\nRemove SMS codes, passwords and full card numbers first.",
   },
   analyzing: {
     ru: "Анализирую…",
     uz: "Tahlil qilinmoqda…",
     en: "Analyzing…",
   },
-  check_processing: {
-    ru: "Проверяю. Это может занять несколько секунд.",
-    uz: "Tekshiryapman. Bu bir necha soniya olishi mumkin.",
-    en: "Checking. This may take a few seconds.",
-  },
   conversation_prompt: {
-    ru: "🧵 Проверка переписки\n\nПришлите 2–{max} сообщений из переписки по одному. Я буду собирать только безопасные признаки, не сам текст.\n\nКогда закончите — нажмите «Анализировать» или напишите «готово».",
-    uz: "🧵 Yozishmani tekshirish\n\nYozishmadan 2–{max} ta xabarni bittadan yuboring. Men matnning o'zini emas, faqat xavfsiz belgilarni yig'aman.\n\nTugatgach — «Tahlil qilish»ni bosing yoki «tayyor» deb yozing.",
-    en: "🧵 Conversation check\n\nSend 2–{max} chat messages one by one. I will collect only safe signals, not the raw text.\n\nWhen finished, tap “Analyze” or type “done”.",
+    ru: "Разбор переписки\n\nПришлите 2–{max} сообщений из одной переписки, по одному. Уберите коды, пароли и номера карт — я сохраняю только признаки риска, а не сам текст.\n\nПосле второго сообщения появится кнопка «Анализировать».",
+    uz: "Yozishma tahlili\n\nBitta yozishmadan 2–{max} ta xabarni bittadan yuboring. Kodlar, parollar va karta raqamlarini olib tashlang — men matnni emas, faqat xavf belgilarini saqlayman.\n\nIkkinchi xabardan keyin «Tahlil qilish» tugmasi chiqadi.",
+    en: "Check a chat\n\nSend 2–{max} messages from one conversation, one at a time. Remove codes, passwords, and card numbers — I keep only risk signals, not the original text.\n\nAfter the second message, “Analyze” will appear.",
   },
   conversation_added: {
     ru: "Добавил сообщение {count}/{max}. Пришлите следующее или нажмите «Анализировать».",
     uz: "{count}/{max} xabar qo'shildi. Keyingisini yuboring yoki «Tahlil qilish»ni bosing.",
     en: "Added message {count}/{max}. Send the next one or tap “Analyze”.",
+  },
+  conversation_first_added: {
+    ru: "Первое сообщение принято (1/{max}). Пришлите второе из той же переписки — без паролей и кодов.",
+    uz: "Birinchi xabar qabul qilindi (1/{max}). Shu yozishmadan ikkinchi xabarni yuboring. Parol va kodlarni yubormang.",
+    en: "First message received (1/{max}). Send a second message from the same conversation, without passwords or codes.",
+  },
+  conversation_ready: {
+    ru: "Собраны все {max} сообщений. Нажмите «Анализировать», чтобы получить результат.",
+    uz: "{max} ta xabar yig‘ildi. Natijani ko‘rish uchun «Tahlil qilish»ni bosing.",
+    en: "All {max} messages are ready. Tap “Analyze” to see the result.",
   },
   conversation_empty: {
     ru: "Не вижу текста сообщения. Пришлите текст из переписки или нажмите «Отмена».",
@@ -104,20 +116,20 @@ export const bot_dict: BotDict = {
 
   // ── /help: command list (R3.1) ───────────────────────────────────────────
   help: {
-    ru: "📋 Команды бота\n━━━━━━━━━━━━━━━━━━━━\n\n🚀 /start — Главное меню\n🧭 /menu — Главное меню\n📞 /call — Помощь во время звонка\n🔍 /check — Проверить номер или ссылку\n🧵 /conversation — Проверить несколько сообщений переписки\n🎧 /trainer — Тренажёр звонков\n📢 /report — Сообщить о случае\n🧾 /appeal — Исправить ошибочную запись\n🆘 /panic — Экстренная помощь\n👪 /family — Подключить близкого\n📰 /digest — Схемы недели\n🚨 /emergency — Срочные шаги\n🛡 /safety — Правила безопасности\n🌐 /lang — Сменить язык\n\n💡 Можно просто прислать сообщение без команды — я проверю его.",
-    uz: "📋 Bot buyruqlari\n━━━━━━━━━━━━━━━━━━━━\n\n🚀 /start — Asosiy menyu\n🧭 /menu — Asosiy menyu\n📞 /call — Qo'ng'iroq paytida yordam\n🔍 /check — Raqam yoki havolani tekshirish\n🧵 /conversation — Bir nechta yozishma xabarini tekshirish\n🎧 /trainer — Qo'ng'iroq treneri\n📢 /report — Holat haqida xabar berish\n🧾 /appeal — Xato yozuvni tuzatish\n🆘 /panic — Shoshilinch yordam\n👪 /family — Yaqin insonni ulash\n📰 /digest — Haftalik sxemalar\n🚨 /emergency — Shoshilinch qadamlar\n🛡 /safety — Xavfsizlik qoidalari\n🌐 /lang — Tilni o'zgartirish\n\n💡 Buyruqsiz ham xabar yuboring — men tekshiraman.",
-    en: "📋 Bot Commands\n━━━━━━━━━━━━━━━━━━━━\n\n🚀 /start — Main menu\n🧭 /menu — Main menu\n📞 /call — Help during a call\n🔍 /check — Check a number or link\n🧵 /conversation — Check several chat messages\n🎧 /trainer — Call trainer\n📢 /report — Report an incident\n🧾 /appeal — Correct a wrong record\n🆘 /panic — Emergency help\n👪 /family — Link trusted person\n📰 /digest — Weekly scam digest\n🚨 /emergency — Urgent steps\n🛡 /safety — Safety rules\n🌐 /lang — Change language\n\n💡 You can also just send a message — I'll check it.",
+    ru: "Как пользоваться ботом\n\nЧтобы проверить сообщение, просто пришлите его сюда — команда не нужна.\n\nЕсли звонят прямо сейчас: /call\nЕсли уже назвали код, установили приложение или перевели деньги: /panic или /emergency\n\nПроверки: /check — одно сообщение, /conversation — несколько из одной переписки.\nПомощь: /family — подключить близкого, /report — сообщить о случае, /appeal — попросить исправить запись.\nПрактика и справка: /trainer, /digest, /safety.\n\n/start или /menu — главное меню. /lang — сменить язык.",
+    uz: "Botdan qanday foydalanish kerak\n\nXabarni tekshirish uchun uni shu yerga yuboring — buyruq shart emas.\n\nHozir qo‘ng‘iroq qilishyaptimi? /call\nKod aytdingizmi, ilova o‘rnatdingizmi yoki pul yubordingizmi? /panic yoki /emergency\n\nTekshirish: /check — bitta xabar, /conversation — bitta yozishmadan bir nechta xabar.\nYordam: /family — yaqin kishini ulash, /report — hodisa haqida xabar berish, /appeal — xato yozuvni tuzatishni so‘rash.\nMashq va ma’lumot: /trainer, /digest, /safety.\n\n/start yoki /menu — asosiy menyu. /lang — tilni almashtirish.",
+    en: "How to use the bot\n\nTo check a message, send it here. No command needed.\n\nSomeone calling now? /call\nAlready shared a code, installed an app or sent money? /panic or /emergency\n\nChecks: /check for one message, /conversation for several from one chat.\nHelp: /family to connect someone you trust, /report to report an incident, /appeal to request a correction.\nPractice and guides: /trainer, /digest, /safety.\n\n/start or /menu opens the menu. /lang changes the language.",
   },
 
   appeal_help: {
-    ru: "🧾 Исправить запись\n\nЭто не новая жалоба на мошенника. Используйте эту форму, если ваш номер, Telegram-аккаунт, ссылка или APK уже получили публичную метку Ishonch Guard и вы считаете, что запись ошибочная или устарела.\n\nДля нового случая нажмите «Сообщить о случае». Для исправления откройте форму и коротко объясните, почему запись нужно пересмотреть.\n\nНе отправляйте SMS-коды, PIN, CVV, пароли, seed-фразы или фото документов.",
-    uz: "🧾 Yozuvni tuzatish\n\nBu yangi firibgarlik shikoyati emas. Raqamingiz, Telegram akkauntingiz, havolangiz yoki APK havolangiz Ishonch Guard'da ommaviy belgi olgan bo'lsa va yozuv xato yoki eskirgan deb hisoblasangiz, shu formadan foydalaning.\n\nYangi holat uchun «Hodisa haqida xabar berish»ni bosing. Tuzatish uchun formani oching va nega yozuv qayta ko'rilishi kerakligini qisqa yozing.\n\nSMS-kod, PIN, CVV, parol, seed-fraza yoki hujjat fotosini yubormang.",
-    en: "🧾 Correct a record\n\nThis is not a new scam report. Use this form only if your number, Telegram account, link, or APK URL already has a public Ishonch Guard label and you believe the record is wrong or outdated.\n\nFor a new incident, tap “Report an incident”. To correct a record, open the form and briefly explain why it should be reviewed.\n\nDo not send SMS codes, PINs, CVVs, passwords, seed phrases, or document photos.",
+    ru: "Исправить запись\n\nЭто не новая жалоба на мошенника. Используйте эту форму, если ваш номер, Telegram-аккаунт, ссылка или APK уже получили публичную метку Ishonch Guard и вы считаете, что запись ошибочная или устарела.\n\nДля нового случая нажмите «Сообщить случай». Для исправления откройте форму и коротко объясните, почему запись нужно пересмотреть.\n\nНе отправляйте SMS-коды, PIN, CVV, пароли, seed-фразы или фото документов.",
+    uz: "Yozuvni tuzatish\n\nBu yangi firibgarlik shikoyati emas. Raqamingiz, Telegram akkauntingiz, havolangiz yoki APK havolangiz Ishonch Guard'da ommaviy belgi olgan bo'lsa va yozuv xato yoki eskirgan deb hisoblasangiz, shu formadan foydalaning.\n\nYangi holat uchun «Holatni yuborish»ni bosing. Tuzatish uchun formani oching va nega yozuv qayta ko'rilishi kerakligini qisqa yozing.\n\nSMS-kod, PIN, CVV, parol, seed-fraza yoki hujjat fotosini yubormang.",
+    en: "Correct a record\n\nThis is not a new scam report. Use this form only if your number, Telegram account, link, or APK URL already has a public Ishonch Guard label and you believe the record is wrong or outdated.\n\nFor a new incident, tap “Report case”. To correct a record, open the form and briefly explain why it should be reviewed.\n\nDo not send SMS codes, PINs, CVVs, passwords, seed phrases, or document photos.",
   },
   btn_open_appeal: {
-    ru: "🧾 Открыть форму исправления",
-    uz: "🧾 Tuzatish formasini ochish",
-    en: "🧾 Open correction form",
+    ru: "Открыть форму исправления",
+    uz: "Tuzatish formasini ochish",
+    en: "Open correction form",
   },
 
   // ── Meta-intent answers: questions TO the bot, not scam content ───────────
@@ -137,9 +149,9 @@ export const bot_dict: BotDict = {
     en: "I look for concrete risk signs: asking for an SMS code, PIN, CVV, or password; installing an APK; opening a suspicious link; transferring money; pressure and urgency; impersonating a bank or government agency.\n\nIf those signs are missing, I say “not enough data.” Even an official-looking caller ID can be spoofed, so when in doubt, call back yourself.",
   },
   meta_why_failed: {
-    ru: "Иногда изображение не удаётся прочитать надёжно: текст размытый, мелкий, закрыт бликами, QR-код слишком маленький или в кадре много лишнего. Я лучше скажу честно, чем буду выдумывать угрозу.\n\nЧто поможет: отправьте текст из SMS/чата вручную, ссылку из QR или коротко напишите, что вас просят сделать.",
-    uz: "Ba'zan rasmni ishonchli o'qib bo'lmaydi: matn xira, juda kichik, yorug'lik tushgan, QR-kod kichkina yoki kadrda ortiqcha narsa ko'p. Men xavfni o'ylab topgandan ko'ra, buni ochiq aytganim yaxshiroq.\n\nYordam beradigan narsa: SMS/chat matnini qo'lda yuboring, QR havolasini kiriting yoki sizdan nima so'ralganini qisqa yozing.",
-    en: "Sometimes an image cannot be read reliably: the text is blurry, tiny, covered by glare, the QR is too small, or there is too much extra content in the frame. I would rather say that honestly than invent a threat.\n\nWhat helps: paste the SMS/chat text, send the QR link, or briefly write what you are being asked to do.",
+    ru: "Не могу разобрать текст или QR-код на снимке. Напишите, что вас попросили сделать, или пришлите снимок покрупнее. Спрячьте коды, пароли и номер карты. Открывать QR-ссылку не нужно.",
+    uz: "Suratdagi matn yoki QR-kodni o‘qiy olmadim. Sizdan nima so‘rashganini yozing yoki yirikroq surat yuboring. Kodlar, parollar va karta raqamini berkitib qo‘ying. QR-koddagi havolani ochish shart emas.",
+    en: "I can’t read the text or QR code in the picture. Tell me what they asked you to do or send a closer picture. Cover any codes, passwords and card numbers. You don’t need to open the QR link.",
   },
   meta_explain_risk: {
     ru: "Уровни риска простые: «безопасно» — опасных признаков не найдено; «недостаточно данных» — мало контекста; «требуется осторожность» — есть подозрительные признаки; «высокий риск» — есть сильные признаки обмана.\n\nЭто подсказка, а не юридический приговор. Если просят код, пароль, APK или деньги — не выполняйте просьбу и проверьте её через официальный канал.",
@@ -192,16 +204,16 @@ export const bot_dict: BotDict = {
     en: "That is outside what I handle — I focus on scams and digital safety. If a link, call, message, or request for money concerns you, send it here.",
   },
   meta_help: {
-    ru: "Я рядом. Отправьте номер, username, ссылку, текст подозрительного сообщения или скриншот — я проверю. Если вы уже сообщили код, установили приложение или перевели деньги, нажмите /panic.\n\nПолезные команды: /check — проверка, /report — сообщить о случае, /family — подключить близкого, /safety — правила безопасности, /lang — язык.",
-    uz: "Men yordam beraman. Raqam, username, havola, shubhali xabar matni yoki skrinshot yuboring — tekshiraman. Agar kod yuborgan, ilova o'rnatgan yoki pul o'tkazgan bo'lsangiz, /panic ni bosing.\n\nFoydali buyruqlar: /check — tekshirish, /report — holat haqida xabar berish, /family — yaqin insonni ulash, /safety — xavfsizlik qoidalari, /lang — til.",
-    en: "I am here to help. Send a number, username, link, suspicious message text, or screenshot — I will check it. If you already sent a code, installed an app, or transferred money, use /panic.\n\nUseful commands: /check — check, /report — report a case, /family — link trusted person, /safety — safety rules, /lang — language.",
+    ru: "Отправьте номер, username, ссылку, текст подозрительного сообщения или скриншот — я проверю. Если вы уже сообщили код, установили приложение или перевели деньги, нажмите /panic.\n\nПолезные команды: /check — проверка, /report — сообщить о случае, /family — подключить близкого, /safety — правила безопасности, /lang — язык.",
+    uz: "Raqam, username, havola, shubhali xabar matni yoki skrinshot yuboring — tekshiraman. Agar kod yuborgan, ilova o'rnatgan yoki pul o'tkazgan bo'lsangiz, /panic ni bosing.\n\nFoydali buyruqlar: /check — tekshirish, /report — holat haqida xabar berish, /family — yaqin insonni ulash, /safety — xavfsizlik qoidalari, /lang — til.",
+    en: "Send a number, username, link, suspicious message text, or screenshot — I will check it. If you already sent a code, installed an app, or transferred money, use /panic.\n\nUseful commands: /check — check, /report — report a case, /family — link trusted person, /safety — safety rules, /lang — language.",
   },
 
   // ── /safety: basic safety rules + scope reminder (R3.2, R3.3) ─────────────
   safety: {
-    ru: "🛡 Правила безопасности\n━━━━━━━━━━━━━━━━━━━━\n\n❌ Никому не сообщайте OTP/SMS-код, PIN, CVV или пароль\n❌ Не устанавливайте APK по ссылкам из сообщений\n❌ Не переводите деньги на «безопасный счёт»\n❌ Не сканируйте чужие QR-коды «для входа»\n\n✅ Сомневаетесь — положите трубку\n✅ Перезвоните в банк по номеру с карты\n✅ Проверьте номер/ссылку через этого бота\n\n🔒 Я анализирую только то, что вы сами присылаете. Я не читаю ваши чаты.",
-    uz: "🛡 Xavfsizlik qoidalari\n━━━━━━━━━━━━━━━━━━━━\n\n❌ Hech kimga OTP/SMS-kod, PIN, CVV yoki parolni aytmang\n❌ Xabardagi havolalar orqali APK o‘rnatmang\n❌ «Xavfsiz hisob»ga pul o‘tkazmang\n❌ Begona QR-kodlarni skanerlamang\n\n✅ Shubha qilsangiz — go‘shakni qo‘ying\n✅ Bankka karta orqasidagi raqam orqali qo‘ng‘iroq qiling\n✅ Raqam/havolani shu bot orqali tekshiring\n\n🔒 Men faqat o‘zingiz yuborgan ma‘lumotni tahlil qilaman. Chatlaringizni o‘qimayman.",
-    en: "🛡 Safety Rules\n━━━━━━━━━━━━━━━━━━━━\n\n❌ Never share OTP/SMS codes, PIN, CVV or passwords\n❌ Don't install APKs from message links\n❌ Don't transfer money to a 'safe account'\n❌ Don't scan someone else's QR codes\n\n✅ If in doubt — hang up\n✅ Call your bank using the number on your card\n✅ Check the number/link with this bot\n\n🔒 I only analyze what you send me. I don't read your chats.",
+    ru: "Правила безопасности\n\nСомневаетесь — положите трубку и позвоните в банк сами по номеру на обороте карты.\n\nНикогда не делайте:\n• Не называйте SMS-код, PIN, CVV или пароль.\n• Не устанавливайте APK по ссылкам из сообщений.\n• Не переводите деньги на «безопасный счёт».\n• Не сканируйте чужие QR-коды для входа.\n\nВсегда безопасно:\n• Завершить звонок, если вас торопят или пугают.\n• Проверить номер, ссылку или текст через этого бота.\n\nЯ анализирую только то, что вы присылаете. Я не читаю ваши чаты.",
+    uz: "Xavfsizlik qoidalari\n\nShubhalansangiz — go‘shakni qo‘ying va kartaning orqa tomonidagi raqam orqali bankka o‘zingiz qo‘ng‘iroq qiling.\n\nHech qachon qilmang:\n• SMS-kod, PIN, CVV yoki parolni aytmang.\n• Xabardagi havolalar orqali APK o‘rnatmang.\n• «Xavfsiz hisob»ga pul o‘tkazmang.\n• Kirish uchun begona QR-kodlarni skanerlamang.\n\nHar doim xavfsiz:\n• Shoshirishsa yoki qo‘rqitishsa, qo‘ng‘iroqni tugatish.\n• Raqam, havola yoki matnni shu bot orqali tekshirish.\n\nMen faqat o‘zingiz yuborgan ma’lumotni tahlil qilaman. Chatlaringizni o‘qimayman.",
+    en: "Safety rules\n\nWhen in doubt — hang up and call your bank yourself using the number on the back of your card.\n\nNever do:\n• Never share an SMS code, PIN, CVV, or password.\n• Never install APKs from message links.\n• Never transfer money to a “safe account”.\n• Never scan someone else’s QR codes to log in.\n\nAlways safe:\n• End the call if anyone rushes or pressures you.\n• Check a number, link, or message with this bot.\n\nI only analyze what you send me. I don’t read your chats.",
   },
 
   // ── /emergency: numbered checklist (R20.1, R20.2, R20.5) ──────────────────
@@ -218,9 +230,9 @@ export const bot_dict: BotDict = {
     en: "What should I send to moderation? Send a phone number, Telegram username, or link. If there is no concrete contact, tap “No number/link”.",
   },
   report_ask_description: {
-    ru: "Опишите в 1-2 фразах: что произошло и что просили сделать — код, пароль, карту, перевод, APK или переход по ссылке. Скриншот можно отправить: я добавлю только безопасное краткое описание.",
-    uz: "1-2 jumlada yozing: nima bo'ldi va nima so'rashdi — kod, parol, karta, pul o'tkazish, APK yoki havolaga o'tish. Skrinshot yuborishingiz mumkin: men faqat xavfsiz qisqa tavsif qo'shaman.",
-    en: "Describe in 1-2 sentences what happened and what they asked for — a code, password, card, transfer, APK, or link. You may send a screenshot: I will add only a safe short summary.",
+    ru: "Опишите в 1–2 фразах, что у вас просили. Например: «Просили код из SMS». Сам код, пароль или полный номер карты не присылайте. Если отправляете скриншот, сначала закройте эти данные.",
+    uz: "Sizdan nima so‘rashganini 1–2 jumlada yozing. Masalan: «SMS-kodni so‘rashdi». Kodning o‘zini, parolni yoki to‘liq karta raqamini yubormang. Skrinshotda ham bu ma’lumotlarni yoping.",
+    en: "In 1–2 sentences, say what they asked for. For example: “They asked for an SMS code.” Don’t send the code itself, passwords or full card numbers. Cover them in any screenshot.",
   },
   report_ask_scam_type: {
     ru: "Если знаете тип схемы, напишите коротко: фейковый банк, OTP, кредит, доставка, инвестиции. Если не уверены — нажмите «Пропустить».",
@@ -233,9 +245,19 @@ export const bot_dict: BotDict = {
     en: "City or region? This is optional — you can tap “Skip”.",
   },
   report_ask_amount: {
-    ru: "Был ли денежный ущерб? Если да — напишите сумму в UZS. Если денег не потеряли, нажмите «Пропустить» или напишите «нет».",
-    uz: "Pul yo'qotildimi? Ha bo'lsa — UZS miqdorini yozing. Pul yo'qotilmagan bo'lsa, «O'tkazib yuborish» tugmasini bosing yoki «yo'q» deb yozing.",
-    en: "Was any money lost? If yes, enter the amount in UZS. If no money was lost, tap “Skip” or type “no”.",
+    ru: "Если потеряли деньги, укажите сумму в сумах. Если потерь не было, напишите «нет». Если не хотите указывать сумму, нажмите «Пропустить».",
+    uz: "Pul yo‘qotgan bo‘lsangiz, summani so‘mda yozing. Pul yo‘qotmagan bo‘lsangiz, «yo‘q» deb yozing. Summani ko‘rsatishni istamasangiz, «O‘tkazib yuborish» tugmasini bosing.",
+    en: "If you lost money, enter the amount in UZS. If you lost nothing, type “no”. If you prefer not to give an amount, tap “Skip”.",
+  },
+  report_amount_invalid: {
+    ru: "Не могу однозначно прочитать сумму. Введите одну сумму в целых сумах, например 12 500. Если потерь не было, напишите «нет». Чтобы не указывать сумму, отправьте «-».",
+    uz: "Summani aniq tushunmadim. Bitta summani butun so‘mda yozing, masalan 12 500. Pul yo‘qotmagan bo‘lsangiz, «yo‘q» deb yozing. Summani ko‘rsatmaslik uchun «-» yuboring.",
+    en: "I couldn’t read the amount unambiguously. Enter one amount in whole UZS, for example 12 500. Type “no” if you lost nothing, or send “-” to leave the amount unspecified.",
+  },
+  report_review_reopen: {
+    ru: "Черновик сохранён. Сигнал не отправлен. Чтобы снова открыть подтверждение с рабочими кнопками, отправьте «+».",
+    uz: "Qoralama saqlandi. Xabar yuborilmadi. Tasdiqlash tugmalarini qayta ochish uchun «+» yuboring.",
+    en: "Your draft is saved. No report was sent. Send “+” to reopen the confirmation buttons.",
   },
   report_skip_hint: {
     ru: "Это поле необязательное. Чтобы пропустить, отправьте «-» или нажмите «Пропустить».",
@@ -246,6 +268,33 @@ export const bot_dict: BotDict = {
     ru: "Эта кнопка относится к старому шагу жалобы и больше не действует. Используйте кнопку в последнем сообщении бота или начните заново через /report.",
     uz: "Bu tugma shikoyatning eski bosqichiga tegishli va endi ishlamaydi. Botning eng so'nggi xabaridagi tugmadan foydalaning yoki /report orqali qayta boshlang.",
     en: "This button belongs to an older report step and no longer works. Use the button in the bot's latest message or restart with /report.",
+  },
+  btn_report_send: {
+    ru: "Отправить сигнал",
+    uz: "Xabarni yuborish",
+    en: "Send report",
+  },
+  report_review_title: {
+    ru: "Проверьте сигнал перед отправкой",
+    uz: "Yuborishdan oldin xabarni tekshiring",
+    en: "Review your report",
+  },
+  report_review_description: { ru: "Описание", uz: "Tavsif", en: "Description" },
+  report_review_loss: { ru: "Ущерб", uz: "Zarar", en: "Loss" },
+  report_review_pending: {
+    ru: "Сигнал ещё не отправлен.",
+    uz: "Xabar hali yuborilmadi.",
+    en: "Your report has not been sent.",
+  },
+  report_amount_unspecified: {
+    ru: "не указано",
+    uz: "ko‘rsatilmagan",
+    en: "not specified",
+  },
+  report_cancelled: {
+    ru: "Сигнал отменён. Модератору ничего не отправлено.",
+    uz: "Xabar bekor qilindi. Moderatorga hech narsa yuborilmadi.",
+    en: "Report cancelled. Nothing was sent to the moderator.",
   },
 
   // ── /report validation messages (R6.5, R6.6) ──────────────────────────────
@@ -346,6 +395,11 @@ export const bot_dict: BotDict = {
     uz: "Rozilikni xavfsiz saqlab bo‘lmadi, shuning uchun tashqi tahlilni ishga tushirmayman. Keyinroq urinib ko‘ring yoki tozalangan matn yuboring.",
     en: "I could not safely save permission, so I will not start external processing. Try later or send redacted text.",
   },
+  media_image_provider_consent_unsupported: {
+    ru: "Не удалось безопасно сохранить разрешение, поэтому скриншот не обрабатываю. Пришлите текст сообщения без SMS-кодов, паролей и полного номера карты.",
+    uz: "Rozilikni xavfsiz saqlab bo‘lmadi, shuning uchun skrinshotni qayta ishlamayman. Xabar matnini SMS-kod, parol va to‘liq karta raqamisiz yuboring.",
+    en: "I could not safely save permission, so I will not process this screenshot. Send the message text without SMS codes, passwords, or full card numbers.",
+  },
 
   // ── Rate limit (R10.2) — {seconds} placeholder filled via bt(..., { seconds }) ─
   rate_limited: {
@@ -354,9 +408,9 @@ export const bot_dict: BotDict = {
     en: "Too many requests. Please wait {seconds} sec. and try again.",
   },
   voice_stt_limit_reached: {
-    ru: "🎧 Лимит распознавания голосовых на сегодня закончился. Это защита от спама и лишних расходов.\n\nЯ всё равно рядом: напишите коротко, что обещают и что просят сделать, или нажмите «Помощь сейчас», если вы уже отправили код, перевели деньги, установили приложение или вам звонят.",
-    uz: "🎧 Bugungi ovozli xabarlarni tanish limiti tugadi. Bu spam va ortiqcha xarajatlardan himoya.\n\nMen baribir yoningizdaman: qisqa yozing, nima va'da qilishdi va nima so'rashyapti, yoki kod yuborgan, pul o'tkazgan, ilova o'rnatgan yoki hozir qo'ng'iroqda bo'lsangiz «Hozir yordam»ni bosing.",
-    en: "🎧 Today's voice transcription limit is used up. This protects the bot from spam and extra costs.\n\nI am still here: briefly type what they promise and what they ask you to do, or tap “Help now” if you already sent a code, transferred money, installed an app, or are on a call.",
+    ru: "Сегодня лимит голосовых исчерпан. Напишите, что у вас попросили. Если звонок ещё идёт, откройте /call. Если уже назвали код, установили приложение или перевели деньги — /panic.",
+    uz: "Bugun ovozli xabarlar limiti tugadi. Sizdan nima so‘rashganini yozing. Hali telefonda gaplashayotgan bo‘lsangiz, /call ni oching. Kodni aytgan, ilova o‘rnatgan yoki pul o‘tkazgan bo‘lsangiz — /panic.",
+    en: "Today’s voice message limit has been reached. Please type what they asked you to do. If you’re still on the call, open /call. If you shared a code, installed an app or sent money, open /panic.",
   },
 
   // ── Input length (R4.10) ──────────────────────────────────────────────────
@@ -398,14 +452,14 @@ export const bot_dict: BotDict = {
     en: "I recognized the voice, but there is too little text for a fair check.\n\nTap “Correct text” or send one message: what they promise and what they ask you to do.\n\nIf you already sent a code, installed an APK, or are on a call right now, tap “Emergency steps”.",
   },
   voice_negated_done_ack: {
-    ru: "Хорошо. Главное — не отправляйте SMS-код, PIN, CVV, пароль или данные карты.\n\nЕсли вас просят назвать код, подтвердить вход, перевод или операцию по карте — завершите разговор и проверьте только через официальное приложение, сайт или сохранённый номер банка.\n\nЕсли вы всё-таки уже отправили код или ввели данные — нажмите «Что делать срочно».",
-    uz: "Yaxshi. Eng muhimi — SMS-kod, PIN, CVV, parol yoki karta ma'lumotlarini yubormang.\n\nAgar kod aytish, kirishni tasdiqlash, pul o'tkazish yoki karta operatsiyasini tasdiqlashni so'rashsa — suhbatni tugating va faqat rasmiy ilova, sayt yoki bankning saqlangan raqami orqali tekshiring.\n\nAgar kodni yuborgan yoki ma'lumot kiritgan bo'lsangiz — «Shoshilinch qadamlar»ni bosing.",
-    en: "Good. The main thing is: do not send an SMS code, PIN, CVV, password, or card details.\n\nIf they ask you to say a code, confirm a login, transfer, or card operation, end the conversation and verify only through the official app, website, or saved bank number.\n\nIf you already sent the code or entered details, tap “Emergency steps”.",
+    ru: "Не называйте SMS-код, PIN, CVV или пароль. Если сомневаетесь, кто звонил, положите трубку и сами наберите номер с оборота карты. Если вы уже назвали код или ввели данные карты, нажмите «Срочная помощь».",
+    uz: "SMS-kod, PIN, CVV yoki parolni aytmang. Kim qo‘ng‘iroq qilganiga ishonchingiz komil bo‘lmasa, suhbatni tugating va kartaning orqasidagi raqamni o‘zingiz tering. Kod yoki karta ma’lumotlarini bergan bo‘lsangiz, «Shoshilinch yordam»ni bosing.",
+    en: "Don’t share an SMS code, PIN, CVV or password. If you’re unsure who called, hang up and dial the number on your card yourself. If you already shared a code or entered card details, tap “Urgent help”.",
   },
   voice_correct_button: {
-    ru: "✏️ Исправить текст",
-    uz: "✏️ Matnni tuzatish",
-    en: "✏️ Correct text",
+    ru: "Исправить текст",
+    uz: "Matnni tuzatish",
+    en: "Correct text",
   },
   voice_correction_prompt: {
     ru: "Пришлите исправленный текст голосового одним сообщением. Я проверю уже его, без повторного распознавания голоса.",
@@ -413,14 +467,14 @@ export const bot_dict: BotDict = {
     en: "Send the corrected voice transcript as one message. I will check that text without transcribing the voice again.",
   },
   ocr_failed: {
-    ru: "Я не смог надёжно прочитать текст или QR на картинке. Я не буду угадывать риск по размытому кадру.\n\nВыберите ниже, на что это похоже, или пришлите: текст из SMS/чата, ссылку из QR, крупный скрин нужного места.",
-    uz: "Rasmdagi matn yoki QRni ishonchli o‘qiy olmadim. Xira kadr bo‘yicha xavfni taxmin qilmayman.\n\nQuyida nimaga o‘xshashini tanlang yoki yuboring: SMS/chat matni, QR havolasi, kerakli joyning yaqinroq skrinshoti.",
-    en: "I could not reliably read the text or QR in the image. I will not guess risk from a blurry frame.\n\nTap what it looks like below, or send: the SMS/chat text, the QR link, or a closer screenshot of the important part.",
+    ru: "Не могу прочитать текст или QR-код на снимке. Выберите подходящий вариант ниже или напишите, что вас попросили сделать. Сам код, пароль и номер карты не присылайте. Открывать ссылку не нужно.",
+    uz: "Suratdagi matn yoki QR-kodni o‘qiy olmadim. Pastdan mos javobni tanlang yoki sizdan nima so‘rashganini yozing. Kod, parol va karta raqamini yubormang. Havolani ochish shart emas.",
+    en: "I can’t read the text or QR code. Pick an option below or tell me what they asked you to do. Leave out any codes, passwords and card numbers. You don’t need to open the link.",
   },
   ocr_failed_repeat: {
-    ru: "Ещё одно изображение, но текст или QR всё ещё не читаются.\n\nВыберите тип ниже или пришлите крупный скрин: QR, username, реквизиты, ссылку или обещание выгоды.",
-    uz: "Yana bir rasm oldim, lekin matn yoki QR hali ham yetarlicha aniq o‘qilmadi.\n\nQuyida sxema turini tanlang yoki QR, username, rekvizit, havola yoki foyda va’dasi ko‘ringan yaqinroq skrin yuboring.",
-    en: "I received another image, but the text or QR is still not readable enough.\n\nTap the scheme type below, or send a closer screenshot showing the QR, username, payment details, link, or promised benefit.",
+    ru: "На новом снимке текст или QR-код тоже не читается. Можно обойтись без фото: выберите вариант ниже или своими словами напишите, чего от вас хотят. Без кодов, паролей и номера карты.",
+    uz: "Yangi suratda ham matn yoki QR-kod o‘qilmadi. Boshqa surat shart emas: pastdan javobni tanlang yoki sizdan nima so‘rashganini yozing. Kod, parol va karta raqamini yubormang.",
+    en: "I still can’t read the text or QR code. No need to send another photo: choose an option below or tell me in your own words what they want you to do. Leave out codes, passwords and card numbers.",
   },
   multiple_images: {
     ru: "За один раз я обрабатываю одно изображение. Проверяю первое из присланных.",
@@ -472,39 +526,39 @@ export const bot_dict: BotDict = {
     en: "📸 How to send a video for checking\n\nI can check the visible preview frame, but not the whole clip. For a more precise result:\n• pause the video and send a screenshot frame with a QR, username, link, payment details, or income promise;\n• copy the link from the description, comment, or button under the video;\n• briefly write what they promise and what they ask you to do: pay, subscribe, enter a code/card, or install an app;\n• if it is speech, send a short voice/audio message up to 60 seconds separately.\n\nBefore checking, do not pay for predictions, VIP access, crypto income, or enter codes/card data.",
   },
   btn_image_triage_gift: {
-    ru: "🎁 NFT/Stars/подарок",
-    uz: "🎁 NFT/Stars/sovg'a",
-    en: "🎁 NFT/Stars/gift",
+    ru: "NFT/Stars/подарок",
+    uz: "NFT/Stars/sovg'a",
+    en: "NFT/Stars/gift",
   },
   btn_image_triage_casino: {
-    ru: "🎰 Казино/фриспины",
-    uz: "🎰 Kazino/frispin",
-    en: "🎰 Casino/free spins",
+    ru: "Казино/фриспины",
+    uz: "Kazino/frispin",
+    en: "Casino/free spins",
   },
   btn_image_triage_wallet: {
-    ru: "💼 TON/Wallet",
-    uz: "💼 TON/Hamyon",
-    en: "💼 TON/Wallet",
+    ru: "TON/Wallet",
+    uz: "TON/Hamyon",
+    en: "TON/Wallet",
   },
   btn_image_triage_bank: {
-    ru: "🏦 Банк/код",
-    uz: "🏦 Bank/kod",
-    en: "🏦 Bank/code",
+    ru: "Банк/код",
+    uz: "Bank/kod",
+    en: "Bank/code",
   },
   btn_image_triage_telegram_account: {
-    ru: "🔐 Telegram аккаунт",
-    uz: "🔐 Telegram akkaunt",
-    en: "🔐 Telegram account",
+    ru: "Telegram аккаунт",
+    uz: "Telegram akkaunt",
+    en: "Telegram account",
   },
   btn_image_triage_telegram_profile: {
-    ru: "👤 Профиль/чат",
-    uz: "👤 Profil/chat",
-    en: "👤 Profile/chat",
+    ru: "Профиль/чат",
+    uz: "Profil/chat",
+    en: "Profile/chat",
   },
   btn_image_triage_qr_menu: {
-    ru: "🍽 Меню/QR",
-    uz: "🍽 Menyu/QR",
-    en: "🍽 Menu/QR",
+    ru: "Меню/QR",
+    uz: "Menyu/QR",
+    en: "Menu/QR",
   },
   image_triage_gift: {
     ru: "🎁 Подарок, NFT, Stars или розыгрыш\n\nПриманка: подарок, бонус или шанс выиграть. Риск начинается, если дальше просят капчу, реакции, wallet, комиссию или код.\n\nБезопасный шаг: ничего не вводите и не подключайте. Пришлите ссылку или скрин следующего экрана.",
@@ -565,19 +619,19 @@ export const bot_dict: BotDict = {
 
   // ── Inline button labels (R1.1, R4.6, R20.3, R6.3) ────────────────────────
   btn_report: {
-    ru: "📢 Сообщить",
-    uz: "📢 Xabar berish",
-    en: "📢 Report",
+    ru: "Сообщить",
+    uz: "Xabar berish",
+    en: "Report",
   },
   btn_check_another: {
-    ru: "🔎 Новая проверка",
-    uz: "🔎 Yangi tekshiruv",
-    en: "🔎 New check",
+    ru: "Новая проверка",
+    uz: "Yangi tekshiruv",
+    en: "New check",
   },
   btn_conversation_analyze: {
-    ru: "🧵 Анализировать",
-    uz: "🧵 Tahlil qilish",
-    en: "🧵 Analyze",
+    ru: "Анализировать",
+    uz: "Tahlil qilish",
+    en: "Analyze",
   },
   btn_conversation_cancel: {
     ru: "Отмена",
@@ -585,19 +639,19 @@ export const bot_dict: BotDict = {
     en: "Cancel",
   },
   btn_media_provider_consent_image: {
-    ru: "Разрешить анализ одного изображения",
-    uz: "Bitta rasm tahliliga ruxsat berish",
-    en: "Allow analysis of one image",
+    ru: "Разрешить: одно фото",
+    uz: "Ruxsat: bitta rasm",
+    en: "Allow one image",
   },
   btn_media_provider_consent_report_image: {
-    ru: "Разрешить анализ одного скриншота",
-    uz: "Bitta skrinshot tahliliga ruxsat berish",
-    en: "Allow analysis of one screenshot",
+    ru: "Разрешить: один скриншот",
+    uz: "Ruxsat: bitta skrinshot",
+    en: "Allow one screenshot",
   },
   btn_media_provider_consent_voice: {
-    ru: "Разрешить распознавание одного голосового",
-    uz: "Bitta ovozli xabarni tanishga ruxsat berish",
-    en: "Allow one voice transcription",
+    ru: "Разрешить: одно голосовое",
+    uz: "Ruxsat: bitta ovozli xabar",
+    en: "Allow one voice message",
   },
   btn_media_provider_consent_cancel: {
     ru: "Отмена — отправлю текст",
@@ -605,14 +659,14 @@ export const bot_dict: BotDict = {
     en: "Cancel — I will send text",
   },
   btn_emergency: {
-    ru: "🆘 Что делать срочно",
-    uz: "🆘 Shoshilinch qadamlar",
-    en: "🆘 Emergency steps",
+    ru: "Срочная помощь",
+    uz: "Shoshilinch yordam",
+    en: "Urgent help",
   },
   btn_skip: {
-    ru: "⏭ Пропустить",
+    ru: "Пропустить",
     uz: "O‘tkazib yuborish",
-    en: "⏭ Skip",
+    en: "Skip",
   },
   btn_report_no_value: {
     ru: "Нет номера/ссылки",
@@ -625,9 +679,9 @@ export const bot_dict: BotDict = {
     en: "Retry submit",
   },
   btn_media_tips: {
-    ru: "📸 Что прислать?",
-    uz: "📸 Nima yuborish?",
-    en: "📸 What to send?",
+    ru: "Что прислать?",
+    uz: "Nima yuborish?",
+    en: "What to send?",
   },
   // Language buttons keep the language’s own name in every locale (like LANGS in i18n.ts).
   btn_lang_ru: {
@@ -678,16 +732,16 @@ export const bot_dict: BotDict = {
     en: "🚨 Number resembles an official contact ({org}), but the message contains dangerous signals. Even an official number on screen can be spoofed. Do not follow the instructions — contact the organization yourself.",
   },
 
-  // ── Quick action buttons (welcome screen) ─────────────────────────────────
+  // ── Quick action buttons (welcome screen & «More sections» submenu) ───────
   btn_quick_check: {
-    ru: "Проверить новое",
-    uz: "Yangi tekshiruv",
-    en: "New check",
+    ru: "Проверить сообщение",
+    uz: "Xabarni tekshirish",
+    en: "Check a message",
   },
   btn_quick_conversation: {
-    ru: "Вся переписка",
-    uz: "Butun yozishma",
-    en: "Whole chat",
+    ru: "Разбор переписки",
+    uz: "Yozishma tahlili",
+    en: "Check a chat",
   },
   btn_quick_report: {
     ru: "Сообщить случай",
@@ -695,14 +749,24 @@ export const bot_dict: BotDict = {
     en: "Report case",
   },
   btn_quick_panic: {
-    ru: "Помощь сейчас",
-    uz: "Hozir yordam",
-    en: "Help now",
+    ru: "Срочная помощь",
+    uz: "Shoshilinch yordam",
+    en: "Urgent help",
   },
   btn_live_call_now: {
-    ru: "МНЕ ЗВОНЯТ СЕЙЧАС",
-    uz: "HOZIR QO'NG'IROQ",
-    en: "CALLING ME NOW",
+    ru: "Мне сейчас звонят",
+    uz: "Hozir qo‘ng‘iroq qilishyapti",
+    en: "Someone is calling me now",
+  },
+  btn_more_sections: {
+    ru: "Все разделы",
+    uz: "Barcha bo‘limlar",
+    en: "All sections",
+  },
+  btn_menu_back: {
+    ru: "← Назад",
+    uz: "← Orqaga",
+    en: "← Back",
   },
   btn_quick_safety: {
     ru: "Правила",
@@ -710,14 +774,14 @@ export const bot_dict: BotDict = {
     en: "Safety",
   },
   btn_quick_lang: {
-    ru: "Язык",
-    uz: "Til",
-    en: "Language",
+    ru: "Язык / Til",
+    uz: "Til / Язык",
+    en: "Language / Til",
   },
   btn_quick_how: {
-    ru: "Как я решаю",
-    uz: "Qanday tekshiraman",
-    en: "How I decide",
+    ru: "Что умеет бот",
+    uz: "Bot nimalar qila oladi",
+    en: "What the bot can do",
   },
   btn_quick_digest: {
     ru: "Схемы недели",
@@ -752,9 +816,9 @@ export const bot_dict: BotDict = {
     en: "👪 Call someone trusted as a helper, not as a judge.\n\nRead or send them this:\n“Someone called claiming to be my bank/support and rushed me. I am worried. Please stay with me for 5 minutes and help me call the bank using an official number.”\n\nDo not forward SMS codes, PINs, CVVs, passwords, or card photos. You can show the chat without codes.",
   },
   btn_live_hangup: {
-    ru: "✅ Я положил трубку",
-    uz: "✅ Go'shakni qo'ydim",
-    en: "✅ I hung up",
+    ru: "Я положил трубку",
+    uz: "Go'shakni qo'ydim",
+    en: "I hung up",
   },
   btn_live_what_to_say: {
     ru: "\u{1F4AC} \u0427\u0442\u043E \u0441\u043A\u0430\u0437\u0430\u0442\u044C?",
@@ -767,43 +831,43 @@ export const bot_dict: BotDict = {
     en: "\u{1F4DE} Call the bank",
   },
   btn_live_sent_code: {
-    ru: "\u{1F4F1} \u042F \u0443\u0436\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u043B SMS-\u043A\u043E\u0434",
-    uz: "\u{1F4F1} SMS-kodni yubordim",
-    en: "\u{1F4F1} I already sent SMS code",
+    ru: "Передал код банка",
+    uz: "Bank kodini aytdim",
+    en: "Shared bank code",
   },
   btn_live_tell_family: {
-    ru: "\u{1F46A} \u041F\u043E\u0437\u0432\u0430\u0442\u044C \u0431\u043B\u0438\u0437\u043A\u043E\u0433\u043E",
-    uz: "\u{1F46A} Yaqinni chaqirish",
-    en: "\u{1F46A} Call someone trusted",
+    ru: "Позвать близкого",
+    uz: "Yaqinni chaqirish",
+    en: "Alert family",
   },
 
   // ── "Why" explanation button (Sprint 3.5) ─────────────────────────────────
   btn_why: {
-    ru: "❓ Почему так?",
-    uz: "❓ Nima uchun?",
-    en: "❓ Why?",
+    ru: "Почему так?",
+    uz: "Nima uchun?",
+    en: "Why?",
   },
   btn_explain_simple: {
-    ru: "👵 Простыми словами",
-    uz: "👵 Oddiy qilib",
-    en: "👵 Simple words",
+    ru: "Простыми словами",
+    uz: "Oddiy tilda",
+    en: "In plain language",
   },
   why_explanation: {
-    ru: "🧠 Как я проверяю\n\nЯ не угадываю и не называю людей мошенниками без оснований. Я ищу опасные признаки:\n\n1\uFE0F\u20E3 Просят SMS-код, PIN, CVV или пароль\n2\uFE0F\u20E3 Просят установить APK или «безопасное приложение»\n3\uFE0F\u20E3 Торопят, пугают или говорят «не кладите трубку»\n4\uFE0F\u20E3 Представляются банком, госорганом или службой поддержки\n5\uFE0F\u20E3 Просят перевести деньги, перейти по ссылке или подтвердить вход\n\nЕсли признаков мало, я попрошу больше контекста: что именно просят сделать, ссылку, номер, код, карту, перевод или скрин.\n\nВажно: даже если номер похож на официальный, его могут подменить. Лучше завершить разговор и перезвонить самому.\n\n🔒 Ваши данные не сохраняются в открытом виде.",
-    uz: "🧠 Qanday tekshiraman\n\nMen taxmin qilmayman va asossiz hech kimni firibgar deb aytmayman. Men xavfli belgilarni qidiraman:\n\n1\uFE0F\u20E3 SMS-kod, PIN, CVV yoki parol so'rashyapti\n2\uFE0F\u20E3 APK yoki «xavfsiz ilova» o'rnatishni aytishyapti\n3\uFE0F\u20E3 Shoshiltiradi, qo'rqitadi yoki «go'shakni qo'ymang» deydi\n4\uFE0F\u20E3 Bank, davlat idorasi yoki qo'llab-quvvatlash xizmati nomidan yozadi\n5\uFE0F\u20E3 Pul o'tkazish, havolaga kirish yoki loginni tasdiqlashni so'raydi\n\nBelgilar kam bo'lsa, men ko'proq kontekst so'rayman: aynan nima qilishni so'rashyapti, havola, raqam, kod, karta, o'tkazma yoki skrin.\n\nMuhim: raqam rasmiy ko'rinsa ham, uni soxtalashtirish mumkin. Suhbatni tugating va o'zingiz qayta qo'ng'iroq qiling.\n\n🔒 Ma'lumotlaringiz ochiq holda saqlanmaydi.",
-    en: '🧠 How I check\n\nI don\'t guess and I don\'t call people scammers without reason. I look for dangerous signs:\n\n1\uFE0F\u20E3 Asking for an SMS code, PIN, CVV or password\n2\uFE0F\u20E3 Asking you to install an APK or a "secure app"\n3\uFE0F\u20E3 Rushing you, scaring you, or saying "don\'t hang up"\n4\uFE0F\u20E3 Claiming to be a bank, government agency, or support team\n5\uFE0F\u20E3 Asking you to transfer money, open a link, or confirm a login\n\nIf there are not enough signs, I ask for more context: what exactly they want you to do, a link, number, code, card, transfer, or screenshot.\n\nImportant: even if a number looks official, it can be spoofed. Better to end the call and ring back yourself.\n\n🔒 Your data is not stored in plain form.',
+    ru: "Как я проверяю\n\nЯ не угадываю и не называю людей мошенниками без оснований. Я ищу конкретные признаки риска:\n\n1. Просят SMS-код, PIN, CVV или пароль.\n2. Просят установить APK или «безопасное приложение».\n3. Торопят, пугают или говорят «не кладите трубку».\n4. Представляются банком, госорганом или службой поддержки.\n5. Просят перевести деньги, перейти по ссылке или подтвердить вход.\n\nЕсли признаков мало, я попрошу больше контекста. Даже официальный номер на экране может быть подменён — при сомнении лучше завершить разговор и позвонить самому.\n\n🔒 Ваши данные не сохраняются в открытом виде.",
+    uz: "Qanday tekshiraman\n\nMen taxmin qilmayman va asossiz hech kimni firibgar deb aytmayman. Men aniq xavf belgilarini qidiraman:\n\n1. SMS-kod, PIN, CVV yoki parol so'rashyapti.\n2. APK yoki «xavfsiz ilova» o'rnatishni aytishyapti.\n3. Shoshiltiradi, qo'rqitadi yoki «go'shakni qo'ymang» deydi.\n4. Bank, davlat idorasi yoki qo'llab-quvvatlash xizmati nomidan yozadi.\n5. Pul o'tkazish, havolaga kirish yoki loginni tasdiqlashni so'raydi.\n\nBelgilar kam bo'lsa, men ko'proq kontekst so'rayman. Ekrandagi rasmiy raqam ham soxtalashtirilishi mumkin — shubhada suhbatni tugating va o'zingiz qo'ng'iroq qiling.\n\n🔒 Ma'lumotlaringiz ochiq holda saqlanmaydi.",
+    en: "How I check\n\nI don't guess and I don't call people scammers without reason. I look for concrete risk signs:\n\n1. Asking for an SMS code, PIN, CVV, or password.\n2. Asking you to install an APK or a “secure app”.\n3. Rushing you, scaring you, or saying “don't hang up”.\n4. Claiming to be a bank, government agency, or support team.\n5. Asking you to transfer money, open a link, or confirm a login.\n\nIf signs are scarce, I ask for more context. Even an official-looking caller ID can be spoofed — when in doubt, hang up and call back yourself.\n\n🔒 Your data is not stored in plain form.",
   },
 
   // ── Share advice + elder hints (Sprint 3.3 / 3.6) ────────────────────────
   btn_share_advice: {
-    ru: "\u{1F4E8} \u0422\u0435\u043A\u0441\u0442 \u0434\u043B\u044F \u0431\u043B\u0438\u0437\u043A\u043E\u0433\u043E",
-    uz: "\u{1F4E8} Yaqin uchun tayyor matn",
-    en: "\u{1F4E8} Text for trusted person",
+    ru: "Текст для близкого",
+    uz: "Yaqin uchun matn",
+    en: "Text for family",
   },
   share_advice_text: {
-    ru: "\u{1F6E1} \u0421\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435 \u043E\u0442 Ishonch Guard:\n\n\u0412\u0430\u043C \u043F\u0440\u0438\u0441\u043B\u0430\u043B\u0438 \u043F\u043E\u0434\u043E\u0437\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0435 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435. \u041F\u043E\u0436\u0430\u043B\u0443\u0439\u0441\u0442\u0430:\n\n\u274C \u041D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u044F\u0439\u0442\u0435 SMS-\u043A\u043E\u0434\u044B\n\u274C \u041D\u0435 \u0443\u0441\u0442\u0430\u043D\u0430\u0432\u043B\u0438\u0432\u0430\u0439\u0442\u0435 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F\n\u274C \u041D\u0435 \u043F\u0435\u0440\u0435\u0432\u043E\u0434\u0438\u0442\u0435 \u0434\u0435\u043D\u044C\u0433\u0438\n\n\u2705 \u041F\u043E\u043B\u043E\u0436\u0438\u0442\u0435 \u0442\u0440\u0443\u0431\u043A\u0443 \u0438 \u043F\u0435\u0440\u0435\u0437\u0432\u043E\u043D\u0438\u0442\u0435 \u0432 \u0431\u0430\u043D\u043A \u0441\u0430\u043C\u0438.\n\n\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C: @scamguard_bot",
-    uz: "\u{1F6E1} Ishonch Guard xabari:\n\nSizga shubhali xabar keldi. Iltimos:\n\n\u274C SMS-kodlarni yubormang\n\u274C Ilovalar o'rnatmang\n\u274C Pul o'tkazmang\n\n\u2705 Go'shakni qo'ying va bankka o'zingiz qo'ng'iroq qiling.\n\nTekshirish: @scamguard_bot",
-    en: "\u{1F6E1} Message from Ishonch Guard:\n\nYou received a suspicious message. Please:\n\n\u274C Don't send SMS codes\n\u274C Don't install apps\n\u274C Don't transfer money\n\n\u2705 Hang up and call the bank yourself.\n\nCheck: @scamguard_bot",
+    ru: "Сообщение от Ishonch Guard\n\nВам прислали подозрительное сообщение. Пожалуйста:\n• Не отправляйте SMS-коды\n• Не устанавливайте приложения\n• Не переводите деньги\n\nПоложите трубку и позвоните в банк сами по номеру с карты.\n\nПроверить: @{bot}",
+    uz: "Ishonch Guard xabari\n\nSizga shubhali xabar keldi. Iltimos:\n• SMS-kodlarni yubormang\n• Ilovalar o'rnatmang\n• Pul o'tkazmang\n\nGo'shakni qo'ying va bankka kartadagi raqam orqali o'zingiz qo'ng'iroq qiling.\n\nTekshirish: @{bot}",
+    en: "Message from Ishonch Guard\n\nYou received a suspicious message. Please:\n• Don't send SMS codes\n• Don't install apps\n• Don't transfer money\n\nHang up and call the bank yourself using the number on your card.\n\nCheck: @{bot}",
   },
 
   // ── Family Shield v1 ─────────────────────────────────────────────────────
@@ -813,54 +877,94 @@ export const bot_dict: BotDict = {
     en: "Trusted helper",
   },
   btn_notify_trusted: {
-    ru: "👪 Позвать близкого",
-    uz: "👪 Yaqinni chaqirish",
-    en: "👪 Notify trusted person",
+    ru: "Позвать близкого",
+    uz: "Yaqinni chaqirish",
+    en: "Alert family",
   },
   family_btn_create_invite: {
-    ru: "🔗 Создать приглашение",
-    uz: "🔗 Taklif yaratish",
-    en: "🔗 Create invite",
+    ru: "Создать приглашение",
+    uz: "Taklif yaratish",
+    en: "Create invite",
   },
   family_btn_open_invite: {
-    ru: "📤 Отправить в чат близкого",
-    uz: "📤 Yaqin kishiga yuborish",
-    en: "📤 Send invite to trusted person",
+    ru: "Отправить в чат близкого",
+    uz: "Yaqin kishiga yuborish",
+    en: "Send invite to trusted person",
   },
   family_btn_notify: {
-    ru: "👪 Позвать близкого",
-    uz: "👪 Yaqinni chaqirish",
-    en: "👪 Notify trusted person",
+    ru: "Позвать близкого",
+    uz: "Yaqinni chaqirish",
+    en: "Alert family",
+  },
+  family_btn_pin_shortcut: {
+    ru: "Закрепить «Позвать» наверху",
+    uz: "«Chaqirish»ni mahkamlash",
+    en: "Pin “Alert now” at the top",
+  },
+  family_btn_unpin_shortcut: {
+    ru: "Открепить кнопку",
+    uz: "Tugmani yechish",
+    en: "Unpin button",
+  },
+  family_btn_pin_call: {
+    ru: "Позвать",
+    uz: "Chaqirish",
+    en: "Alert now",
+  },
+  family_pinned_card_text: {
+    ru: "Близкий рядом · нужна помощь?\n\nЕсли сомневаетесь или вам звонят — нажмите кнопку ниже, чтобы позвать близкого.",
+    uz: "Yaqin kishi · yordam kerakmi?\n\nShubhalansangiz yoki hozir qo‘ng‘iroq qilishayotgan bo‘lsa, pastdagi tugmani bosing.",
+    en: "Trusted helper · need help?\n\nIf you are unsure or on a suspicious call, tap the button below to alert your trusted contact.",
+  },
+  family_pin_ok: {
+    ru: "Готово: карточка «Позвать» закреплена вверху чата. Если передумаете — можно открепить кнопкой ниже.",
+    uz: "Tayyor: «Chaqirish» kartasi chat yuqorisiga mahkamlandi. Fikringiz o‘zgarsa, pastdagi tugma bilan yechishingiz mumkin.",
+    en: "Done: the “Alert now” card is pinned at the top of this chat. You can unpin it any time below.",
+  },
+  family_pin_failed: {
+    ru: "Не удалось закрепить сообщение наверху чата. Кнопка «Позвать близкого» всё равно доступна в карточке выше и в разделе «Близкий рядом».",
+    uz: "Xabarni chat yuqorisiga mahkamlab bo‘lmadi. «Yaqinni chaqirish» tugmasi yuqoridagi kartada va «Yaqin kishi» bo‘limida baribir ishlaydi.",
+    en: "Could not pin the message at the top of the chat. The “Notify trusted person” button is still available above and in “Trusted helper”.",
+  },
+  family_unpin_ok: {
+    ru: "Закреплённая карточка снята.",
+    uz: "Mahkamlangan karta yechildi.",
+    en: "Pinned card removed.",
+  },
+  family_unpin_failed: {
+    ru: "Не удалось снять закреплённую карточку. Вы можете открепить её вручную вверху чата.",
+    uz: "Mahkamlangan kartani yechib bo‘lmadi. Uni chat yuqorisidan qo‘lda yechishingiz mumkin.",
+    en: "Could not unpin the card. You can unpin it manually from the top bar.",
   },
   family_btn_codeword: {
-    ru: "🎙️ Как проверить голос",
-    uz: "🎙️ Ovozni tekshirish",
-    en: "🎙️ Verify voice safely",
+    ru: "Как проверить голос",
+    uz: "Ovozni tekshirish",
+    en: "Verify voice safely",
   },
   family_btn_revoke: {
-    ru: "🗑 Отключить",
-    uz: "🗑 O'chirish",
-    en: "🗑 Disable",
+    ru: "Отключить связь",
+    uz: "Aloqani o'chirish",
+    en: "Disable link",
   },
   family_btn_guardian_auto_enable: {
-    ru: "🔔 Разрешить авто-сигналы",
-    uz: "🔔 Avto-signallarga ruxsat",
-    en: "🔔 Allow automatic alerts",
+    ru: "Разрешить авто-сигналы",
+    uz: "Avto-signallarga ruxsat",
+    en: "Allow automatic alerts",
   },
   family_btn_guardian_auto_disable: {
-    ru: "☝️ Оставить только кнопку",
-    uz: "☝️ Faqat tugma orqali",
-    en: "☝️ Keep one-tap only",
+    ru: "Оставить только кнопку",
+    uz: "Faqat tugma orqali",
+    en: "Keep one-tap only",
   },
   family_btn_trusted_auto_enable: {
-    ru: "🔔 Разрешить авто-сигналы",
-    uz: "🔔 Avto-signallarga ruxsat",
-    en: "🔔 Allow automatic alerts",
+    ru: "Разрешить авто-сигналы",
+    uz: "Avto-signallarga ruxsat",
+    en: "Allow automatic alerts",
   },
   family_btn_trusted_auto_disable: {
-    ru: "☝️ Только по кнопке",
-    uz: "☝️ Faqat tugma orqali",
-    en: "☝️ One-tap alerts only",
+    ru: "Только по кнопке",
+    uz: "Faqat tugma orqali",
+    en: "One-tap alerts only",
   },
   family_btn_trusted_stop_alerts: {
     ru: "Отключить эти сигналы",
@@ -868,24 +972,44 @@ export const bot_dict: BotDict = {
     en: "Stop these alerts",
   },
   family_btn_trusted_ack: {
-    ru: "✅ Я помогу сейчас",
-    uz: "✅ Hozir yordam beraman",
-    en: "✅ I will help now",
+    ru: "Я помогу сейчас",
+    uz: "Hozir yordam beraman",
+    en: "I will help now",
   },
   family_menu_text: {
-    ru: "👪 Семейный щит\n\nЭто кнопка помощи близкому человеку: если вы растерялись, получили высокий риск или вас торопят по телефону, я помогу позвать доверенного человека.\n\nКак подключить:\n1. Нажмите «Создать приглашение».\n2. Отправьте его родственнику или другу.\n3. Он откроет бота и нажмёт Start.\n\nПо умолчанию работает только кнопка «Позвать близкого». Автоматические сигналы выключены и включатся только после отдельного согласия вас обоих. Любой из вас сможет снова их выключить.\n\nЯ не передаю близкому текст проверки, коды, ссылки, номера или скриншоты.\n\nОтдельно можно нажать «Как проверить голос» и договориться с семьёй, как проверять голосовые и видео-звонки без отправки секрета в бот.",
-    uz: "👪 Oila qalqoni\n\nBu ishonchli insonni chaqirish tugmasi: agar shoshilib qolsangiz, yuqori xavf chiqsa yoki telefon orqali bosim bo'lsa, men yaqin insoningizni chaqirishga yordam beraman.\n\nQanday ulash:\n1. «Taklif yaratish»ni bosing.\n2. Uni qarindosh yoki do'stingizga yuboring.\n3. U botni ochib Start bosadi.\n\nOdatiy holatda faqat «Yaqinni chaqirish» tugmasi ishlaydi. Avtomatik signallar o'chirilgan va faqat ikkalangiz alohida rozilik berganingizdan keyin yoqiladi. Istalgan taraf ularni yana o'chira oladi.\n\nMen yaqin insoningizga tekshiruv matni, kodlar, havolalar, raqamlar yoki skrinshotlarni yubormayman.\n\nAlohida «Ovozni tekshirish» tugmasini bosib, ovozli va video qo'ng'iroqlarni botga sir yubormasdan tekshirish bo'yicha oilaviy qoida kelishib oling.",
-    en: "👪 Family Shield\n\nThis is a help button for someone you trust: if you feel lost, get a high-risk result, or someone is pressuring you on a call, I can help notify your trusted person.\n\nHow to connect:\n1. Tap “Create invite”.\n2. Send it to a relative or friend.\n3. They open the bot and tap Start.\n\nOnly the “Notify trusted person” button works by default. Automatic alerts are off and activate only after both of you consent separately. Either person can turn them off again.\n\nI do not send your trusted person the checked text, codes, links, numbers, or screenshots.\n\nYou can also tap “Verify voice safely” and agree with your family how to verify voice and video calls without sending the secret to the bot.",
+    ru: "Близкий рядом\n\nСоздайте приглашение для человека, которому доверяете. Когда он примет его, вы сможете позвать его одной кнопкой.",
+    uz: "Yaqin kishi\n\nIshonadigan insoningiz uchun taklif yarating. U taklifni qabul qilgach, uni bir tugma bilan yordamga chaqira olasiz.",
+    en: "Trusted helper\n\nCreate an invitation for someone you trust. Once they accept, you can ask them for help with one tap.",
+  },
+  family_pending_menu: {
+    ru: "Приглашение ещё не принято\n\nОтправьте близкому ссылку из сообщения «Приглашение создано». Если ссылка потерялась, создайте новую — прежняя перестанет работать.",
+    uz: "Taklif hali qabul qilinmagan\n\n«Taklif tayyor» xabaridagi havolani yaqin kishingizga yuboring. Havola yo‘qolgan bo‘lsa, yangisini yarating. Eski havola ishlamay qoladi.",
+    en: "Invitation not yet accepted\n\nSend the link from the “Invitation ready” message. If you lost it, create a new invitation. The old link will stop working.",
+  },
+  family_replace_invite: {
+    ru: "Создать новую ссылку",
+    uz: "Yangi havola yaratish",
+    en: "Create a new link",
+  },
+  family_linked_menu: {
+    ru: "Близкий подключён\n\nЕсли нужна помощь, нажмите «Позвать близкого». Ему придёт короткая просьба связаться с вами.",
+    uz: "Yaqin kishi ulangan\n\nYordam kerak bo‘lsa, yaqin kishingizni chaqiring. Unga siz bilan bog‘lanishni so‘rab qisqa xabar boradi.",
+    en: "Trusted helper connected\n\nIf you need help, notify your trusted person. They will get a short message asking them to contact you.",
+  },
+  family_privacy_note: {
+    ru: "Текст проверок, коды и скриншоты остаются в этом чате. Автоматические сигналы включаются только с согласия вас обоих.",
+    uz: "Tekshiruv matni, kodlar va skrinshotlar yaqin kishingizga yuborilmaydi. Avtomatik xabarlar faqat ikkalangiz rozi bo‘lsangiz yoqiladi.",
+    en: "Your helper never receives the text you check, codes, or screenshots. Automatic alerts require consent from both of you.",
   },
   family_codeword_guide: {
-    ru: "🔐 Семейное кодовое слово\n\nЭто защита от звонков и голосовых, где мошенник звучит как близкий человек.\n\nКак договориться:\n1. Выберите короткую фразу, которую нельзя угадать из соцсетей.\n2. Обсудите её лично или по уже сохранённому номеру.\n3. Не пишите кодовое слово в бот, чат, заметки или SMS.\n4. Если звонят с просьбой о деньгах, коде или срочном переводе — завершите разговор, перезвоните по сохранённому номеру и спросите кодовое слово или личный вопрос.\n\nЕсли человек злится, торопит или запрещает перезванивать — это красный флаг. Деньги и коды не отправляем, пока личность не подтверждена другим каналом.",
-    uz: "🔐 Oilaviy maxfiy so'z\n\nBu yaqin inson ovoziga o'xshagan qo'ng'iroq yoki audio xabarlardan himoya qiladi.\n\nQanday kelishish kerak:\n1. Ijtimoiy tarmoqlardan topib bo'lmaydigan qisqa iborani tanlang.\n2. Uni yuzma-yuz yoki avvaldan saqlangan raqam orqali kelishib oling.\n3. Maxfiy so'zni botga, chatga, eslatmaga yoki SMSga yozmang.\n4. Pul, kod yoki shoshilinch o'tkazma so'rashsa — suhbatni tugating, saqlangan raqamga qayta qo'ng'iroq qiling va maxfiy so'z yoki shaxsiy savolni so'rang.\n\nAgar odam jahli chiqsa, shoshirsa yoki qayta qo'ng'iroq qilishni taqiqlasa — bu xavf belgisi. Shaxs boshqa kanal orqali tasdiqlanmaguncha pul ham, kod ham yubormang.",
-    en: "🔐 Family code word\n\nThis protects against calls or voice messages where a scammer sounds like someone close to you.\n\nHow to agree on it:\n1. Choose a short phrase that cannot be guessed from social media.\n2. Discuss it in person or through an already saved phone number.\n3. Do not write the code word in the bot, chat, notes, or SMS.\n4. If someone calls asking for money, a code, or an urgent transfer, end the call, call back using the saved number, and ask the code word or a private question.\n\nIf the person gets angry, rushes you, or forbids calling back, that is a red flag. Do not send money or codes until identity is confirmed through another channel.",
+    ru: "Семейное кодовое слово\n\nЗащита от звонков и голосовых, где мошенник звучит как близкий человек.\n\nКак договориться:\n1. Выберите короткую фразу, которую нельзя угадать из соцсетей.\n2. Обсудите её лично или по сохранённому номеру.\n3. Не пишите кодовое слово в бот, чат, заметки или SMS.\n4. Если просят деньги или код — завершите разговор, позвоните по сохранённому номеру и спросите кодовое слово или личный вопрос.\n\nЕсли человек злится, торопит или запрещает перезванивать — это красный флаг. Деньги и коды не отправляем, пока личность не подтверждена.",
+    uz: "Oilaviy maxfiy so'z\n\nYaqin inson ovoziga o'xshagan qo'ng'iroq yoki audio xabarlardan himoya.\n\nQanday kelishish kerak:\n1. Ijtimoiy tarmoqlardan topib bo'lmaydigan qisqa iborani tanlang.\n2. Uni yuzma-yuz yoki saqlangan raqam orqali kelishib oling.\n3. Maxfiy so'zni botga, chatga, eslatmaga yoki SMSga yozmang.\n4. Pul yoki kod so'rashsa — suhbatni tugating, saqlangan raqamga qo'ng'iroq qiling va maxfiy so'z yoki shaxsiy savolni so'rang.\n\nAgar odam jahli chiqsa, shoshirsa yoki qayta qo'ng'iroq qilishni taqiqlasa — bu xavf belgisi. Shaxs tasdiqlanmaguncha pul ham, kod ham yubormang.",
+    en: "Family code word\n\nProtection against calls or voice notes where a scammer sounds like someone close to you.\n\nHow to agree on it:\n1. Choose a short phrase that cannot be guessed from social media.\n2. Discuss it in person or through a saved phone number.\n3. Do not write the code word in the bot, chat, notes, or SMS.\n4. If someone asks for money or a code, end the call, call back on the saved number, and ask the code word or a private question.\n\nIf the person gets angry, rushes you, or forbids calling back, that is a red flag. Do not send money or codes until identity is confirmed.",
   },
   family_invite_text: {
-    ru: "🔗 Приглашение создано\n\nЭта ссылка не для вас — её должен открыть другой человек.\n\nЧто сделать сейчас:\n1. Нажмите «📤 Отправить в чат близкого».\n2. В открывшемся окне Telegram выберите родственника или друга и отправьте сообщение.\n3. Когда близкий откроет бота и нажмёт Start, связь включится.\n\nЕсли вы случайно открыли ссылку сами — ничего страшного. Вернитесь сюда и отправьте её другому человеку.\n\nЯ не буду отправлять близкому ваши номера, ссылки, скриншоты, коды или текст проверки — только короткий сигнал: «пожалуйста, помогите сейчас».",
-    uz: "🔗 Taklif yaratildi\n\nBu havola siz uchun emas — uni boshqa inson ochishi kerak.\n\nHozir nima qilish kerak:\n1. «📤 Yaqin kishiga yuborish»ni bosing.\n2. Telegram oynasida qarindosh yoki do'stingizni tanlab, xabarni yuboring.\n3. Yaqin inson botni ochib Start bosgandan keyin aloqa yoqiladi.\n\nAgar havolani tasodifan o'zingiz ochsangiz — xavotir olmang. Bu xabarga qaytib, uni boshqa insonga yuboring.\n\nMen yaqin insoningizga raqamlar, havolalar, skrinshotlar, kodlar yoki tekshiruv matnini yubormayman — faqat qisqa signal: «iltimos, hozir yordam bering».",
-    en: "🔗 Invite created\n\nThis link is not for you — another person must open it.\n\nWhat to do now:\n1. Tap “📤 Send invite to trusted person”.\n2. In the Telegram share window, choose a relative or friend and send the message.\n3. After they open the bot and tap Start, the link becomes active.\n\nIf you accidentally open the link yourself, that is okay. Come back here and send it to another person.\n\nI will not send your trusted person your numbers, links, screenshots, codes, or checked text — only a short signal: “please help now.”",
+    ru: "Приглашение создано\n\nОтправьте ссылку близкому. Попросите его открыть бота и нажать Start.",
+    uz: "Taklif tayyor\n\nHavolani yaqin kishingizga yuboring. Undan botni ochib, Start tugmasini bosishini so‘rang.",
+    en: "Invitation ready\n\nSend the link to your trusted person. Ask them to open the bot and tap Start.",
   },
   family_already_linked: {
     ru: "Близкий уже подключён.\n\nЧтобы создать новое приглашение, сначала отключите текущую связь. Если ситуация срочная, можно сразу позвать подключённого близкого.",
@@ -923,9 +1047,9 @@ export const bot_dict: BotDict = {
     en: "You opened your own invite link, so the connection was not enabled. Another person must open this invite.\n\nGo back to the invite message, tap “📤 Send invite to trusted person”, and choose a relative or friend in Telegram.",
   },
   family_storage_error: {
-    ru: "Семейный щит сейчас недоступен. Срочный совет: позвоните близкому вручную и скажите: «Побудь со мной 5 минут, я сам перезвоню в банк по официальному номеру».",
-    uz: "Oila qalqoni hozir ishlamayapti. Shoshilinch maslahat: yaqiningizga o'zingiz qo'ng'iroq qiling va ayting: «5 daqiqa yonimda bo'ling, bankka rasmiy raqam orqali o'zim qo'ng'iroq qilaman».",
-    en: "Family Shield is unavailable right now. Urgent fallback: call someone trusted yourself and say: “Stay with me for 5 minutes while I call the bank back using an official number.”",
+    ru: "Семейный щит сейчас недоступен. Если нужна помощь, позвоните близкому сами. Можно сказать: «Побудь со мной, пожалуйста».",
+    uz: "Oila qalqoni hozir ishlamayapti. Yordam kerak bo‘lsa, yaqiningizga o‘zingiz qo‘ng‘iroq qiling. «Iltimos, yonimda bo‘ling», desangiz bo‘ladi.",
+    en: "Family Shield is unavailable. If you need help, call someone you trust yourself. You can say: “Please stay with me.”",
   },
   family_not_linked: {
     ru: "Близкий ещё не подключён.\n\nСначала создайте приглашение и отправьте его человеку, которому доверяете. После принятия я смогу позвать его одной кнопкой.",
@@ -938,14 +1062,19 @@ export const bot_dict: BotDict = {
     en: "✅ I sent your trusted person a short help alert. Do not forward codes, PIN, CVV, passwords, card photos, or suspicious files.",
   },
   family_notify_cooldown: {
-    ru: "Сигнал уже отправлен недавно. Чтобы не спамить близкому, подождите пару минут. Если срочно — позвоните ему вручную.",
-    uz: "Signal yaqinda yuborilgan. Yaqiningizga spam bo'lmasligi uchun bir necha daqiqa kuting. Juda shoshilinch bo'lsa — o'zingiz qo'ng'iroq qiling.",
-    en: "An alert was sent recently. To avoid spamming your trusted person, wait a couple of minutes. If urgent, call them yourself.",
+    ru: "Отправить сигнал ещё раз пока нельзя. Попробуйте позже.",
+    uz: "Hozircha qayta signal yuborib bo‘lmaydi. Keyinroq urinib ko‘ring.",
+    en: "You can’t send another alert yet. You can try again later.",
+  },
+  family_call_directly: {
+    ru: "Если помощь нужна сейчас, позвоните близкому сами.",
+    uz: "Hozir yordam kerak bo‘lsa, yaqiningizga o‘zingiz qo‘ng‘iroq qiling.",
+    en: "If you need help now, call someone you trust yourself.",
   },
   family_notify_failed: {
-    ru: "Не удалось отправить сигнал близкому. Позвоните ему вручную и скажите: «Мне нужна помощь. Побудь со мной 5 минут, пока я перезвоню в банк по официальному номеру».",
-    uz: "Yaqiningizga signal yuborib bo'lmadi. Unga o'zingiz qo'ng'iroq qiling va ayting: «Menga yordam kerak. Bankka rasmiy raqam orqali qo'ng'iroq qilgunimcha 5 daqiqa yonimda bo'ling».",
-    en: "I could not send the alert. Call them yourself and say: “I need help. Stay with me for 5 minutes while I call the bank back using an official number.”",
+    ru: "Не удалось подтвердить отправку сигнала. Позвоните близкому сами и скажите: «Мне нужна помощь. Побудь со мной, пожалуйста».",
+    uz: "Xabar yetganini tasdiqlay olmadim. Yaqiningizga o‘zingiz qo‘ng‘iroq qiling: «Menga yordam kerak. Iltimos, yonimda bo‘ling».",
+    en: "I couldn’t confirm the alert was sent. Call someone you trust yourself and say: “I need help. Please stay with me.”",
   },
   family_auto_guardian_waiting: {
     ru: "Ваше согласие сохранено. Автоматические сигналы пока не включены: близкий тоже должен отдельно разрешить их. Кнопка «Позвать близкого» уже работает.",
@@ -1007,24 +1136,24 @@ export const bot_dict: BotDict = {
 
   // ── Verdict lines (Result Message UX v2) ──────────────────────────────────
   verdict_safe: {
-    ru: "⚪ Явных признаков скама не найдено",
-    uz: "⚪ Aniq firibgarlik belgilari topilmadi",
-    en: "⚪ No obvious scam signs found",
+    ru: "Явных признаков скама не найдено",
+    uz: "Aniq firibgarlik belgilari topilmadi",
+    en: "No obvious scam signs found",
   },
   verdict_unknown: {
-    ru: "🟡 Недостаточно данных для точной оценки",
-    uz: "🟡 Aniq baho berish uchun ma'lumot yetarli emas",
-    en: "🟡 Not enough data for a precise assessment",
+    ru: "Недостаточно данных для точной оценки",
+    uz: "Aniq baho berish uchun ma'lumot yetarli emas",
+    en: "Not enough data for a precise assessment",
   },
   verdict_suspicious: {
-    ru: "⚠️ Есть подозрительные признаки",
-    uz: "⚠️ Shubhali belgilar mavjud",
-    en: "⚠️ Suspicious signs found",
+    ru: "Есть подозрительные признаки",
+    uz: "Shubhali belgilar mavjud",
+    en: "Suspicious signs found",
   },
   verdict_high_risk: {
-    ru: "🚨 Высокий риск мошенничества",
-    uz: "🚨 Firibgarlik xavfi yuqori",
-    en: "🚨 High fraud risk",
+    ru: "Высокий риск мошенничества",
+    uz: "Firibgarlik xavfi yuqori",
+    en: "High fraud risk",
   },
   risk_qr_info: {
     ru: "QR-контекст проверен",
@@ -1032,9 +1161,9 @@ export const bot_dict: BotDict = {
     en: "QR context checked",
   },
   verdict_qr_info: {
-    ru: "🟢 Похоже на меню или информационный QR",
-    uz: "🟢 Menyu yoki ma'lumot beruvchi QRga o'xshaydi",
-    en: "🟢 Looks like a menu or informational QR",
+    ru: "Похоже на меню или информационный QR",
+    uz: "Menyu yoki ma'lumot beruvchi QRga o'xshaydi",
+    en: "Looks like a menu or informational QR",
   },
 
   // ── Context-specific advice (Result Message UX v2) ────────────────────────
@@ -1044,14 +1173,14 @@ export const bot_dict: BotDict = {
     en: "I see a crypto/investment topic, but without a link or number a precise conclusion isn't possible.",
   },
   advice_send_more_context: {
-    ru: "Пришлите ссылку, номер телефона или текст сообщения — тогда смогу дать точную оценку.",
-    uz: "Havola, telefon raqami yoki xabar matnini yuboring — shunda aniq baho bera olaman.",
-    en: "Send a link, phone number, or message text — then I can give a precise assessment.",
+    ru: "Что вас попросили сделать? Пришлите текст сообщения без кодов и паролей.",
+    uz: "Sizdan nima qilishni so‘rashdi? Xabar matnini kod va parollarsiz yuboring.",
+    en: "What did they ask you to do? Send the message without any codes or passwords.",
   },
   prompt_more_context: {
-    ru: "Для точной оценки нужно больше данных. Пришлите ссылку, номер или полный текст сообщения.",
-    uz: "Aniq baho berish uchun ko'proq ma'lumot kerak. Havola, raqam yoki to'liq xabar matnini yuboring.",
-    en: "I need more data for a precise assessment. Send a link, number, or the full message text.",
+    ru: "Что вам написали или сказали? Можно пересказать своими словами. Не присылайте коды из SMS, пароли и полный номер карты.",
+    uz: "Sizga nima yozishdi yoki aytishdi? O‘z so‘zingiz bilan yozsangiz ham bo‘ladi. SMS-kod, parol va kartaning to‘liq raqamini yubormang.",
+    en: "What did they ask you to do? You can send the message or tell me in your own words. Leave out SMS codes, passwords and full card numbers.",
   },
   brief_unknown_crypto: {
     ru: "Вижу тему инвестиций/крипто, но пока нет ссылки, контакта или просьбы оплатить. Оценивайте это как рекламу: риск начинается, если дальше ведут к депозиту, платным сигналам, «комиссии за вывод» или подключению кошелька.",
@@ -1099,9 +1228,9 @@ export const bot_dict: BotDict = {
     en: "If the SMS has a link, payment request, or code request, send it separately.",
   },
   prompt_more_context_phone: {
-    ru: "Напишите, что просили: SMS-код, данные карты, перевод, APK, QR-вход или удалённый доступ.",
-    uz: "Nima so'rashganini yozing: SMS-kod, karta ma'lumoti, pul o'tkazma, APK, QR-login yoki masofaviy kirish.",
-    en: "Write what they asked for: SMS code, card data, transfer, APK, QR login, or remote access.",
+    ru: "Напишите, что просили по телефону. Например: «Назвать код из SMS» или «Установить приложение». Сам код не присылайте.",
+    uz: "Telefonda sizdan nima so‘rashdi? Masalan: «SMS-kodni ayting» yoki «Ilova o‘rnating». Kodning o‘zini yubormang.",
+    en: "What did the caller ask you to do? For example, “Read me your SMS code” or “Install this app”. Don’t send the code itself.",
   },
   prompt_more_context_telegram_profile: {
     ru: "Лучше пришлите сообщение или скрин переписки: просят код, деньги, карту, APK, QR-вход, подписку/VIP или перейти по ссылке?",
@@ -1109,9 +1238,9 @@ export const bot_dict: BotDict = {
     en: "Best next step: send the message or chat screenshot: are they asking for a code, money, card data, APK, QR login, VIP/subscription, or a link?",
   },
   prompt_more_context_url: {
-    ru: "Ссылка уже получена. Для оценки ситуации пришлите текст просьбы или скрин следующего экрана без кодов и личных данных.",
-    uz: "Havola olindi. Vaziyatni baholash uchun so'rov matnini yoki keyingi ekran skrinini kodlar va shaxsiy ma'lumotlarsiz yuboring.",
-    en: "The link has already been received. To assess the situation, send the request text or a screenshot of the next screen without codes or personal data.",
+    ru: "Ссылку я уже вижу. Открывать её не нужно. Напишите, что вам предложили или что просили сделать. Сам код или пароль не присылайте.",
+    uz: "Havolani ko‘ryapman. Uni ochish shart emas. Sizga nima taklif qilishdi yoki sizdan nima so‘rashdi? Kod yoki parolni yubormang.",
+    en: "I already have the link. You don’t need to open it. What did they offer or ask you to do? Leave out any codes or passwords.",
   },
 
   // ── Section titles (Result Message UX v2) ─────────────────────────────────
@@ -1159,9 +1288,9 @@ export const bot_dict: BotDict = {
     en: "🛠 Chat ID for setup\n\nChat ID: {chatId}\nChat type: {chatType}\n\nCopy this value into Railway:\nTELEGRAM_MODERATION_CHAT_ID={chatId}\n\nAfter redeploy, verify with:\nrailway run npm run moderation:smoke\n\nDo not send real reports here until the smoke test passes.",
   },
   chatid_private: {
-    ru: "🛠 Chat ID\n\nЭто личный чат. Для moderation-уведомлений нужен ID приватной группы.\n\nСоздайте приватную группу, добавьте туда @scamguard_bot и напишите там:\n/chatid",
-    uz: "🛠 Chat ID\n\nBu shaxsiy chat. Moderatsiya xabarlari uchun yopiq guruh ID si kerak.\n\nYopiq guruh yarating, @scamguard_bot ni qo'shing va u yerda yozing:\n/chatid",
-    en: "🛠 Chat ID\n\nThis is a private chat. Moderation notifications need a private group ID.\n\nCreate a private group, add @scamguard_bot there and run:\n/chatid",
+    ru: "🛠 Chat ID\n\nЭто личный чат. Для moderation-уведомлений нужен ID приватной группы.\n\nСоздайте приватную группу, добавьте туда @{bot} и напишите там:\n/chatid",
+    uz: "🛠 Chat ID\n\nBu shaxsiy chat. Moderatsiya xabarlari uchun yopiq guruh ID si kerak.\n\nYopiq guruh yarating, @{bot} ni qo'shing va u yerda yozing:\n/chatid",
+    en: "🛠 Chat ID\n\nThis is a private chat. Moderation notifications need a private group ID.\n\nCreate a private group, add @{bot} there and run:\n/chatid",
   },
 };
 

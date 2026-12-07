@@ -26,6 +26,48 @@ function highRiskResult(overrides: Partial<RunCheckResult> = {}): RunCheckResult
 }
 
 describe("Guardian Angel v1", () => {
+  for (const lang of ["ru", "uz", "en"] as const) {
+    it("field audit: an installer in a message is not an installation " + lang, () => {
+      const snapshot = buildGuardianAngelSnapshot(
+        highRiskResult({ reasons: ["apk_download_link"] }),
+      )!;
+      const text = buildGuardianAngelText(GUARDIAN_CB.fullPlan, snapshot, lang);
+      expect(text).toMatch(
+        { ru: /не устанавливайте/iu, uz: /o.rnatmang/iu, en: /don.t install|do not install/iu }[
+          lang
+        ],
+      );
+    });
+    for (const situation of ["payment", "card"] as const)
+      it("field audit: a request is not a completed " + situation + " " + lang, () => {
+        const snapshot = buildGuardianAngelSnapshot(
+          highRiskResult({
+            reasons:
+              situation === "payment"
+                ? ["fake_delivery_payment", "weird_domain"]
+                : ["requests_card_digits", "asks_for_sms_code"],
+          }),
+        )!;
+        const prevent = (
+          situation === "payment"
+            ? {
+                ru: /не (?:переводите|платите|оплачивайте)/iu,
+                uz: /o.tkazmang|to.lamang/iu,
+                en: /do not (?:pay|transfer|send)|don.t (?:pay|send)/iu,
+              }
+            : {
+                ru: /не вводите|не сообщайте/iu,
+                uz: /kiritmang|bermang/iu,
+                en: /don.t (?:enter|share)|do not (?:enter|share)/iu,
+              }
+        )[lang];
+        for (const text of [
+          buildGuardianAngelIntro(snapshot, lang),
+          buildGuardianAngelText(GUARDIAN_CB.fullPlan, snapshot, lang),
+        ])
+          expect(text).toMatch(prevent);
+      });
+  }
   it("stores only safe high-risk metadata, not raw evidence", () => {
     const snapshot = buildGuardianAngelSnapshot(
       highRiskResult({
@@ -54,8 +96,8 @@ describe("Guardian Angel v1", () => {
   it("builds a one-step companion message and compact keyboard", () => {
     const snapshot = buildGuardianAngelSnapshot(highRiskResult())!;
 
-    expect(buildGuardianAngelIntro(snapshot, "ru")).toContain("Я рядом");
-    expect(buildGuardianAngelIntro(snapshot, "ru")).toContain("только один безопасный шаг");
+    expect(buildGuardianAngelIntro(snapshot, "ru")).toMatch(/^Сейчас: \S/u);
+    expect(buildGuardianAngelIntro(snapshot, "ru")).toContain("Сделал шаг");
     expect(buildGuardianAngelIntro(snapshot, "ru")).not.toContain("авто-подсказка");
     expect(buildGuardianAngelText(GUARDIAN_CB.next, snapshot, "ru")).toContain(
       "Следующий безопасный шаг",

@@ -22,10 +22,13 @@ import {
   getFile,
   downloadFileAsDataUrl,
   answerInlineQuery,
+  editMessageText,
   getUpdates,
+  pinChatMessage,
   sendAudioFile,
   sendMessage,
   setWebhook,
+  unpinChatMessage,
 } from "./api.server";
 
 // Мокаем источник токена. Фабрика hoisted наверх — реализацию переопределяем
@@ -643,5 +646,152 @@ describe("downloadFileAsDataUrl", () => {
 
     expect(result).not.toBeNull();
     expect(result!.startsWith("data:image/png;base64,")).toBe(true);
+  });
+});
+
+describe("editMessageText", () => {
+  it("returns { ok: true } when Telegram edits the message", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, result: { message_id: 77 } }), { status: 200 }),
+    );
+
+    await expect(
+      editMessageText({
+        chatId: 42,
+        messageId: 77,
+        text: "updated",
+        keyboard: [[{ text: "Back", callback_data: "menu:main" }]],
+      }),
+    ).resolves.toEqual({ ok: true });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`https://api.telegram.org/bot${TOKEN}/editMessageText`);
+    expect(JSON.parse(init.body)).toEqual({
+      chat_id: 42,
+      message_id: 77,
+      text: "updated",
+      parse_mode: "MarkdownV2",
+      reply_markup: { inline_keyboard: [[{ text: "Back", callback_data: "menu:main" }]] },
+    });
+  });
+
+  it("treats Telegram 'message is not modified' (double-click) as idempotent ok", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: false,
+          error_code: 400,
+          description:
+            "Bad Request: message is not modified: specified new message content and reply markup are exactly the same",
+        }),
+        { status: 400 },
+      ),
+    );
+
+    await expect(editMessageText({ chatId: 42, messageId: 77, text: "same" })).resolves.toEqual({
+      ok: true,
+      notModified: true,
+    });
+  });
+
+  it("returns definitive cannotEdit failure when the message cannot be edited or is missing", async () => {
+    for (const description of [
+      "Bad Request: message can't be edited",
+      "Bad Request: message to edit not found",
+      "Bad Request: MESSAGE_ID_INVALID",
+    ]) {
+      fetchMock.mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: false, error_code: 400, description }), { status: 400 }),
+      );
+
+      await expect(
+        editMessageText({ chatId: 42, messageId: 77, text: "updated" }),
+      ).resolves.toEqual({
+        ok: false,
+        certainty: "definitive",
+        cannotEdit: true,
+        errorCode: 400,
+      });
+    }
+  });
+
+  it("does not set cannotEdit on 429 rate-limit or 5xx errors", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ok: false,
+          error_code: 429,
+          description: "Too Many Requests: retry after 30",
+          parameters: { retry_after: 30 },
+        }),
+        { status: 429 },
+      ),
+    );
+
+    await expect(editMessageText({ chatId: 42, messageId: 77, text: "updated" })).resolves.toEqual({
+      ok: false,
+      certainty: "definitive",
+      errorCode: 429,
+      retryAfterSec: 30,
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: false, error_code: 500, description: "Internal error" }), {
+        status: 500,
+      }),
+    );
+
+    await expect(editMessageText({ chatId: 42, messageId: 77, text: "updated" })).resolves.toEqual({
+      ok: false,
+      certainty: "definitive",
+      errorCode: 500,
+    });
+  });
+
+  it("returns ambiguous failure when the network request throws mid-flight", async () => {
+    fetchMock.mockRejectedValue(new Error("network drop"));
+
+    await expect(editMessageText({ chatId: 42, messageId: 77, text: "updated" })).resolves.toEqual({
+      ok: false,
+      certainty: "ambiguous",
+    });
+  });
+});
+
+describe("pinChatMessage / unpinChatMessage", () => {
+  it("pins a specific message silently via pinChatMessage", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true, result: true }), { status: 200 }),
+    );
+
+    await expect(pinChatMessage({ chatId: 42, messageId: 77 })).resolves.toEqual({ ok: true });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`https://api.telegram.org/bot${TOKEN}/pinChatMessage`);
+    expect(JSON.parse(init.body)).toEqual({
+      chat_id: 42,
+      message_id: 77,
+      disable_notification: true,
+    });
+  });
+
+  it("unpins ONLY the exact message_id via unpinChatMessage", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true, result: true }), { status: 200 }),
+    );
+
+    await expect(unpinChatMessage({ chatId: 42, messageId: 77 })).resolves.toEqual({ ok: true });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`https://api.telegram.org/bot${TOKEN}/unpinChatMessage`);
+    expect(JSON.parse(init.body)).toEqual({
+      chat_id: 42,
+      message_id: 77,
+    });
+  });
+
+  it("degrades cleanly to { ok: false } when Telegram rejects pin/unpin", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: false, error_code: 400 }), { status: 400 }),
+    );
+    await expect(unpinChatMessage({ chatId: 42, messageId: 99 })).resolves.toEqual({ ok: false });
   });
 });

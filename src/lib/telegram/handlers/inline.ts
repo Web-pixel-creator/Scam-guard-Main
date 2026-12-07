@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { getTelegramBotUsername } from "@/lib/config.server";
 
 import type { Lang } from "@/lib/i18n";
 import { firstAdvice } from "@/lib/telegram/first-advice";
@@ -193,8 +194,7 @@ const INLINE_SMALL_TALK_COPY: Readonly<
   ru: {
     thanks: {
       title: "Пожалуйста",
-      description:
-        "Если появится новая ссылка, номер или просьба — добавьте её после @scamguard_bot.",
+      description: `Если появится новая ссылка, номер или просьба — добавьте её после @${getTelegramBotUsername()}.`,
     },
     identity: {
       title: "Я — Ishonch Guard",
@@ -205,7 +205,7 @@ const INLINE_SMALL_TALK_COPY: Readonly<
   uz: {
     thanks: {
       title: "Arzimaydi",
-      description: "Yangi havola, raqam yoki so'rov bo'lsa, uni @scamguard_bot dan keyin yozing.",
+      description: `Yangi havola, raqam yoki so'rov bo'lsa, uni @${getTelegramBotUsername()} dan keyin yozing.`,
     },
     identity: {
       title: "Men — Ishonch Guard",
@@ -216,7 +216,7 @@ const INLINE_SMALL_TALK_COPY: Readonly<
   en: {
     thanks: {
       title: "You are welcome",
-      description: "If you get another link, number, or request, add it after @scamguard_bot.",
+      description: `If you get another link, number, or request, add it after @${getTelegramBotUsername()}.`,
     },
     identity: {
       title: "I am Ishonch Guard",
@@ -315,8 +315,7 @@ const COPY: Record<Lang, Copy> = {
   ru: {
     helpTitle: "Проверить через Ishonch Guard",
     helpDescription: "Введите номер, ссылку, username или текст сообщения",
-    helpMessage:
-      "Проверю номер, ссылку, Telegram username или текст сообщения.\n\nПример: @scamguard_bot +998901234567\n\nЯ не прошу SMS-коды, PIN, CVV или пароли.",
+    helpMessage: `Проверю номер, ссылку, Telegram username или текст сообщения.\n\nПример: @${getTelegramBotUsername()} +998901234567\n\nЯ не прошу SMS-коды, PIN, CVV или пароли.`,
     tooLongTitle: "Слишком длинный текст",
     tooLongDescription: "Сократите сообщение до 256 символов",
     rateLimitTitle: "Слишком много проверок",
@@ -337,12 +336,12 @@ const COPY: Record<Lang, Copy> = {
       unknown: {
         title: "⚪ Недостаточно данных",
         description: "Нужно больше контекста для точной оценки",
-        step: "Пришлите полный текст, ссылку или скрин в @scamguard_bot.",
+        step: `Пришлите полный текст, ссылку или скрин в @${getTelegramBotUsername()}.`,
       },
       suspicious: {
         title: "🟠 Требуется осторожность",
         description: "Есть подозрительные признаки",
-        step: "Не вводите код/карту и проверьте детали в @scamguard_bot.",
+        step: `Не вводите код/карту и проверьте детали в @${getTelegramBotUsername()}.`,
       },
       high_risk: {
         title: "🔴 Высокий риск",
@@ -360,8 +359,7 @@ const COPY: Record<Lang, Copy> = {
   uz: {
     helpTitle: "Ishonch Guard orqali tekshirish",
     helpDescription: "Raqam, havola, username yoki xabar matnini kiriting",
-    helpMessage:
-      "Raqam, havola, Telegram username yoki xabar matnini tekshiraman.\n\nMisol: @scamguard_bot +998901234567\n\nMen SMS-kod, PIN, CVV yoki parol so'ramayman.",
+    helpMessage: `Raqam, havola, Telegram username yoki xabar matnini tekshiraman.\n\nMisol: @${getTelegramBotUsername()} +998901234567\n\nMen SMS-kod, PIN, CVV yoki parol so'ramayman.`,
     tooLongTitle: "Matn juda uzun",
     tooLongDescription: "Xabarni 256 belgigacha qisqartiring",
     rateLimitTitle: "Tekshiruvlar ko'p",
@@ -382,12 +380,12 @@ const COPY: Record<Lang, Copy> = {
       unknown: {
         title: "⚪ Ma'lumot yetarli emas",
         description: "Aniq baholash uchun ko'proq kontekst kerak",
-        step: "To'liq matn, havola yoki skrinshotni @scamguard_bot ga yuboring.",
+        step: `To'liq matn, havola yoki skrinshotni @${getTelegramBotUsername()} ga yuboring.`,
       },
       suspicious: {
         title: "🟠 Ehtiyot bo'ling",
         description: "Shubhali belgilar bor",
-        step: "Kod/karta kiritmang va tafsilotlarni @scamguard_bot da tekshiring.",
+        step: `Kod/karta kiritmang va tafsilotlarni @${getTelegramBotUsername()} da tekshiring.`,
       },
       high_risk: {
         title: "🔴 Yuqori xavf",
@@ -405,8 +403,7 @@ const COPY: Record<Lang, Copy> = {
   en: {
     helpTitle: "Check with Ishonch Guard",
     helpDescription: "Type a number, link, username or message text",
-    helpMessage:
-      "I can check a number, link, Telegram username or message text.\n\nExample: @scamguard_bot +998901234567\n\nI never ask for SMS codes, PINs, CVV or passwords.",
+    helpMessage: `I can check a number, link, Telegram username or message text.\n\nExample: @${getTelegramBotUsername()} +998901234567\n\nI never ask for SMS codes, PINs, CVV or passwords.`,
     tooLongTitle: "Text is too long",
     tooLongDescription: "Shorten it to 256 characters",
     rateLimitTitle: "Too many checks",
@@ -427,12 +424,12 @@ const COPY: Record<Lang, Copy> = {
       unknown: {
         title: "⚪ Not enough data",
         description: "More context is needed for a confident check",
-        step: "Send the full text, link or screenshot to @scamguard_bot.",
+        step: `Send the full text, link or screenshot to @${getTelegramBotUsername()}.`,
       },
       suspicious: {
         title: "🟠 Be careful",
         description: "Suspicious signals were found",
-        step: "Do not enter a code/card and verify details in @scamguard_bot.",
+        step: `Do not enter a code/card and verify details in @${getTelegramBotUsername()}.`,
       },
       high_risk: {
         title: "🔴 High risk",
@@ -2103,7 +2100,7 @@ function formatInlineMessage(result: RunCheckResult, lang: Lang): string {
       `${copy.displayLabel}: ${safeInlineDisplay(result.display, result.type)}`,
       `${copy.reasonLabel}: ${topReason(result, lang, copy)}`,
       "",
-      "@scamguard_bot",
+      `@${getTelegramBotUsername()}`,
     ].join("\n");
   }
 
@@ -2115,7 +2112,7 @@ function formatInlineMessage(result: RunCheckResult, lang: Lang): string {
     `${copy.reasonLabel}: ${topReason(result, lang, copy)}`,
     `${copy.stepLabel}: ${level.step}`,
     "",
-    "@scamguard_bot",
+    `@${getTelegramBotUsername()}`,
   ];
   return lines.join("\n");
 }
@@ -2160,7 +2157,7 @@ function formatHumanInlineMessage(
     lines.push(`${copy.reasonLabel}: ${topReason(result, lang, copy)}`);
   }
   if (body) lines.push("", body);
-  lines.push("", "@scamguard_bot");
+  lines.push("", `@${getTelegramBotUsername()}`);
   return lines.join("\n");
 }
 
@@ -3834,7 +3831,7 @@ function formatPassportMessage(passport: RiskPassportSummary, lang: Lang): strin
     lines.push("", section.title, ...section.lines.map((line) => `• ${line}`));
   }
 
-  lines.push("", "@scamguard_bot");
+  lines.push("", `@${getTelegramBotUsername()}`);
   return lines.join("\n");
 }
 
@@ -4022,7 +4019,7 @@ function metaIntentArticle(intent: MetaIntent, lang: Lang): InlineQueryResultArt
     `meta-${intent.replaceAll("_", "-")}`,
     copy.helpTitle,
     response,
-    `${copy.helpTitle}\n\n${response}\n\n@scamguard_bot`,
+    `${copy.helpTitle}\n\n${response}\n\n@${getTelegramBotUsername()}`,
     lang,
   );
 }
@@ -4055,7 +4052,7 @@ function smallTalkArticle(intent: InlineSmallTalkIntent, lang: Lang): InlineQuer
     `small-talk-${intent}`,
     copy.title,
     copy.description,
-    `${copy.title}\n\n${copy.description}\n\n@scamguard_bot`,
+    `${copy.title}\n\n${copy.description}\n\n@${getTelegramBotUsername()}`,
     lang,
   );
 }
@@ -4087,7 +4084,7 @@ function ambiguousNumericArticle(lang: Lang): InlineQueryResultArticle {
     "ambiguous-numeric",
     copy.title,
     copy.description,
-    `${copy.title}\n\n${copy.message}\n\n@scamguard_bot`,
+    `${copy.title}\n\n${copy.message}\n\n@${getTelegramBotUsername()}`,
     lang,
   );
 }
@@ -4100,7 +4097,9 @@ function sensitiveSecretArticle(
   // Never include user-derived text in a secret result. Detection evaluates
   // several confusable-normalized candidates; no single candidate is a proof
   // that every independently obfuscated secret in the original was redacted.
-  const message = [guidance.title, guidance.description, "@scamguard_bot"].join("\n\n");
+  const message = [guidance.title, guidance.description, `@${getTelegramBotUsername()}`].join(
+    "\n\n",
+  );
   const id = classes.some((value) => value === "recovery_phrase" || value === "private_key")
     ? "private-recovery-secret"
     : classes.includes("access_token")
@@ -4122,7 +4121,13 @@ function staticArticle(
   title: string,
   description: string,
 ): InlineQueryResultArticle {
-  return buildArticle(id, title, description, `${title}\n\n${description}\n\n@scamguard_bot`, lang);
+  return buildArticle(
+    id,
+    title,
+    description,
+    `${title}\n\n${description}\n\n@${getTelegramBotUsername()}`,
+    lang,
+  );
 }
 
 function rateLimitDescription(lang: Lang, retryAfter: number): string {

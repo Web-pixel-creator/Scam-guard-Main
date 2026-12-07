@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GuardianAngelSnapshot } from "@/lib/telegram/guardian-angel";
 import type { HandlerCtx } from "@/lib/telegram/router";
 import type { Session } from "@/lib/telegram/session.server";
+import type { InlineKeyboard } from "@/lib/telegram/api.server";
 
 // ---------------------------------------------------------------------------
 // Hoisted capture buffers for mocks
@@ -26,13 +27,15 @@ const h = vi.hoisted(() => ({
   mediaConsentCalls: [] as Array<{ context: HandlerCtx; callback: unknown }>,
   // Mutable editMessageText result — swap per test.
   editResult: { current: { ok: true } as { ok: boolean } },
+  // Opt-in: exercise the same per-message binding used when Telegram returns message_id.
+  sentMessageId: undefined as number | undefined,
 }));
 
 // Mock the Telegram API module
 vi.mock("@/lib/telegram/api.server", () => ({
   sendMessage: (opts: { chatId: number; text: string; keyboard?: unknown }) => {
     h.sendCalls.push({ chatId: opts.chatId, text: opts.text, keyboard: opts.keyboard });
-    return Promise.resolve({ ok: true });
+    return Promise.resolve({ ok: true, messageId: h.sentMessageId });
   },
   sendAudioFile: (opts: unknown) => {
     h.audioCalls.push(opts);
@@ -87,6 +90,7 @@ vi.mock("@/lib/telegram/media-provider-consent.server", () => ({
 import { handleCallback } from "./misc";
 import { bt } from "@/lib/telegram/bot-i18n";
 import {
+  buildEmergencyFollowUpText,
   buildPanicKeyboardPage1,
   buildPanicKeyboardPage2,
   buildPanicKeyboardPage3,
@@ -128,6 +132,7 @@ function callbackData(keyboard: unknown): string[] {
 }
 
 beforeEach(() => {
+  h.sentMessageId = undefined;
   h.sendCalls.length = 0;
   h.editCalls.length = 0;
   h.answerCalls.length = 0;
@@ -139,6 +144,71 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("trusted recipient of the ready phrase on the blackmail menus", () => {
+  const labels = {
+    ru: {
+      names: ["Шантаж фото/видео", "Угрожают публикацией", "Мне меньше 18 лет"],
+      script: "Готовая фраза",
+      trusted: /доверя|близкому/iu,
+      ask: /помоги|побудь|помощ/iu,
+      noReply: /(?:можно не отвечать|отвечать не нужно|не нужно отвечать)/iu,
+      noMedia: /не (?:пере|от)?сылайте|не отправля(?:йте|й) фото/iu,
+      adult: /взросло/iu,
+    },
+    uz: {
+      names: ["Foto/video shantaji", "Chop etish tahdidi", "18 yoshdan kichikman"],
+      script: "Tayyor jumla",
+      trusted: /ishon|yaqiningiz/iu,
+      ask: /yordam|yonimda/iu,
+      noReply: /javob (?:berish(?:ingiz)? shart emas|bermasang ham bo.ladi)/iu,
+      noMedia: /(?:surat|foto|video).*yuborma(?:ng)?\b/iu,
+      adult: /katta/iu,
+    },
+    en: {
+      names: ["Photo/video blackmail", "Threatens to publish", "I'm under 18"],
+      script: "Ready phrase",
+      trusted: /trust/iu,
+      ask: /help|stay with me/iu,
+      noReply: /(?:do not (?:need|have) to reply|don’t have to reply)/iu,
+      noMedia: /(?:do not|don’t) (?:forward|send)(?: any)? photos/iu,
+      adult: /adult/iu,
+    },
+  };
+  const visibleButton = (label: string) => {
+    const keyboard = h.sendCalls.at(-1)?.keyboard as { text: string; callback_data: string }[][];
+    const button = keyboard.flat().find((item) => item.text === label);
+    expect(button, label).toBeDefined();
+    return button!.callback_data;
+  };
+  describe.each(["ru", "uz", "en"] as const)("%s", (lang) => {
+    it.each([7, 9, 10] as const)(
+      "takes actual menu and script buttons for SOS %i without messaging anyone else",
+      async (id) => {
+        const ctx = makeCtx();
+        ctx.session.lang = lang;
+        const copy = labels[lang];
+        await handleCallback("panic:more", ctx);
+        await handleCallback(visibleButton(copy.names[[7, 9, 10].indexOf(id)]!), ctx);
+        await handleCallback(visibleButton(copy.script), ctx);
+        const screen = h.sendCalls.at(-1)!.text;
+        const quote = screen.match(/^>\*([«“].+)\*$/mu);
+        expect(quote).not.toBeNull();
+        const toWhom = screen.slice(0, quote!.index);
+        expect(toWhom).toMatch(copy.trusted);
+        if (id === 10) expect(toWhom).toMatch(copy.adult);
+        expect(quote![1]).toMatch(copy.ask);
+        expect(screen).toMatch(copy.noReply);
+        if (id !== 9) expect(screen).toMatch(copy.noMedia);
+        // The historical contextual voice callback consumes this same plain-text script.
+        const spoken = buildEmergencyFollowUpText("script", id, lang);
+        expect(spoken).toContain(quote![1]);
+        expect(spoken).toMatch(copy.noReply);
+        expect(h.sendCalls.every((call) => call.chatId === ctx.chatId)).toBe(true);
+      },
+    );
+  });
 });
 
 describe("voice_correct callback", () => {
@@ -186,7 +256,9 @@ describe("panic:more — sends page 2", () => {
     expect(h.editCalls).toHaveLength(0);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(buildPanicMenuText("ru"));
+    expect(h.sendCalls[0].text).toBe(
+      `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
+    );
     expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage2("ru"));
   });
 
@@ -197,7 +269,9 @@ describe("panic:more — sends page 2", () => {
     expect(h.editCalls).toHaveLength(0);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(buildPanicMenuText("ru"));
+    expect(h.sendCalls[0].text).toBe(
+      `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
+    );
     expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage2("ru"));
   });
 });
@@ -214,7 +288,9 @@ describe("panic:more2 — sends page 3", () => {
     expect(h.editCalls).toHaveLength(0);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(buildPanicMenuText("ru"));
+    expect(h.sendCalls[0].text).toBe(
+      `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
+    );
     expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage3("ru"));
   });
 
@@ -225,7 +301,9 @@ describe("panic:more2 — sends page 3", () => {
     expect(h.editCalls).toHaveLength(0);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(buildPanicMenuText("ru"));
+    expect(h.sendCalls[0].text).toBe(
+      `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
+    );
     expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage3("ru"));
   });
 });
@@ -242,7 +320,9 @@ describe("panic:back — sends page 1", () => {
     expect(h.editCalls).toHaveLength(0);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(buildPanicMenuText("ru"));
+    expect(h.sendCalls[0].text).toBe(
+      `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
+    );
     expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage1("ru"));
   });
 
@@ -253,7 +333,9 @@ describe("panic:back — sends page 1", () => {
     expect(h.editCalls).toHaveLength(0);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(buildPanicMenuText("ru"));
+    expect(h.sendCalls[0].text).toBe(
+      `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
+    );
     expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage1("ru"));
   });
 });
@@ -270,7 +352,9 @@ describe("panic:back2 — sends page 2", () => {
     expect(h.editCalls).toHaveLength(0);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(buildPanicMenuText("ru"));
+    expect(h.sendCalls[0].text).toBe(
+      `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
+    );
     expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage2("ru"));
   });
 
@@ -281,7 +365,9 @@ describe("panic:back2 — sends page 2", () => {
     expect(h.editCalls).toHaveLength(0);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(buildPanicMenuText("ru"));
+    expect(h.sendCalls[0].text).toBe(
+      `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
+    );
     expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage2("ru"));
   });
 });
@@ -299,7 +385,9 @@ describe("panic pagination — visible response contract", () => {
     expect(h.editCalls).toHaveLength(0);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(buildPanicMenuText("ru"));
+    expect(h.sendCalls[0].text).toBe(
+      `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
+    );
     expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage2("ru"));
   });
 });
@@ -318,8 +406,11 @@ describe("panic:N — scenario text sent as a new message", () => {
     // Should send a new message
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    // Text should contain scenario content (verified contacts, etc.)
-    expect(h.sendCalls[0].text).toContain("SMS");
+    // Text should contain the bank-code scenario title, the first action and no competing directory
+    expect(h.sendCalls[0].text).toContain("Передал код банка");
+    expect(h.sendCalls[0].text).toContain("Сейчас позвоните в свой банк");
+    expect(h.sendCalls[0].text).not.toContain("102");
+    expect(h.sendCalls[0].text).not.toContain("`");
   });
 
   it("sends a new message for panic:5 (not edit)", async () => {
@@ -395,6 +486,56 @@ describe("panic:N — scenario text sent as a new message", () => {
     );
   });
 
+  it.each([
+    ["ru", "Показать номера банков и служб", "оборота карты"],
+    ["uz", "Bank va xizmat raqamlari", "kartaning orqa"],
+    ["en", "Bank and service numbers", "back of your card"],
+  ] as const)(
+    "lets the user read one safe action, then open and leave the phone directory (%s)",
+    async (lang, label, source) => {
+      const ctx = makeCtx({ session: { ...makeCtx().session, lang } });
+      await handleCallback("panicctx:6:contacts", ctx);
+      const first = h.sendCalls.at(-1)!;
+      expect(first.text.split("\n").filter((line) => line.startsWith(">"))).toHaveLength(1);
+      expect(first.text.replaceAll("\\", "")).toContain(source);
+      expect(first.text).toContain("102");
+      expect(first.text).not.toMatch(/UZCARD|UZCERT|1344/i);
+      const row = (first.keyboard as InlineKeyboard).find((row) =>
+        row.some((b) => b.text === label),
+      );
+      expect(row).toHaveLength(1);
+      const writesBeforeDirectory = h.saveCalls.length;
+      await handleCallback(row![0].callback_data!, ctx);
+      expect(h.saveCalls.length).toBe(writesBeforeDirectory);
+      const directory = h.sendCalls.at(-1)!;
+      expect(directory.text).toMatch(/1344/);
+      expect(directory.text).toContain("UZCARD");
+      expect(directory.text).toContain("102");
+      expect(directory.text.split("\n\n").length).toBeGreaterThanOrEqual(3);
+      const back = (directory.keyboard as InlineKeyboard)
+        .flat()
+        .find((b) => b.text.startsWith("←"));
+      expect(back?.callback_data).toBe("panicctx:6:contacts");
+      await handleCallback(back!.callback_data!, ctx);
+      expect(h.sendCalls.at(-1)?.text).toBe(first.text);
+    },
+  );
+
+  it("keeps a newer APK emergency intact when reading and leaving an older call directory", async () => {
+    const ctx = makeCtx({
+      session: {
+        ...makeCtx().session,
+        scenarioData: { lastPanicId: 2, lastPanicAt: new Date().toISOString() },
+      },
+    });
+    await handleCallback("panicctx:6:numbers", ctx);
+    const back = (h.sendCalls.at(-1)!.keyboard as InlineKeyboard).flat()[0];
+    await handleCallback(back.callback_data!, ctx);
+    expect(h.sendCalls).toHaveLength(2);
+    expect(h.saveCalls).toHaveLength(0);
+    expect(h.sendCalls.at(-1)!.text).not.toContain("Откройте приложение банка");
+  });
+
   it("handles every panic scenario button with a concrete response and stored context", async () => {
     const panicIds: PanicScenarioId[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
@@ -437,7 +578,8 @@ describe("livecall:tell_family — routes to Family Shield notify", () => {
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
     // In tests Supabase is not available, so the real notify attempt degrades
     // to the manual "call a relative yourself" advice instead of failing silently.
-    expect(h.sendCalls[0].text).toContain("позвоните близкому вручную");
+    expect(h.sendCalls[0].text).toContain("позвоните близкому сами");
+    expect(h.sendCalls[0].text).not.toMatch(/банк/iu);
     expect(h.sendCalls[0].text).not.toBe(bt("live_call_hangup", "ru"));
   });
 });
@@ -495,12 +637,108 @@ describe("Guardian Angel callbacks", () => {
     expect(callbackData(h.sendCalls[0].keyboard)).toContain("guardian:done");
   });
 
+  const bankCases = [
+    [
+      "ru",
+      "Дозвонился",
+      "Не дозвонился",
+      /удалось связаться с банком/iu,
+      /оператору/iu,
+      /другой официальный канал/iu,
+      /другого (?:доверенного |безопасного )?телефона/iu,
+      /не открывайте банковское приложение/iu,
+    ],
+    [
+      "uz",
+      "Bog‘landim",
+      "Bog‘lana olmadim",
+      /bank bilan bog‘lana oldingizmi/iu,
+      /operatorga/iu,
+      /boshqa rasmiy/iu,
+      /boshqa ishonchli telefon/iu,
+      /bank ilovasini ochmang/iu,
+    ],
+    [
+      "en",
+      "I reached the bank",
+      "I couldn’t reach them",
+      /did you reach your bank/iu,
+      /tell the bank/iu,
+      /another official/iu,
+      /another trusted phone/iu,
+      /do not open (?:the|your) banking app/iu,
+    ],
+  ] as const;
+
+  it.each(bankCases)(
+    "scopes the bank check-in and both paths to the original message (%s)",
+    async (lang, yes, no, question, reached, missed) => {
+      const ctx = makeGuardianCtx();
+      ctx.session.lang = lang;
+      h.sentMessageId = MESSAGE_ID + 1;
+      await handleCallback("guardian:done", ctx);
+      const saved = h.saveCalls.at(-1)?.patch as { scenarioData: Session["scenarioData"] };
+      expect(saved.scenarioData.replyCheckContexts?.at(-1)?.messageId).toBe(MESSAGE_ID + 1);
+      const answerCtx = {
+        ...ctx,
+        messageId: MESSAGE_ID + 1,
+        session: { ...ctx.session, scenarioData: saved.scenarioData },
+      };
+      h.sentMessageId = undefined;
+      expect(h.sendCalls[0].text).toMatch(question);
+      const buttons = (
+        h.sendCalls[0].keyboard as Array<Array<{ text: string; callback_data: string }>>
+      ).flat();
+      const affirmative = buttons.find((b) => b.text === yes),
+        negative = buttons.find((b) => b.text === no);
+      expect(affirmative).toBeDefined();
+      expect(negative).toBeDefined();
+      expect(buttons).toHaveLength(2);
+      for (const [button, expectation] of [
+        [affirmative!, reached],
+        [negative!, missed],
+      ] as const) {
+        await handleCallback(button.callback_data, answerCtx);
+        const reply = h.sendCalls.at(-1)!;
+        expect(reply.text).toMatch(expectation);
+        expect(reply.text).not.toMatch(question);
+        expect(callbackData(reply.keyboard)).not.toContain("guardian:done");
+        await handleCallback(button.callback_data, { ...ctx, messageId: MESSAGE_ID + 900 });
+        const stale = h.sendCalls.at(-1)!;
+        expect(stale.text).not.toMatch(expectation);
+        expect(stale.keyboard).toBeUndefined();
+      }
+    },
+  );
+
+  it.each(bankCases)(
+    "keeps the other-device instruction on the APK number card (%s)",
+    async (lang, _yes, _no, _question, _reached, _missed, trusted, neverOpen) => {
+      const ctx = makeGuardianCtx();
+      ctx.session.lang = lang;
+      const original = ctx.session.scenarioData.replyCheckContexts![0].guardian!;
+      original.type = "apk";
+      original.reasons = ["apk_download_link"];
+      await handleCallback("guardian:safe_call", ctx);
+      expect(h.sendCalls[0].text).toMatch(trusted);
+      expect(h.sendCalls[0].text).toMatch(neverOpen);
+    },
+  );
+
   it.each(guardianActions)(
     "answers %s from stored safe high-risk context",
     async (guardianAction) => {
       await handleCallback(guardianAction, makeGuardianCtx());
 
       expect(h.sendCalls).toHaveLength(1);
+      if (guardianAction === "guardian:done") {
+        expect(h.sendCalls[0].text).toContain("Удалось связаться с банком?");
+        expect(callbackData(h.sendCalls[0].keyboard)).toEqual([
+          "guardian:bank_reached",
+          "guardian:bank_not_reached",
+        ]);
+        return;
+      }
       expect(h.sendCalls[0].text.length).toBeGreaterThan(40);
       expect(callbackData(h.sendCalls[0].keyboard)).toEqual(
         expect.arrayContaining([
@@ -513,6 +751,20 @@ describe("Guardian Angel callbacks", () => {
       );
     },
   );
+
+  it("does not answer a bank-only callback with unrelated or expired message context", async () => {
+    const ctx = makeGuardianCtx();
+    const stored = ctx.session.scenarioData.replyCheckContexts![0];
+    stored.guardian = { ...stored.guardian!, type: "apk", reasons: ["apk_download_link"] };
+    await handleCallback("guardian:bank_reached", ctx);
+    expect(h.sendCalls.at(-1)?.text).toContain("не вижу");
+    expect(h.sendCalls.at(-1)?.keyboard).toBeUndefined();
+    expect(h.saveCalls).toHaveLength(0);
+    const stale = makeGuardianCtx();
+    stale.session.scenarioData.replyCheckContexts![0].snapshot.at = "2001-01-01T00:00:00Z";
+    await handleCallback("guardian:bank_not_reached", stale);
+    expect(h.sendCalls.at(-1)?.keyboard).toBeUndefined();
+  });
 
   it("uses Guardian A from the clicked message even when current session Guardian is B", async () => {
     const ctx = makeGuardianCtx();

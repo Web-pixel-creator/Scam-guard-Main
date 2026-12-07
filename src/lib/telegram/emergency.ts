@@ -16,9 +16,13 @@
 // save evidence → report.
 
 import type { Lang } from "@/lib/i18n";
-import type { InlineKeyboard } from "@/lib/telegram/api.server";
+import { escapeMarkdownV2, type InlineKeyboard } from "@/lib/telegram/api.server";
 import { VERIFIED_CONTACTS, type VerifiedContact } from "@/lib/risk/verified-contacts";
+import { apkBankCallGuide } from "@/lib/telegram/apk-bank-call";
 import { bt } from "@/lib/telegram/bot-i18n";
+import { helperRequest } from "./emergency-spoken-copy";
+import { explicitSosRequest } from "./explicit-sos-request";
+import { newCheckRow, NEW_CHECK_CALLBACK } from "./new-check-button";
 
 // ── Contact helpers ─────────────────────────────────────────────────────────
 
@@ -96,7 +100,7 @@ function buildScenarios(contacts: ReturnType<typeof getEmergencyContacts>): Scen
           "📋 Что сделать сейчас:",
           "",
           "  1. Заблокируйте карту и онлайн-банк.",
-          "  2. Смените пароль онлайн-банка и Telegram.",
+          "  2. Вместе с банком проверьте операции и доступ к онлайн-банку.",
           "  3. Не переходите по ссылкам из новых сообщений.",
           `  4. Сохраните скриншоты и подайте заявление: ${policeLine("ru")}`,
           "",
@@ -113,7 +117,7 @@ function buildScenarios(contacts: ReturnType<typeof getEmergencyContacts>): Scen
           "📋 Hozir nima qilish kerak:",
           "",
           "  1. Karta va onlayn-bankni bloklang.",
-          "  2. Onlayn-bank va Telegram parolini o'zgartiring.",
+          "  2. Bank bilan birga operatsiyalarni va onlayn-bankka kirishni tekshiring.",
           "  3. Yangi xabarlardagi havolalarga o'tmang.",
           `  4. Skrinshotlarni saqlang va ariza bering: ${policeLine("uz")}`,
           "",
@@ -130,7 +134,7 @@ function buildScenarios(contacts: ReturnType<typeof getEmergencyContacts>): Scen
           "📋 What to do now:",
           "",
           "  1. Block your card and online banking.",
-          "  2. Change your online banking and Telegram passwords.",
+          "  2. Review transactions and access to online banking with your bank.",
           "  3. Do not click links in new messages.",
           `  4. Save screenshots and file a report: ${policeLine("en")}`,
           "",
@@ -1076,55 +1080,55 @@ function isPanicScenarioId(value: number): value is PanicScenarioId {
 /** Short titles for the scenario selection menu (inline buttons). */
 export const PANIC_MENU_TITLES: Record<PanicScenarioId, Record<Lang, string>> = {
   1: {
-    ru: "📱 Я уже отправил SMS-код",
-    uz: "📱 SMS-kodni yubordim",
-    en: "📱 I already sent SMS code",
+    ru: "Передал код банка",
+    uz: "Bank kodini aytdim",
+    en: "Shared bank code",
   },
-  2: { ru: "📦 Установил APK", uz: "📦 APK o'rnatdim", en: "📦 Installed APK" },
-  3: { ru: "💸 Перевёл деньги", uz: "💸 Pul o'tkazdim", en: "💸 Transferred money" },
-  4: { ru: "💳 Ввёл данные карты", uz: "💳 Karta ma'lumotlari", en: "💳 Entered card data" },
-  5: { ru: "🔒 Потерял Telegram", uz: "🔒 Telegram'ni yo'qotdim", en: "🔒 Lost Telegram" },
-  6: { ru: "📞 Звонят сейчас", uz: "📞 Hozir qo'ng'iroq", en: "📞 On a call now" },
+  2: { ru: "Установил APK", uz: "APK o'rnatdim", en: "Installed APK" },
+  3: { ru: "Перевёл деньги", uz: "Pul o'tkazdim", en: "Transferred money" },
+  4: { ru: "Ввёл данные карты", uz: "Karta ma'lumotlari", en: "Entered card data" },
+  5: { ru: "Потерял Telegram", uz: "Telegram'ni yo'qotdim", en: "Lost Telegram" },
+  6: { ru: "Звонят сейчас", uz: "Hozir qo'ng'iroq", en: "On a call now" },
   7: {
-    ru: "🔞 Шантаж фото/видео",
-    uz: "🔞 Foto/video bilan shantaj",
-    en: "🔞 Photo/video blackmail",
+    ru: "Шантаж фото/видео",
+    uz: "Foto/video shantaji",
+    en: "Photo/video blackmail",
   },
   8: {
-    ru: "💔 Просят деньги в отношениях",
-    uz: "💔 Munosabatda pul so'rashmoqda",
-    en: "💔 Money requests in relationships",
+    ru: "Деньги в отношениях",
+    uz: "Munosabatda pul",
+    en: "Money in relationships",
   },
   9: {
-    ru: "👤 Угрожают публикацией",
-    uz: "👤 Chop etish bilan tahdid",
-    en: "👤 Threatens to publish",
+    ru: "Угрожают публикацией",
+    uz: "Chop etish tahdidi",
+    en: "Threatens to publish",
   },
-  10: { ru: "🧒 Мне меньше 18 лет", uz: "🧒 Menga 18 yoshdan kam", en: "🧒 I'm under 18" },
+  10: { ru: "Мне меньше 18 лет", uz: "18 yoshdan kichikman", en: "I'm under 18" },
   11: {
-    ru: "🎙️ Голос близкого / AI",
-    uz: "🎙️ Yaqin ovozi / AI",
-    en: "🎙️ Loved one's voice / AI",
+    ru: "Голос близкого / AI",
+    uz: "Yaqin ovozi / AI",
+    en: "Loved one's voice / AI",
   },
   12: {
-    ru: "💼 Работа / лёгкий доход",
-    uz: "💼 Ish / oson daromad",
-    en: "💼 Job / easy money",
+    ru: "Работа / лёгкий доход",
+    uz: "Ish / oson daromad",
+    en: "Job / easy money",
   },
   13: {
-    ru: "🚚 Доставка / пополнение",
-    uz: "🚚 Yetkazish / to'lov",
-    en: "🚚 Delivery / top-up",
+    ru: "Доставка / оплата",
+    uz: "Yetkazish / to'lov",
+    en: "Delivery / top-up",
   },
   14: {
-    ru: "🪙 Крипто / TON / Wallet",
-    uz: "🪙 Kripto / TON / Wallet",
-    en: "🪙 Crypto / TON / Wallet",
+    ru: "Крипто / TON / Wallet",
+    uz: "Kripto / TON / Wallet",
+    en: "Crypto / TON / Wallet",
   },
   15: {
-    ru: "🏛️ Госвыплата / грант",
-    uz: "🏛️ Davlat to'lovi / grant",
-    en: "🏛️ Government grant",
+    ru: "Госвыплата / грант",
+    uz: "Davlat to'lovi / grant",
+    en: "Government grant",
   },
 };
 
@@ -1135,6 +1139,7 @@ export type LiveCallContext = "generic" | "bank" | "government" | "operator" | "
 
 export interface PanicScenarioTextOptions {
   liveCallContext?: LiveCallContext;
+  hideTransferMenuHint?: boolean;
 }
 
 export type EmergencyFollowUpTextOptions = PanicScenarioTextOptions;
@@ -1156,9 +1161,9 @@ export function asLiveCallContext(value: unknown): LiveCallContext | null {
 /** Build the panic menu prompt text. */
 export function buildPanicMenuText(lang: Lang): string {
   const prompts: Record<Lang, string> = {
-    ru: "Что произошло? Выберите ситуацию — я дам конкретные шаги:",
-    uz: "Nima bo'ldi? Vaziyatni tanlang — aniq qadamlarni aytaman:",
-    en: "What happened? Choose a situation — I'll give you specific steps:",
+    ru: "Срочная помощь\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.",
+    uz: "Shoshilinch yordam\n\nNima bo‘ldi? Vaziyatni tanlang — darhol birinchi qadamni ko‘rsataman.",
+    en: "Urgent help\n\nWhat happened? Choose a situation — I’ll show the first step right away.",
   };
   return prompts[lang];
 }
@@ -1170,14 +1175,9 @@ const SCENARIO_HUMAN_CUES: Partial<Record<PanicScenarioId, Record<Lang, string>>
     en: "First close access to the money; details can wait until after the bank call.",
   },
   2: {
-    ru: "Сначала изолируем телефон: так приложение не сможет дальше получать SMS и уведомления.",
-    uz: "Avval telefonni ajratamiz: ilova SMS va bildirishnomalarni ololmaydi.",
-    en: "First isolate the phone so the app cannot keep reading SMS or notifications.",
-  },
-  3: {
-    ru: "Сейчас цель — остановить движение денег и сохранить доказательства, не отправляя ничего повторно.",
-    uz: "Maqsad — pul harakatini to'xtatish va dalillarni saqlash; qayta pul yubormang.",
-    en: "The goal now is to stop money movement and save evidence; do not send anything again.",
+    ru: "Выключите также Wi-Fi. Не открывайте банковское приложение на этом телефоне.",
+    uz: "Wi-Fi’ni ham o‘chiring. Bu telefonda bank ilovasini ochmang.",
+    en: "Switch off Wi-Fi too. Don’t open your banking app on this phone.",
   },
   4: {
     ru: "Сначала закрываем карту: даже если списаний нет, данные уже могли попасть к посторонним.",
@@ -1278,45 +1278,61 @@ function buildLiveCallCompactCard(lang: Lang, context: LiveCallContext): string[
   ];
 }
 
-const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
-  1: {
-    ru: [
-      "⚡ ПОЗВОНИТЕ В БАНК И ЗАБЛОКИРУЙТЕ КАРТУ",
-      "",
-      SCENARIO_HUMAN_CUES[1]!.ru,
-      "",
-      "Сделайте сейчас:",
-      "1. Заблокируйте карту и онлайн-банк.",
-      "2. Смените пароль банка и Telegram с другого устройства.",
-      "3. Сохраните переписку и больше ничего не отправляйте.",
-      "",
-      "Нужны номера или полный план — нажмите кнопки ниже.",
-    ],
-    uz: [
-      "⚡ BANKKA QO'NG'IROQ QILIB, KARTANI BLOKLANG",
-      "",
-      SCENARIO_HUMAN_CUES[1]!.uz,
-      "",
-      "Hozir qiling:",
-      "1. Karta va onlayn-bankni bloklang.",
-      "2. Bank va Telegram parollarini boshqa qurilmadan almashtiring.",
-      "3. Yozishmani saqlang va boshqa hech narsa yubormang.",
-      "",
-      "Raqamlar yoki to'liq reja kerak bo'lsa, pastdagi tugmalarni bosing.",
-    ],
-    en: [
-      "⚡ CALL YOUR BANK AND BLOCK THE CARD",
-      "",
-      SCENARIO_HUMAN_CUES[1]!.en,
-      "",
-      "Do this now:",
-      "1. Block the card and online banking.",
-      "2. Change bank and Telegram passwords from another device.",
-      "3. Save the chat and send nothing else.",
-      "",
-      "For numbers or the full plan, use the buttons below.",
-    ],
+const BANK_CODE_COPY = {
+  ru: {
+    title: "Передал код банка",
+    call: "Сейчас позвоните в свой банк.",
+    source:
+      "Номер — на обороте карты или в приложении банка. Если разговор ещё идёт, положите трубку.",
+    say: "Скажите: «Я сообщил код из SMS постороннему. Помогите заблокировать карту и проверить операции».",
+    after: "После звонка",
+    check: "Если найдёте незнакомое списание, сообщите о нём банку.",
+    keep: "Сохраните переписку и время звонка. Больше ничего не отправляйте.",
+    button: "Как связаться с банком",
+    other: "Другие контакты",
   },
+  uz: {
+    title: "Bank kodini aytdim",
+    call: "Hozir o‘z bankingizga qo‘ng‘iroq qiling.",
+    source:
+      "Raqam kartaning orqa tomonida yoki bank ilovasida. Suhbat hali tugamagan bo‘lsa, go‘shakni qo‘ying.",
+    say: "Shunday deng: «SMS orqali kelgan kodni begona odamga aytdim. Kartamni bloklash va operatsiyalarni tekshirishga yordam bering».",
+    after: "Qo‘ng‘iroqdan keyin",
+    check: "Siz qilmagan to‘lovni ko‘rsangiz, bankka xabar bering.",
+    keep: "Yozishmani va qo‘ng‘iroq vaqtini saqlang. Boshqa hech narsa yubormang.",
+    button: "Bank bilan bog‘lanish",
+    other: "Boshqa kontaktlar",
+  },
+  en: {
+    title: "Shared bank code",
+    call: "Call your own bank now.",
+    source:
+      "Use the number on the back of your card or in your banking app. If the caller is still on the line, hang up first.",
+    say: "Say: “I gave someone my SMS code. Please help me block my card and check my transactions.”",
+    after: "After the call",
+    check: "Tell your bank if you find a transaction you didn’t make.",
+    keep: "Save the chat and the time of the call. Don’t send anything else.",
+    button: "How to contact my bank",
+    other: "Other contacts",
+  },
+} as const;
+
+export function bankContactButtonLabel(lang: Lang): string {
+  return BANK_CODE_COPY[lang].button;
+}
+
+function bankCodeLines(lang: Lang): string[] {
+  const c = BANK_CODE_COPY[lang];
+  return [c.call, c.source, c.say, "", c.after, "1. " + c.check, "2. " + c.keep];
+}
+
+export function bankCodeSpokenStep(lang: Lang): string {
+  const { call, source, say } = BANK_CODE_COPY[lang];
+  return [call, source, say].join(" ");
+}
+
+const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
+  1: { ru: bankCodeLines("ru"), uz: bankCodeLines("uz"), en: bankCodeLines("en") },
   2: {
     ru: [
       "⚡ ВКЛЮЧИТЕ АВИАРЕЖИМ ПРЯМО СЕЙЧАС",
@@ -1359,38 +1375,26 @@ const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
     ru: [
       "⚡ ПОЗВОНИТЕ В БАНК — ПОПРОСИТЕ ЗАМОРОЗИТЬ ПЕРЕВОД",
       "",
-      SCENARIO_HUMAN_CUES[3]!.ru,
-      "",
       "Сделайте сейчас:",
       "1. Позвоните в банк по официальному номеру.",
       "2. Сохраните чек, чат, номер получателя и время операции.",
       "3. Не делайте «возвратный перевод» — это частая вторая схема.",
-      "",
-      "Полный план и контакты — в кнопках ниже.",
     ],
     uz: [
       "⚡ BANKKA QO'NG'IROQ QILING — O'TKAZMANI MUZLATISHNI SO'RANG",
-      "",
-      SCENARIO_HUMAN_CUES[3]!.uz,
       "",
       "Hozir qiling:",
       "1. Bankka rasmiy raqam orqali qo'ng'iroq qiling.",
       "2. Chek, chat, qabul qiluvchi raqami va vaqtni saqlang.",
       "3. «Qaytarish uchun yana o'tkazing» demang — bu ikkinchi sxema.",
-      "",
-      "To'liq reja va kontaktlar — pastdagi tugmalarda.",
     ],
     en: [
       "⚡ CALL YOUR BANK — ASK TO FREEZE THE TRANSFER",
-      "",
-      SCENARIO_HUMAN_CUES[3]!.en,
       "",
       "Do this now:",
       "1. Call the bank using an official number.",
       "2. Save the receipt, chat, recipient number, and time.",
       "3. Do not make a “return transfer” — that is a common second scam.",
-      "",
-      "Full plan and contacts are in the buttons below.",
     ],
   },
   4: {
@@ -1404,7 +1408,7 @@ const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
       "2. Проверьте операции и оспорьте неизвестные.",
       "3. Если вводили пароль банка — смените его с другого устройства.",
       "",
-      "Нужны номера банков — нажмите «Позвонить безопасно».",
+      "Нужны номера банков — нажмите «Где взять номер».",
     ],
     uz: [
       "⚡ KARTANI DARHOL BLOKLANG",
@@ -1416,7 +1420,7 @@ const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
       "2. Operatsiyalarni tekshiring va noma'lumlarini bahslashing.",
       "3. Bank parolini kiritgan bo'lsangiz, boshqa qurilmadan almashtiring.",
       "",
-      "Bank raqamlari kerak bo'lsa, «Xavfsiz qo'ng'iroq» tugmasini bosing.",
+      "Bank raqamlari kerak bo'lsa, «Raqamni topish» tugmasini bosing.",
     ],
     en: [
       "⚡ BLOCK THE CARD IMMEDIATELY",
@@ -1428,7 +1432,7 @@ const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
       "2. Check transactions and dispute unknown ones.",
       "3. If you entered a banking password, change it from another device.",
       "",
-      "For bank numbers, tap “Safe callback”.",
+      "For bank numbers, tap “Find the number”.",
     ],
   },
   5: {
@@ -1606,7 +1610,7 @@ const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
       "Сделайте сейчас:",
       "1. Подойди к взрослому рядом: родителю, родственнику или учителю.",
       "2. Не удаляй чат до скриншотов — взрослый поможет сохранить доказательства.",
-      "3. Не отправляй фото/видео, документы, коды и деньги.",
+      "3. Если угрожают разослать твои фото или переписку — не плати. Не отправляй новые фото, видео, документы или коды.",
       "",
       "Если первый взрослый не помогает — скажи другому.",
     ],
@@ -1618,7 +1622,7 @@ const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
       "Hozir qiling:",
       "1. Yoningdagi kattaga bor: ota-ona, qarindosh yoki o'qituvchi.",
       "2. Skrinshotgacha chatni o'chirma — katta odam dalillarni saqlashga yordam beradi.",
-      "3. Foto/video, hujjat, kod va pul yuborma.",
+      "3. Rasm yoki yozishmalaringni tarqatish bilan qo‘rqitishsa, pul berma. Yangi rasm, video, hujjat yoki kod yuborma.",
       "",
       "Birinchi katta yordam bermasa — boshqasiga ayt.",
     ],
@@ -1630,7 +1634,7 @@ const COMPACT_PANIC_CARDS: Record<PanicScenarioId, Record<Lang, string[]>> = {
       "Do this now:",
       "1. Go to an adult nearby: parent, relative, or teacher.",
       "2. Do not delete the chat before screenshots; an adult can help save evidence.",
-      "3. Do not send photos/videos, documents, codes, or money.",
+      "3. If someone threatens to share your photos or messages, don’t pay. Don’t send more photos, videos, documents or codes.",
       "",
       "If the first adult does not help, tell another one.",
     ],
@@ -1864,7 +1868,310 @@ export function buildPanicScenarioText(
   }
   const compact = COMPACT_PANIC_CARDS[id]?.[lang];
   if (!compact) return buildDetailedPanicScenarioText(id, lang);
-  return [PANIC_MENU_TITLES[id][lang], "", ...compact].join("\n");
+  const transferHint =
+    id === 3 && !options.hideTransferMenuHint
+      ? [
+          "",
+          {
+            ru: "Полный план и контакты — в кнопках ниже.",
+            uz: "To'liq reja va kontaktlar — pastdagi tugmalarda.",
+            en: "Full plan and contacts are in the buttons below.",
+          }[lang],
+        ]
+      : [];
+  return [PANIC_MENU_TITLES[id][lang], "", ...compact, ...transferHint].join("\n");
+}
+
+function mdBold(text: string): string {
+  return `*${escapeMarkdownV2(text)}*`;
+}
+
+function mdQuoteBold(text: string): string {
+  return `>*${escapeMarkdownV2(text)}*`;
+}
+
+function getBankCodeQuickContactLines(lang: Lang): string[] {
+  const uzcardShort = VERIFIED_CONTACTS.find(
+    (c) => c.orgType === "payment_system" && c.normalized === "1257",
+  );
+  const uzcardPhone = VERIFIED_CONTACTS.find(
+    (c) => c.orgType === "payment_system" && c.normalized === "+998712002828",
+  );
+  const humoPhone = VERIFIED_CONTACTS.find(
+    (c) => c.orgType === "payment_system" && c.normalized === "+998788888585",
+  );
+  const police = VERIFIED_CONTACTS.find((c) => c.normalized === "102");
+
+  const lines: string[] = [];
+  // Use normalized E.164 (`+998712002828`) for full phone numbers so Telegram
+  // Android auto-links them as tappable dialer links in standard sendMessage.
+  const uzcardNumbers = [uzcardShort?.display, uzcardPhone?.normalized].filter(Boolean).join(", ");
+  if (uzcardNumbers) {
+    const uzcardName = uzcardShort?.org[lang] ?? uzcardPhone?.org[lang] ?? "UZCARD";
+    lines.push(`${uzcardName} — ${uzcardNumbers}`);
+  }
+  if (humoPhone) {
+    lines.push(`${humoPhone.org[lang]} — ${humoPhone.normalized}`);
+  }
+  if (police) {
+    lines.push(`${police.org[lang]} — ${police.display}`);
+  }
+  return lines;
+}
+
+/**
+ * Formatted MarkdownV2 card for the active live-call screen ("Мне сейчас звонят").
+ * Uses standard Telegram sendMessage formatting (bold + native blockquote + blank
+ * lines for breathing room) so it renders reliably on older Android clients too.
+ */
+export function formatLiveCallActiveCard(lang: Lang): string {
+  const copy: Record<
+    Lang,
+    { title: string; intro: string; phrase: string; action: string; warning: string }
+  > = {
+    ru: {
+      title: "Мне сейчас звонят",
+      intro: "Скажите:",
+      phrase: "Я перезвоню по официальному номеру.",
+      action: "Положите трубку.",
+      warning: "Не называйте коды, PIN, CVV и не переводите деньги.",
+    },
+    uz: {
+      title: "Hozir qo'ng'iroq qilishyapti",
+      intro: "Shunday deng:",
+      phrase: "Rasmiy raqamga o'zim qo'ng'iroq qilaman.",
+      action: "Go'shakni qo'ying.",
+      warning: "Kod, PIN, CVV aytmang va pul o'tkazmang.",
+    },
+    en: {
+      title: "Someone is calling me now",
+      intro: "Say:",
+      phrase: "I'll call back using the official number.",
+      action: "Hang up.",
+      warning: "Don't share codes, PIN, CVV, or transfer money.",
+    },
+  };
+  const c = copy[lang];
+  return [
+    mdBold(c.title),
+    "",
+    escapeMarkdownV2(c.intro),
+    "",
+    mdQuoteBold(c.phrase),
+    "",
+    `${mdBold(c.action)} ${escapeMarkdownV2(c.warning)}`,
+  ].join("\n");
+}
+
+function formatBankCodeEmergencyCard(lang: Lang): string {
+  const c = BANK_CODE_COPY[lang];
+  return [
+    mdBold(c.title),
+    "",
+    `>${mdBold(c.call)}`,
+    `>${escapeMarkdownV2(c.source)}`,
+    `>${escapeMarkdownV2(c.say)}`,
+    "",
+    mdBold(c.after),
+    escapeMarkdownV2("1. " + c.check),
+    escapeMarkdownV2("2. " + c.keep),
+  ].join("\n");
+}
+
+function stripLeadingDecorEmoji(line: string): string {
+  return line
+    .replace(/^(?:[\p{Emoji_Presentation}\p{Extended_Pictographic}]\uFE0F?\s*)+/u, "")
+    .trim();
+}
+
+const PRESERVED_UPPER_TOKENS: ReadonlyArray<[RegExp, string]> = [
+  [/\btelegram\b/giu, "Telegram"],
+  [/\btelegramga\b/giu, "Telegramga"],
+  [/\bapk\b/giu, "APK"],
+  [/\bsms\b/giu, "SMS"],
+  [/\botp\b/giu, "OTP"],
+  [/\bpin\b/giu, "PIN"],
+  [/\bcvv\b/giu, "CVV"],
+  [/\bton\b/giu, "TON"],
+  [/\bwallet\b/giu, "Wallet"],
+  [/\bseed\b/giu, "seed"],
+  [/\bqr\b/giu, "QR"],
+  [/\bai\b/giu, "AI"],
+  [/\buzcert\b/giu, "UZCERT"],
+  [/\buzcard\b/giu, "UZCARD"],
+  [/\bhumo\b/giu, "HUMO"],
+];
+
+function calmActionHeadline(rawLine: string): string {
+  const cleaned = stripLeadingDecorEmoji(rawLine);
+  const letters = cleaned.replace(/[^\p{L}]/gu, "");
+  if (!letters) return cleaned;
+  // Convert shouting ALL CAPS lines to calm sentence case while preserving acronyms.
+  const isAllCaps = letters === letters.toUpperCase() && letters !== letters.toLowerCase();
+  if (!isAllCaps) return cleaned;
+
+  let sentence = cleaned.toLowerCase();
+  // Capitalize the first alphabetic character (keeping leading quotes like «).
+  sentence = sentence.replace(/\p{L}/u, (ch) => ch.toUpperCase());
+  for (const [pattern, replacement] of PRESERVED_UPPER_TOKENS) {
+    sentence = sentence.replace(pattern, replacement);
+  }
+  return /[.!?»”]$/.test(sentence) ? sentence : `${sentence}.`;
+}
+
+function linkifyUzPhoneNumbers(line: string): string {
+  // Normalize "+998 71 203-00-23" → "+998712030023" so Telegram Android makes it clickable.
+  return line.replace(/\+998(?:[\s-]?\d){9}/g, (match) => match.replace(/[\s-]+/g, ""));
+}
+
+/**
+ * Format a panic scenario card as ready-to-send MarkdownV2 text.
+ * Every scenario uses the same calm 1-box crisis hierarchy: bold title, a single
+ * focused top blockquote with the #1 immediate step + brief reassurance, then
+ * normal-size numbered steps below (zero ALL CAPS shouting, zero ASCII dividers).
+ */
+export function formatPanicScenarioCard(
+  id: PanicScenarioId,
+  lang: Lang,
+  options: PanicScenarioTextOptions = {},
+): string {
+  if (id === 1) {
+    return formatBankCodeEmergencyCard(lang);
+  }
+  const paragraphs = buildPanicScenarioText(id, lang, options)
+    .split("\n\n")
+    .map((block) => block.trim())
+    .filter(Boolean);
+  if (paragraphs.length < 2) {
+    return escapeMarkdownV2(buildPanicScenarioText(id, lang, options));
+  }
+
+  const title = stripLeadingDecorEmoji(paragraphs[0]!);
+  const firstAction = calmActionHeadline(paragraphs[1]!);
+  const rest = paragraphs.slice(2);
+
+  // Pull the immediate 1-paragraph reassurance cue into the same single top box.
+  let cue: string | null = null;
+  let bodyParagraphs = rest;
+  if (rest.length > 0 && !rest[0]!.includes("\n") && !rest[0]!.endsWith(":")) {
+    cue = rest[0]!;
+    bodyParagraphs = rest.slice(1);
+  }
+
+  const quoteLines = [`>${mdBold(firstAction)}`];
+  if (cue) quoteLines.push(`>${escapeMarkdownV2(cue)}`);
+
+  const formattedBody = bodyParagraphs.map((block) => {
+    const lines = block.split("\n");
+    if (lines.length > 1 && lines[0]!.trim().endsWith(":")) {
+      const heading = lines[0]!.trim().replace(/:$/, "");
+      return [mdBold(heading), ...lines.slice(1).map((l) => escapeMarkdownV2(l))].join("\n");
+    }
+    return lines.map((l) => escapeMarkdownV2(l)).join("\n");
+  });
+
+  return [mdBold(title), quoteLines.join("\n"), ...formattedBody].join("\n\n");
+}
+
+/**
+ * Format secondary emergency detail screens (`contacts`, `script`, `more`, `full`)
+ * in the same calm MarkdownV2 hierarchy with clickable E.164 phone numbers and
+ * a single focused blockquote for verbatim scripts or primary next steps.
+ */
+export function formatEmergencyFollowUpCard(
+  action: EmergencyFollowUpAction,
+  panicId: PanicScenarioId,
+  lang: Lang,
+  options: EmergencyFollowUpTextOptions = {},
+): string {
+  const raw = buildEmergencyFollowUpText(action, panicId, lang, options);
+  const rawParagraphs = raw
+    .split("\n\n")
+    .map((p) =>
+      p
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0 && !/^[━─┈]{3,}$/u.test(line))
+        .join("\n"),
+    )
+    .filter(Boolean);
+
+  if (rawParagraphs.length === 0) return escapeMarkdownV2(raw);
+
+  const title = stripLeadingDecorEmoji(rawParagraphs[0]!);
+  const body = rawParagraphs.slice(1);
+  const parts: string[] = [mdBold(title)];
+
+  let usedQuote = false;
+  for (let i = 0; i < body.length; i++) {
+    const block = body[i]!;
+    const lines = block.split("\n").map((l) => linkifyUzPhoneNumbers(l));
+
+    // Highlight the single primary quote/phrase on `script`, `contacts` (panic:1), or first step on `more` (post-hangup).
+    if (!usedQuote && action === "script" && /^[«“]/u.test(lines[0]!.trim())) {
+      usedQuote = true;
+      parts.push(lines.map((l) => `>${mdBold(l.trim())}`).join("\n"));
+      continue;
+    }
+
+    if (!usedQuote && action === "contacts" && [1, 2, 3, 4, 6].includes(panicId) && i === 0) {
+      usedQuote = true;
+      parts.push(
+        lines
+          .map((l, idx) =>
+            isBankIncident(panicId) && idx === 0 ? `>${mdBold(l)}` : `>${escapeMarkdownV2(l)}`,
+          )
+          .join("\n"),
+      );
+      continue;
+    }
+
+    if (!usedQuote && action === "more" && i === 0) {
+      usedQuote = true;
+      parts.push(
+        lines.map((l, idx) => (idx === 0 ? `>${mdBold(l)}` : `>${escapeMarkdownV2(l)}`)).join("\n"),
+      );
+      continue;
+    }
+
+    if (action === "full" && i === 0) {
+      parts.push(`>${mdBold(calmActionHeadline(lines[0]!))}`);
+      continue;
+    }
+
+    const firstLine = lines[0]!.trim();
+    const cleanedFirst = stripLeadingDecorEmoji(firstLine);
+    const isShortHeading =
+      lines.length > 1 &&
+      cleanedFirst.length <= 54 &&
+      (cleanedFirst.endsWith(":") ||
+        cleanedFirst === BANK_CODE_COPY[lang].other ||
+        /^(?:Все срочные шаги|Barcha shoshilinch qadamlar|All urgent steps)$/u.test(cleanedFirst));
+
+    if (isShortHeading) {
+      parts.push(
+        [
+          mdBold(cleanedFirst.replace(/:$/, "")),
+          ...lines.slice(1).map((l) => escapeMarkdownV2(l)),
+        ].join("\n"),
+      );
+      continue;
+    }
+
+    if (
+      lines.length === 1 &&
+      cleanedFirst.length <= 48 &&
+      (cleanedFirst.endsWith(":") ||
+        /^(?:Все срочные шаги|Barcha shoshilinch qadamlar|All urgent steps)$/u.test(cleanedFirst))
+    ) {
+      parts.push(mdBold(cleanedFirst.replace(/:$/, "")));
+      continue;
+    }
+
+    parts.push(lines.map((l) => escapeMarkdownV2(l)).join("\n"));
+  }
+
+  return parts.join("\n\n");
 }
 
 function withScenarioHumanCue(steps: string[], id: PanicScenarioId, lang: Lang): string[] {
@@ -1892,14 +2199,14 @@ export function parsePanicCallback(data: string): PanicScenarioId | null {
 
 const PANIC_PAGE_FORWARD_LABELS: Record<1 | 2, Record<Lang, string>> = {
   1: {
-    ru: "Другие ситуации ➡️",
-    uz: "Boshqa vaziyatlar ➡️",
-    en: "Other situations ➡️",
+    ru: "Другие ситуации →",
+    uz: "Boshqa vaziyatlar →",
+    en: "Other situations →",
   },
   2: {
-    ru: "Ещё ситуации ➡️",
-    uz: "Yana vaziyatlar ➡️",
-    en: "More situations ➡️",
+    ru: "Ещё ситуации →",
+    uz: "Yana vaziyatlar →",
+    en: "More situations →",
   },
 };
 
@@ -2002,23 +2309,17 @@ export function buildLiveCallActiveKeyboard(lang: Lang): InlineKeyboard {
     ],
     [
       {
-        text: bt("btn_live_what_to_say", lang),
-        callback_data: `${LIVE_CALL_CB_PREFIX}what_to_say`,
-        style: "primary",
-      },
-      {
         text: bt("btn_live_sent_code", lang),
         callback_data: `${LIVE_CALL_CB_PREFIX}sent_code`,
         style: "danger",
       },
-    ],
-    [
       {
         text: bt("btn_live_tell_family", lang),
         callback_data: `${LIVE_CALL_CB_PREFIX}tell_family`,
         style: "primary",
       },
     ],
+    newCheckRow(lang),
   ];
 }
 
@@ -2038,6 +2339,7 @@ export function buildLiveCallPhraseKeyboard(lang: Lang): InlineKeyboard {
         style: "primary",
       },
     ],
+    newCheckRow(lang),
   ];
 }
 
@@ -2047,7 +2349,13 @@ export function buildLiveCallPhraseKeyboard(lang: Lang): InlineKeyboard {
 
 export const PANIC_CONTEXT_CB_PREFIX = "panicctx:";
 
-export type EmergencyFollowUpAction = "more" | "contacts" | "script" | "trusted_person" | "full";
+export type EmergencyFollowUpAction =
+  | "more"
+  | "contacts"
+  | "script"
+  | "trusted_person"
+  | "full"
+  | "numbers";
 
 export interface EmergencyContextData {
   lastPanicId?: unknown;
@@ -2072,38 +2380,32 @@ const FOLLOWUP_PHONE_RE = /(?:\+?\d[\d\s().-]{6,}\d)/;
 const FOLLOWUP_TELEGRAM_RE = /(?:t\.me\/|telegram\.me\/|@[a-zA-Z0-9_]{3,})/i;
 const FOLLOWUP_APK_LINK_RE = /(?:https?:\/\/\S+\.apk\b|\b\S+\.apk\b)/i;
 const FOLLOWUP_SECRET_RE =
-  /(?:\b(?:otp|sms|смс|код|pin|пин|cvv|cvc|пароль|password)\b[^\d\n]{0,20}\d{3,8}\b|\b\d{3,8}\b[^\n]{0,20}\b(?:otp|sms|смс|код|pin|пин|cvv|cvc)\b)/i;
+  /(?:(?<![\p{L}\p{N}_])(?:otp|sms|смс|код|pin|пин|cvv|cvc|пароль|password)(?![\p{L}\p{N}_])[^\d\n]{0,20}\d{3,8}\b|\b\d{3,8}\b[^\n]{0,20}(?<![\p{L}\p{N}_])(?:otp|sms|смс|код|pin|пин|cvv|cvc)(?![\p{L}\p{N}_]))/iu;
 const FOLLOWUP_LONG_TEXT_LIMIT = 220;
 
-const FOLLOWUP_CONTACTS_RE =
-  /(?:номер|телефон|позвон|контакт|горяч[а-я]*\s+лини[а-я]*|куда\s+звонить|кому\s+звонить)[\s\S]{0,45}(?:банк|карта|служба|оператор)|(?:банк|банка|банку|карты?|служба)[\s\S]{0,45}(?:номер|телефон|контакт|позвон|горяч[а-я]*\s+лини[а-я]*|куда\s+звонить|кому\s+звонить)|(?:куда\s+обратиться|в\s+полици[юи]|полици[яю]|мвд|102|uzcert|поддержк[ау])|(?:bank|card|hotline|support|police|platform)[\s\S]{0,45}(?:number|phone|contact|call|hotline|help)|(?:call|phone|contact|report)[\s\S]{0,45}(?:bank|card|support|police|platform)|(?:bank|karta|politsiya|i i v|iiv)[\s\S]{0,45}(?:raqam|telefon|qo'ng'iroq|qongiroq|murojaat)/i;
-const FOLLOWUP_SCRIPT_RE =
-  /(?:что|как)\s+(?:сказать|ответить|говорить|объяснить)|(?:текст|фраза|фразу|скрипт|слова)\b|what\s+to\s+say|what\s+should\s+i\s+say|script|nima\s+(?:deyish|aytish)|qanday\s+(?:aytaman|gaplashaman)/i;
-const FOLLOWUP_TRUSTED_RE =
-  /(?:близк|родствен|семь|семья|мам|пап|сын|дочь|пожил|пенсион|доверя|нервнича|волнуюсь|страшно|паник|один|одна|позвать|позови|со\s+мной|рядом)|(?:family|relative|trusted|elder|parent|mother|father|son|daughter|nervous|scared|panic|alone)|(?:yaqin|qarindosh|ishonchli|ota|ona|farzand|keks|qo'rq|xavotir|yolg'iz)/i;
-const FOLLOWUP_MORE_RE =
-  /(?:что|что-то)\s+(?:еще|ещё|дальше)|(?:что\s+мне\s+делать|что\s+делать\s+дальше|как\s+быть|дальше|следующий\s+шаг|посовет|подскажи|помоги\s+дальше)|what\s+next|next\s+steps|more\s+advice|what\s+else|what\s+should\s+i\s+do|yana\s+nima|keyin\s+nima|nima\s+qil/i;
-const FOLLOWUP_NEW_SITUATION_RE =
-  /(?:^|[\s,.;:!?])(?:мне|меня|у\s+меня|со\s+мной|menga|meni|men|me|someone|they)(?=$|[\s,.;:!?]).{0,80}(?:пиш(?:ет|ут)|написал[аи]?|звон(?:ит|ят|или)|позвон(?:ил|ила|или)|прос(?:ит|ят)|сказал[аи]?|прислал[аи]?|прислали|скинул[аи]?|отправил[аи]?|sent|wrote|called|asks?|asking|yoz|qo['’]?ng['’]?iroq|so['’]?ra)/i;
-
 const FOLLOWUP_BUTTONS: Record<EmergencyFollowUpAction | "voice", Record<Lang, string>> = {
-  more: { ru: "🧭 Что дальше", uz: "🧭 Keyingi qadam", en: "🧭 Next step" },
-  contacts: { ru: "📞 Позвонить безопасно", uz: "📞 Xavfsiz qo'ng'iroq", en: "📞 Safe callback" },
-  script: { ru: "💬 Готовая фраза", uz: "💬 Tayyor jumla", en: "💬 Ready phrase" },
+  numbers: {
+    ru: "Показать номера банков и служб",
+    uz: "Bank va xizmat raqamlari",
+    en: "Bank and service numbers",
+  },
+  more: { ru: "Что дальше", uz: "Keyingi qadam", en: "Next step" },
+  contacts: { ru: "Где взять номер", uz: "Raqamni topish", en: "Find the number" },
+  script: { ru: "Готовая фраза", uz: "Tayyor jumla", en: "Ready phrase" },
   trusted_person: {
-    ru: "👪 Позвать близкого",
-    uz: "👪 Yaqinni chaqirish",
-    en: "👪 Call someone trusted",
+    ru: "Позвать близкого",
+    uz: "Yaqinni chaqirish",
+    en: "Alert family",
   },
   voice: {
-    ru: "🔊 Озвучить главный шаг",
-    uz: "🔊 Asosiy qadam ovozda",
-    en: "🔊 Read main step",
+    ru: "Слушать совет",
+    uz: "Maslahatni tinglash",
+    en: "Listen to advice",
   },
   full: {
-    ru: "📋 Все срочные шаги",
-    uz: "📋 Barcha shoshilinch qadamlar",
-    en: "📋 All urgent steps",
+    ru: "Все срочные шаги",
+    uz: "Barcha shoshilinch qadamlar",
+    en: "All urgent steps",
   },
 };
 
@@ -2186,6 +2488,10 @@ function panicVoiceOutCallback(
 }
 
 export function parsePanicContextCallbackData(data: string): PanicContextCallbackMatch | null {
+  // The directory is only available on cards which offer it.
+  for (const id of [3, 4, 6] as const) {
+    if (data === panicContextCallback("numbers", id)) return { action: "numbers", panicId: id };
+  }
   if (!data.startsWith(PANIC_CONTEXT_CB_PREFIX)) return null;
   const payload = data.slice(PANIC_CONTEXT_CB_PREFIX.length);
   const parts = payload.split(":");
@@ -2222,13 +2528,55 @@ export function classifyEmergencyFollowUp(
   if (panicId === null) return null;
   const normalized = normalizeFollowUpText(text);
   if (!normalized) return null;
-  if (FOLLOWUP_NEW_SITUATION_RE.test(normalized)) return null;
 
-  if (FOLLOWUP_CONTACTS_RE.test(normalized)) return { action: "contacts", panicId };
-  if (FOLLOWUP_TRUSTED_RE.test(normalized)) return { action: "trusted_person", panicId };
-  if (FOLLOWUP_SCRIPT_RE.test(normalized)) return { action: "script", panicId };
-  if (FOLLOWUP_MORE_RE.test(normalized)) return { action: "more", panicId };
-  return null;
+  // Typing the button label should open the same screen as pressing it.
+  if (
+    (panicId === 1 || panicId === 3) &&
+    Object.values(BANK_CODE_COPY).some((c) => normalizeFollowUpText(c.button) === normalized)
+  ) {
+    return { action: "contacts", panicId };
+  }
+  if (
+    isBankIncident(panicId) &&
+    Object.values(BANK_CODE_COPY).some((c) => normalizeFollowUpText(c.other) === normalized)
+  ) {
+    return { action: "numbers", panicId };
+  }
+  if (
+    (isBankIncident(panicId) || panicId === 14) &&
+    Object.values(FOLLOWUP_CONTACT_LABELS[contactButtonKind(panicId)]).some(
+      (label) => normalizeFollowUpText(label) === normalized,
+    )
+  ) {
+    return { action: "contacts", panicId };
+  }
+  if (
+    panicId === 6 &&
+    Object.values(FOLLOWUP_BUTTONS.numbers).some(
+      (label) => normalizeFollowUpText(label) === normalized,
+    )
+  ) {
+    return { action: "numbers", panicId };
+  }
+  if (
+    panicId === 6 &&
+    Object.values(FOLLOWUP_BUTTONS.full).some(
+      (label) => normalizeFollowUpText(label) === normalized,
+    )
+  ) {
+    return { action: "full", panicId };
+  }
+
+  for (const action of ["more", "contacts", "script", "trusted_person"] as const) {
+    if (
+      Object.values(FOLLOWUP_BUTTONS[action]).some(
+        (label) => normalizeFollowUpText(label) === normalized,
+      )
+    )
+      return { action, panicId };
+  }
+  const action = explicitSosRequest(text);
+  return action ? { action, panicId } : null;
 }
 
 function followUpProfile(panicId: PanicScenarioId): PanicFollowUpProfile {
@@ -2238,39 +2586,39 @@ function followUpProfile(panicId: PanicScenarioId): PanicFollowUpProfile {
 const FOLLOWUP_CONTACT_LABELS: Record<FollowUpContactButtonKind, Record<Lang, string>> = {
   safe_callback: FOLLOWUP_BUTTONS.contacts,
   help_directory: {
-    ru: "🆘 Куда обратиться",
-    uz: "🆘 Qayerga murojaat",
-    en: "🆘 Where to get help",
+    ru: "Куда обратиться",
+    uz: "Qayerga murojaat",
+    en: "Where to get help",
   },
   pause_review: {
-    ru: "🧭 Проверить с близким",
-    uz: "🧭 Yaqin bilan tekshirish",
-    en: "🧭 Check with someone you trust",
+    ru: "Проверить с близким",
+    uz: "Yaqin bilan tekshirish",
+    en: "Check with family",
   },
   voice_verify: {
-    ru: "🎙️ Проверить голос",
-    uz: "🎙️ Ovozni tekshirish",
-    en: "🎙️ Verify voice",
+    ru: "Проверить голос",
+    uz: "Ovozni tekshirish",
+    en: "Verify voice",
   },
   telegram_recovery: {
-    ru: "🔐 Вернуть мой аккаунт",
-    uz: "🔐 Akkauntimni qaytarish",
-    en: "🔐 Get my account back",
+    ru: "Вернуть аккаунт",
+    uz: "Akkauntni qaytarish",
+    en: "Recover account",
   },
   official_channel: {
-    ru: "🏛️ Официальный канал",
-    uz: "🏛️ Rasmiy kanal",
-    en: "🏛️ Official channel",
+    ru: "Официальный канал",
+    uz: "Rasmiy kanal",
+    en: "Official channel",
   },
   wallet_safety: {
-    ru: "💼 Безопасность wallet",
-    uz: "💼 Wallet xavfsizligi",
-    en: "💼 Wallet safety",
+    ru: "Защитить кошелёк",
+    uz: "Hamyonni himoyalash",
+    en: "Protect wallet",
   },
   source_check: {
-    ru: "🏢 Проверить источник",
-    uz: "🏢 Manbani tekshirish",
-    en: "🏢 Verify source",
+    ru: "Проверить источник",
+    uz: "Manbani tekshirish",
+    en: "Verify source",
   },
 };
 
@@ -2291,12 +2639,15 @@ function shouldPrioritizeTrustedHelp(panicId?: PanicScenarioId): panicId is Pani
 type EmergencyFollowUpKeyboardOptions = {
   includeVoice?: boolean;
   voiceAction?: EmergencyFollowUpAction;
+  relatedRows?: InlineKeyboard;
 };
 
 export function buildLiveCallPostHangupKeyboard(
   lang: Lang,
   options: EmergencyFollowUpKeyboardOptions = {},
 ): InlineKeyboard {
+  // The call is already over — keep focus on verifying via official contacts,
+  // calling family, or opening full urgent steps (historical `script` callback stays routable).
   const keyboard: InlineKeyboard = [
     [
       {
@@ -2304,14 +2655,13 @@ export function buildLiveCallPostHangupKeyboard(
         callback_data: panicContextCallback("contacts", 6),
         style: "success",
       },
+    ],
+    [
       {
         text: FOLLOWUP_BUTTONS.trusted_person[lang],
         callback_data: "family:notify",
         style: "primary",
       },
-    ],
-    [
-      { text: FOLLOWUP_BUTTONS.script[lang], callback_data: panicContextCallback("script", 6) },
       { text: FOLLOWUP_BUTTONS.full[lang], callback_data: panicContextCallback("full", 6) },
     ],
   ];
@@ -2323,7 +2673,7 @@ export function buildLiveCallPostHangupKeyboard(
       },
     ]);
   }
-  return keyboard;
+  return [...keyboard, newCheckRow(lang)];
 }
 
 export function buildEmergencyFollowUpKeyboard(
@@ -2332,6 +2682,52 @@ export function buildEmergencyFollowUpKeyboard(
   options: EmergencyFollowUpKeyboardOptions = {},
 ): InlineKeyboard {
   if (panicId === 6) return buildLiveCallPostHangupKeyboard(lang, options);
+  const related = options.relatedRows ?? [];
+  if (panicId === 1 || panicId === 3) {
+    // A transfer always leads with the bank and a trusted person, even if
+    // another action has also been confirmed in the same incident.
+    const keyboard: InlineKeyboard = [
+      ...(panicId === 1 ? related : []),
+      [
+        {
+          text: bankContactButtonLabel(lang),
+          callback_data: panicContextCallback("contacts", panicId),
+          style: "success",
+        },
+      ],
+      [
+        {
+          text: FOLLOWUP_BUTTONS.trusted_person[lang],
+          callback_data: "family:notify",
+          style: "primary",
+        },
+      ],
+    ];
+    const full = [
+      { text: FOLLOWUP_BUTTONS.full[lang], callback_data: panicContextCallback("full", panicId) },
+    ];
+    if (panicId === 3) {
+      keyboard.push(...related, [
+        { text: FOLLOWUP_BUTTONS.more[lang], callback_data: panicContextCallback("more", panicId) },
+        {
+          text: FOLLOWUP_BUTTONS.script[lang],
+          callback_data: panicContextCallback("script", panicId),
+        },
+      ]);
+    } else {
+      // The code card already contains its script and immediate steps.
+      keyboard.push(full);
+    }
+    if (options.includeVoice !== false)
+      keyboard.push([
+        {
+          text: FOLLOWUP_BUTTONS.voice[lang],
+          callback_data: panicVoiceOutCallback(panicId, options.voiceAction),
+        },
+      ]);
+    if (panicId === 3) keyboard.push(full);
+    return [...keyboard, newCheckRow(lang)];
+  }
 
   const firstRow: InlineKeyboard[number] = shouldPrioritizeTrustedHelp(panicId)
     ? [
@@ -2375,22 +2771,105 @@ export function buildEmergencyFollowUpKeyboard(
         },
       ];
 
-  const keyboard: InlineKeyboard = [firstRow, secondRow];
-  const lastRow = [
-    { text: FOLLOWUP_BUTTONS.full[lang], callback_data: panicContextCallback("full", panicId) },
-  ];
+  const keyboard: InlineKeyboard = [...related, firstRow, secondRow];
   if (options.includeVoice !== false) {
-    lastRow.unshift({
-      text: FOLLOWUP_BUTTONS.voice[lang],
-      callback_data: panicVoiceOutCallback(panicId, options.voiceAction),
-    });
+    keyboard.push([
+      {
+        text: FOLLOWUP_BUTTONS.voice[lang],
+        callback_data: panicVoiceOutCallback(panicId, options.voiceAction),
+      },
+    ]);
   }
-  keyboard.push(lastRow);
-  return keyboard;
+  keyboard.push([
+    { text: FOLLOWUP_BUTTONS.full[lang], callback_data: panicContextCallback("full", panicId) },
+  ]);
+  return [...keyboard, newCheckRow(lang)];
 }
 
-function followUpTitle(panicId: PanicScenarioId, lang: Lang): string {
-  return PANIC_MENU_TITLES[panicId][lang];
+export function buildEmergencyDetailKeyboard(
+  lang: Lang,
+  id: PanicScenarioId,
+  action: EmergencyFollowUpAction,
+  options: EmergencyFollowUpTextOptions = {},
+): InlineKeyboard {
+  if (isBankIncident(id)) {
+    const bank = BANK_CODE_COPY[lang];
+    if (action === "numbers")
+      return [
+        [
+          {
+            text:
+              "← " + (id === 3 ? bankContactButtonLabel(lang) : FOLLOWUP_BUTTONS.contacts[lang]),
+            callback_data: panicContextCallback("contacts", id),
+          },
+        ],
+        newCheckRow(lang),
+      ];
+    if (action === "contacts")
+      return [
+        [{ text: bank.other, callback_data: panicContextCallback("numbers", id) }],
+        [{ text: FOLLOWUP_BUTTONS.trusted_person[lang], callback_data: "family:notify" }],
+        [
+          {
+            text: { ru: "← К первому совету", uz: "← Birinchi maslahatga", en: "← First step" }[
+              lang
+            ],
+            callback_data: `panic:${id}`,
+          },
+        ],
+        newCheckRow(lang),
+      ];
+  }
+  if (action === "numbers" && id === 6) {
+    return [
+      [
+        {
+          text: {
+            ru: "← К совету о звонке",
+            uz: "← Qo‘ng‘iroq maslahatiga",
+            en: "← Back to call advice",
+          }[lang],
+          callback_data: panicContextCallback("contacts", 6),
+        },
+      ],
+      newCheckRow(lang),
+    ];
+  }
+  const self = panicContextCallback(action, id);
+  // Previously delivered post-call "full" buttons use this same route.
+  const rows: InlineKeyboard =
+    id === 6 && action === "full"
+      ? [
+          [panicScenarioButton(1, lang)],
+          [panicScenarioButton(4, lang)],
+          [panicScenarioButton(3, lang)],
+          [
+            {
+              text: { ru: "Другая ситуация", uz: "Boshqa holat", en: "Something else" }[lang],
+              callback_data: "emergency",
+            },
+          ],
+        ]
+      : buildEmergencyFollowUpKeyboard(lang, id, { includeVoice: false })
+          .map((row) =>
+            row.filter((b) => b.callback_data !== self && b.callback_data !== NEW_CHECK_CALLBACK),
+          )
+          .filter((row) => row.length > 0);
+  // Returning from post-call details must not put the person back on an active call.
+  if (id === 6 && action === "contacts" && options.liveCallContext !== "relative") {
+    rows.unshift([
+      { text: FOLLOWUP_BUTTONS.numbers[lang], callback_data: panicContextCallback("numbers", 6) },
+    ]);
+  }
+  if (id !== 6 || action !== "more") {
+    rows.push([
+      {
+        text: { ru: "← К первому совету", uz: "← Birinchi maslahatga", en: "← First step" }[lang],
+        callback_data: id === 6 ? panicContextCallback("more", 6) : `panic:${id}`,
+      },
+    ]);
+  }
+  return [...rows, newCheckRow(lang)];
 }
 
 function verifiedCallbackDirectory(lang: Lang): string {
@@ -2442,21 +2921,21 @@ function moreAdviceText(panicId: PanicScenarioId, lang: Lang): string {
         "🧭 Следующий безопасный шаг",
         "",
         "1. Позвоните в банк по официальному номеру и скажите: «Я сообщил SMS-код, заблокируйте карту и онлайн-банк».",
-        "2. Смените пароль банка и Telegram с другого устройства.",
+        "2. " + BANK_CODE_COPY.ru.check,
         "3. Сохраните переписку и номера, но больше ничего не отправляйте.",
       ],
       uz: [
         "🧭 Keyingi xavfsiz qadam",
         "",
         "1. Bankka rasmiy raqam orqali qo'ng'iroq qiling: «SMS-kod berdim, karta va onlayn-bankni bloklang».",
-        "2. Bank va Telegram parollarini boshqa qurilmadan o'zgartiring.",
+        "2. " + BANK_CODE_COPY.uz.check,
         "3. Yozishma va raqamlarni saqlang, boshqa hech narsa yubormang.",
       ],
       en: [
         "🧭 Next safe step",
         "",
         "1. Call your bank on an official number: “I gave an SMS code; block my card and online banking.”",
-        "2. Change banking and Telegram passwords from another device.",
+        "2. " + BANK_CODE_COPY.en.check,
         "3. Save chats and numbers, but send nothing else.",
       ],
     },
@@ -2697,7 +3176,7 @@ function moreAdviceText(panicId: PanicScenarioId, lang: Lang): string {
       ru: [
         "🧭 Следующий безопасный шаг",
         "",
-        "1. Поставьте паузу: не платите депозит, налог, страховку или комиссию за вывод.",
+        "1. Не платите депозит, налог, страховку или комиссию за вывод.",
         "2. Попросите юридическое название компании, сайт, договор и имя ответственного лица.",
         "3. Проверьте вакансию через официальный сайт компании или независимый источник.",
       ],
@@ -2789,218 +3268,204 @@ function moreAdviceText(panicId: PanicScenarioId, lang: Lang): string {
   return byScenario[panicId][lang].join("\n");
 }
 
+// Each guide has exactly three paragraphs before the immediate-danger line:
+// title, the action to take, then where to look or what to say. No phone list here.
+const CALLBACK_GUIDE = {
+  generic: {
+    ru: [
+      "Как безопасно перезвонить",
+      "Не перезванивайте на номер, с которого вам звонили, и не набирайте номер из SMS.",
+      "Если звонили от имени банка, возьмите номер с оборота карты. Если от другой организации — найдите номер на её официальном сайте.",
+    ],
+    uz: [
+      "Xavfsiz qayta qo‘ng‘iroq qilish",
+      "Sizga qo‘ng‘iroq qilgan yoki SMSda kelgan raqamga qo‘ng‘iroq qilmang.",
+      "Bank nomidan qo‘ng‘iroq qilishgan bo‘lsa, raqamni kartaning orqa tomonidan oling. Boshqa tashkilot bo‘lsa, raqamni uning rasmiy saytidan toping.",
+    ],
+    en: [
+      "How to call back safely",
+      "Don’t call the number that called you or a number in a text message.",
+      "If the caller claimed to be from your bank, use the number on the back of your card. For another organisation, look up the number on its official website.",
+    ],
+  },
+  bank: {
+    ru: [
+      "Как связаться со своим банком",
+      "Не звоните на входящий номер или номер из SMS. Наберите номер с оборота своей карты.",
+      "Скажите: «Мне звонили от имени банка. Проверьте мой счёт и последние операции».",
+    ],
+    uz: [
+      "Bankingizga qanday qo‘ng‘iroq qilish kerak",
+      "Sizga qo‘ng‘iroq qilgan yoki SMSda kelgan raqamga emas, kartangiz orqasidagi raqamga qo‘ng‘iroq qiling.",
+      "Shunday deng: «Menga bank nomidan qo‘ng‘iroq qilishdi. Hisobimni va oxirgi operatsiyalarni tekshirib bering».",
+    ],
+    en: [
+      "How to reach your bank",
+      "Call the number on the back of your card, not the caller’s number or a number in a text.",
+      "Say: “Someone called claiming to be from your bank. Please check my account and recent transactions.”",
+    ],
+  },
+  government: {
+    ru: [
+      "Официальный канал госоргана",
+      "Найдите номер на официальном сайте госоргана. Не открывайте ссылку из сообщения.",
+      "Спросите, действительно ли ведомство обращалось к вам. Не используйте номер, который продиктовал собеседник.",
+    ],
+    uz: [
+      "Davlat idorasi bilan bog‘lanish",
+      "Raqamni idoraning rasmiy saytidan toping. Xabardagi havolani ochmang.",
+      "Idora haqiqatan ham sizga murojaat qilganmi, so‘rang. Suhbatdoshingiz aytgan raqamga qo‘ng‘iroq qilmang.",
+    ],
+    en: [
+      "How to reach a government office",
+      "Find its number on the office’s official website. Don’t open a link from the message.",
+      "Ask if the office actually contacted you. Don’t use a number the caller gave you.",
+    ],
+  },
+  operator: {
+    ru: [
+      "Как связаться с оператором",
+      "Найдите номер на официальном сайте оператора. Не используйте номер из SMS.",
+      "Спросите, есть ли заявка на замену SIM, перенос или блокировку вашего номера.",
+    ],
+    uz: [
+      "Aloqa operatoriga qo‘ng‘iroq qilish",
+      "Raqamni operatorning rasmiy saytidan toping. SMSda kelgan raqamdan foydalanmang.",
+      "SIM-kartani almashtirish, raqamingizni ko‘chirish yoki bloklash uchun ariza bormi, so‘rang.",
+    ],
+    en: [
+      "How to reach your mobile operator",
+      "Use the number on your operator’s official website, not one in a text.",
+      "Ask if there is a request to replace your SIM, transfer your number or block it.",
+    ],
+  },
+  relative: {
+    ru: [
+      "Проверить близкого безопасно",
+      "Позвоните близкому по сохранённому номеру из контактов, а не по номеру из сообщения.",
+      "Спросите семейное кодовое слово или то, что знаете только вы двое. Не переводите деньги, пока не убедитесь, с кем говорите.",
+    ],
+    uz: [
+      "Yaqiningiz bilan bog‘laning",
+      "Xabardagi raqamga emas, yaqiningizning kontaktlaringizda saqlangan raqamiga qo‘ng‘iroq qiling.",
+      "Oilaviy kod so‘zini yoki faqat ikkovingiz biladigan narsani so‘rang. Kim bilan gaplashayotganingizga ishonch hosil qilmaguncha pul yubormang.",
+    ],
+    en: [
+      "Check with your relative",
+      "Call the number already saved in your contacts for your relative, not the number in the message.",
+      "Ask for your family code word or something only you two know. Don’t send money until you know who you’re speaking to.",
+    ],
+  },
+} satisfies Record<LiveCallContext, Record<Lang, [string, string, string]>>;
+
+function contactDirectory(lang: Lang, context?: LiveCallContext | null, bankOnly = false): string {
+  const { banks, payments, telecom, police, cyber } = getEmergencyContacts();
+  const names = {
+    ru: [
+      "Банки и службы",
+      "Банки",
+      "Платёжные системы",
+      "Операторы связи",
+      "Полиция и кибербезопасность",
+    ],
+    uz: [
+      "Banklar va xizmatlar",
+      "Banklar",
+      "To‘lov tizimlari",
+      "Aloqa operatorlari",
+      "Politsiya va kiberxavfsizlik",
+    ],
+    en: [
+      "Bank and service numbers",
+      "Banks",
+      "Payment systems",
+      "Mobile operators",
+      "Police and cybersecurity",
+    ],
+  }[lang];
+  const section = (title: string, contacts: VerifiedContact[]) =>
+    contacts.length ? title + ":\n" + contactList(contacts, lang) : "";
+  return [
+    bankOnly ? BANK_CODE_COPY[lang].other : names[0],
+    !bankOnly && context === "operator" ? section(names[3], telecom) : "",
+    section(names[1], banks),
+    section(names[2], payments),
+    bankOnly ? "" : section(names[4], cyber ? [police, cyber] : [police]),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+// Keep the operator's script identical on the contact and ready-phrase cards.
+function isBankIncident(id: PanicScenarioId): id is 3 | 4 {
+  return id === 3 || id === 4;
+}
+const BANK_INCIDENT_PHRASE = {
+  3: {
+    ru: "«Я только что перевёл деньги под давлением. Можно ещё остановить перевод? Если деньги уже ушли, как подать заявление на возврат?»",
+    uz: "«Men hozirgina bosim ostida pul o'tkazdim. O‘tkazmani hali to‘xtatsa bo‘ladimi? Pul ketgan bo‘lsa, uni qaytarish uchun qanday ariza beraman?»",
+    en: "“I have just sent money under pressure. Can you stop the transfer? If it’s too late, how can I request my money back?”",
+  },
+  4: {
+    ru: "«Я ввёл данные карты и боюсь, что ими могут воспользоваться. Заблокируйте карту и проверьте последние операции, пожалуйста».",
+    uz: "«Men karta ma'lumotlarini kiritdim. Ulardan boshqalar foydalanishidan xavotirdaman. Iltimos, kartamni bloklab, oxirgi operatsiyalarni tekshiring».",
+    en: "“I entered my card details and I’m worried someone may use them. Please block my card and check the recent transactions.”",
+  },
+};
+
+export function bankNumberSource(lang: Lang): string {
+  return {
+    ru: "Номер — на обороте карты, в приложении банка или на его официальном сайте. Не берите номер из SMS или входящего звонка.",
+    uz: "Raqam kartaning orqa tomonida, bank ilovasida yoki bankning rasmiy saytida bor. SMSdagi yoki sizga qo‘ng‘iroq qilgan raqamga qo‘ng‘iroq qilmang.",
+    en: "Use the number on the back of your card, in your banking app, or on your bank’s official website. Don’t use the number from the call or text.",
+  }[lang];
+}
+
 function guidedCallbackDirectory(
   panicId: PanicScenarioId,
   lang: Lang,
   options: EmergencyFollowUpTextOptions = {},
 ): string {
+  if (isBankIncident(panicId)) {
+    const c = BANK_CODE_COPY[lang];
+    const label = {
+      ru: "Скажите оператору:",
+      uz: "Operatorga shunday deng:",
+      en: "Tell the operator:",
+    }[lang];
+    return [
+      panicId === 3 ? bankContactButtonLabel(lang) : FOLLOWUP_BUTTONS.contacts[lang],
+      "",
+      c.call,
+      bankNumberSource(lang),
+      label,
+      BANK_INCIDENT_PHRASE[panicId][lang],
+    ].join("\n");
+  }
   const contacts = getEmergencyContacts();
   const banks = contacts.banks.slice(0, 6);
   const payments = contacts.payments.slice(0, 3);
-  const telecom = contacts.telecom.slice(0, 3);
   const protectionContacts = [contacts.police, contacts.cyber].filter(
     (contact): contact is VerifiedContact => contact != null,
   );
   const profile = followUpProfile(panicId);
 
+  if (panicId === 2) {
+    const { title, step, detail } = apkBankCallGuide(lang);
+    const directoryTitle = { ru: "Номера банков:", uz: "Bank raqamlari:", en: "Bank numbers:" }[
+      lang
+    ];
+    return [title, "", step, "", detail, "", directoryTitle, contactList(banks, lang)].join("\n");
+  }
+
   if (panicId === 6) {
-    const context = options.liveCallContext ?? "generic";
-    const lines: Record<LiveCallContext, Record<Lang, string[]>> = {
-      generic: {
-        ru: [
-          "📞 Безопасный обратный звонок",
-          "",
-          "1. Не звоните на входящий номер и на номер из SMS.",
-          "2. Откройте официальный сайт, приложение или сохранённый номер организации сами.",
-          "3. Наберите номер вручную. Если волнуетесь, попросите близкого быть рядом.",
-          "",
-          "Если речь была о деньгах, карте или переводе:",
-          contactList(banks, lang),
-          contactList(payments, lang),
-          "",
-          "Если были угрозы или вымогательство:",
-          contactList(protectionContacts, lang),
-        ],
-        uz: [
-          "📞 Xavfsiz qayta qo'ng'iroq",
-          "",
-          "1. Kiruvchi raqamga yoki SMSdagi raqamga qo'ng'iroq qilmang.",
-          "2. Tashkilotning rasmiy sayti, ilovasi yoki saqlangan raqamini o'zingiz oching.",
-          "3. Raqamni qo'lda tering. Hayajonlansangiz, yaqiningiz yoningizda bo'lsin.",
-          "",
-          "Pul, karta yoki o'tkazma haqida gap bo'lgan bo'lsa:",
-          contactList(banks, lang),
-          contactList(payments, lang),
-          "",
-          "Tahdid yoki tovlamachilik bo'lsa:",
-          contactList(protectionContacts, lang),
-        ],
-        en: [
-          "📞 Safe callback",
-          "",
-          "1. Do not call the incoming number or a number from SMS.",
-          "2. Open the organization's official site, app, or saved number yourself.",
-          "3. Dial the number manually. If you are stressed, ask someone trusted to stay with you.",
-          "",
-          "If the call involved money, a card, or a transfer:",
-          contactList(banks, lang),
-          contactList(payments, lang),
-          "",
-          "If there were threats or extortion:",
-          contactList(protectionContacts, lang),
-        ],
-      },
-      bank: {
-        ru: [
-          "📞 Безопасный обратный звонок в банк",
-          "",
-          "1. Не звоните на входящий номер и на номер из SMS.",
-          "2. Откройте приложение банка, карту или официальный сайт.",
-          "3. Наберите номер сами. Если волнуетесь, попросите близкого быть рядом.",
-          "",
-          "Что сказать оператору:",
-          "«Мне звонили и просили код, деньги или приложение. Проверьте мой счёт и заблокируйте рискованные операции».",
-          "",
-          "Проверенные номера:",
-          contactList(banks, lang),
-          contactList(payments, lang),
-        ],
-        uz: [
-          "📞 Bankka xavfsiz qayta qo'ng'iroq",
-          "",
-          "1. Kiruvchi raqamga yoki SMSdagi raqamga qo'ng'iroq qilmang.",
-          "2. Bank ilovasi, karta yoki rasmiy saytni oching.",
-          "3. Raqamni o'zingiz tering. Hayajonlansangiz, yaqiningiz yoningizda bo'lsin.",
-          "",
-          "Operatorga shunday deng:",
-          "«Menga qo'ng'iroq qilib kod, pul yoki ilova so'rashdi. Hisobimni tekshirib, xavfli operatsiyalarni bloklang».",
-          "",
-          "Tekshirilgan raqamlar:",
-          contactList(banks, lang),
-          contactList(payments, lang),
-        ],
-        en: [
-          "📞 Safe bank callback",
-          "",
-          "1. Do not call the incoming number or a number from SMS.",
-          "2. Open the bank app, your card, or the official website.",
-          "3. Dial the number yourself. If you are stressed, ask someone trusted to stay with you.",
-          "",
-          "What to say to the operator:",
-          "“Someone called and asked for a code, money, or an app. Please check my account and block risky operations.”",
-          "",
-          "Verified numbers:",
-          contactList(banks, lang),
-          contactList(payments, lang),
-        ],
-      },
-      government: {
-        ru: [
-          "🏛️ Официальный канал госоргана",
-          "",
-          "1. Не звоните на входящий номер и не открывайте ссылку из чата.",
-          "2. Откройте сайт или приложение госоргана вручную: не из сообщения и не по диктовке.",
-          "3. Если это налоговая, OneID, суд, полиция или госуслуга — проверяйте только через официальный сайт, приложение или номер.",
-          "",
-          "Если просили оплату, карту, код или были угрозы:",
-          contactList(protectionContacts, lang),
-          contactList(banks, lang),
-        ],
-        uz: [
-          "🏛️ Davlat idorasining rasmiy kanali",
-          "",
-          "1. Kiruvchi raqamga qo'ng'iroq qilmang va chatdagi havolani ochmang.",
-          "2. Davlat idorasining sayti yoki ilovasini qo'lda oching: xabardan ham, aytib turilgan manzildan ham emas.",
-          "3. Soliq, OneID, sud, politsiya yoki davlat xizmati bo'lsa — faqat rasmiy sayt, ilova yoki raqam orqali tekshiring.",
-          "",
-          "To'lov, karta, kod so'rashgan yoki tahdid bo'lgan bo'lsa:",
-          contactList(protectionContacts, lang),
-          contactList(banks, lang),
-        ],
-        en: [
-          "🏛️ Official government channel",
-          "",
-          "1. Do not call the incoming number and do not open a chat link.",
-          "2. Open the government office's site or app manually: not from the message and not from dictated instructions.",
-          "3. For tax, OneID, court, police, or public services, verify only through an official site, app, or number.",
-          "",
-          "If they asked for payment, card data, codes, or made threats:",
-          contactList(protectionContacts, lang),
-          contactList(banks, lang),
-        ],
-      },
-      operator: {
-        ru: [
-          "📱 Безопасный звонок оператору связи",
-          "",
-          "1. Не звоните на входящий номер и не переходите по ссылкам из SMS.",
-          "2. Откройте приложение оператора или официальный сайт сами.",
-          "3. Спросите, есть ли реальная заявка на SIM, перенос номера, eSIM или блокировку.",
-          "",
-          "Проверенные номера операторов:",
-          contactList(telecom, lang),
-          "",
-          "Если уже назвали банковский код или были списания:",
-          contactList(banks, lang),
-        ],
-        uz: [
-          "📱 Aloqa operatoriga xavfsiz qo'ng'iroq",
-          "",
-          "1. Kiruvchi raqamga qo'ng'iroq qilmang va SMSdagi havolalarga o'tmang.",
-          "2. Operator ilovasi yoki rasmiy saytini o'zingiz oching.",
-          "3. SIM, raqam ko'chirish, eSIM yoki bloklash bo'yicha haqiqiy ariza bormi, so'rang.",
-          "",
-          "Tekshirilgan operator raqamlari:",
-          contactList(telecom, lang),
-          "",
-          "Bank kodi aytilgan yoki yechib olish bo'lgan bo'lsa:",
-          contactList(banks, lang),
-        ],
-        en: [
-          "📱 Safe mobile-operator callback",
-          "",
-          "1. Do not call the incoming number and do not open SMS links.",
-          "2. Open the operator app or official website yourself.",
-          "3. Ask whether there is a real request for SIM replacement, number transfer, eSIM, or blocking.",
-          "",
-          "Verified operator numbers:",
-          contactList(telecom, lang),
-          "",
-          "If a bank code was shared or money was charged:",
-          contactList(banks, lang),
-        ],
-      },
-      relative: {
-        ru: [
-          "👪 Проверить близкого безопасно",
-          "",
-          "1. Не переводите деньги по входящему звонку или сообщению.",
-          "2. Завершите разговор и сами позвоните по уже сохранённому номеру из контактов.",
-          "3. Спросите семейное кодовое слово или личный вопрос, которого нет в соцсетях.",
-          "",
-          "Если человек злится, торопит или запрещает перезванивать — не переводите. Позовите другого родственника или друга семьи.",
-        ],
-        uz: [
-          "👪 Yaqin insonni xavfsiz tekshirish",
-          "",
-          "1. Kiruvchi qo'ng'iroq yoki xabar bo'yicha pul o'tkazmang.",
-          "2. Suhbatni tugating va kontaktlarda saqlangan raqamga o'zingiz qo'ng'iroq qiling.",
-          "3. Oilaviy kod so'z yoki ijtimoiy tarmoqlarda yo'q shaxsiy savolni so'rang.",
-          "",
-          "Agar odam jahli chiqsa, shoshirsa yoki qayta qo'ng'iroq qilishni taqiqlasa — pul o'tkazmang. Boshqa qarindosh yoki oila do'stini chaqiring.",
-        ],
-        en: [
-          "👪 Verify the loved one safely",
-          "",
-          "1. Do not send money because of an incoming call or message.",
-          "2. End the conversation and call back using the number already saved in contacts.",
-          "3. Ask the family code word or a private question that is not on social media.",
-          "",
-          "If they get angry, rush you, or forbid calling back, do not transfer. Call another relative or family friend.",
-        ],
-      },
-    };
-    return lines[context][lang].filter(Boolean).join("\n");
+    const [title, firstStep, detail] = CALLBACK_GUIDE[options.liveCallContext ?? "generic"][lang];
+    const danger = {
+      ru: "Если вам прямо сейчас угрожает опасность, звоните в полицию",
+      uz: "Hozir xavf ostida bo‘lsangiz, politsiyaga qo‘ng‘iroq qiling",
+      en: "If you are in immediate danger, call the police",
+    }[lang];
+    return [title, firstStep, detail, `${danger} — ${contacts.police.display}.`].join("\n\n");
   }
 
   if (profile === "telegram_recovery") {
@@ -3430,7 +3895,7 @@ function guidedTrustedPersonText(
   lang: Lang,
   options: EmergencyFollowUpTextOptions = {},
 ): string {
-  const title = followUpTitle(panicId, lang);
+  const forHelper = helperRequest(panicId, lang, options.liveCallContext);
   const profile = followUpProfile(panicId);
 
   if (panicId === 6) {
@@ -3444,10 +3909,10 @@ function guidedTrustedPersonText(
           "",
           "Сделайте так:",
           "1. Позвоните близкому или отправьте готовый текст ниже.",
-          "2. Попросите: «Пожалуйста, побудь со мной 5 минут, пока я проверяю это через официальный канал».",
+          "2. Найдите номер организации на её сайте. Не набирайте номер, который дал собеседник.",
           "3. Не пересылайте SMS-код, PIN, CVV, пароль, документы или фото карты.",
           "",
-          `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Я волнуюсь, побудь со мной и помоги спокойно проверить это через официальный канал».`,
+          `Готовый текст: ${forHelper}`,
         ],
         uz: [
           "👪 Ishonchli yaqiningizni chaqiring",
@@ -3456,10 +3921,10 @@ function guidedTrustedPersonText(
           "",
           "Shunday qiling:",
           "1. Yaqiningizga qo'ng'iroq qiling yoki pastdagi tayyor matnni yuboring.",
-          "2. So'rang: «Buni rasmiy kanal orqali tekshirgunimcha 5 daqiqa yonimda bo'ling».",
+          "2. Tashkilotning telefonini uning saytidan toping. Suhbatdosh bergan raqamga qo‘ng‘iroq qilmang.",
           "3. SMS-kod, PIN, CVV, parol, hujjat yoki karta rasmini yubormang.",
           "",
-          `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Hayajondaman. Yonimda bo'lib, buni rasmiy kanal orqali xotirjam tekshirishga yordam bering».`,
+          `Tayyor matn: ${forHelper}`,
         ],
         en: [
           "👪 Call someone you trust",
@@ -3468,10 +3933,10 @@ function guidedTrustedPersonText(
           "",
           "Do this:",
           "1. Call a trusted person or send the ready text below.",
-          "2. Ask: “Stay with me for 5 minutes while I verify this through an official channel.”",
+          "2. Look up the organisation’s number on its website. Don’t use a number the caller gave you.",
           "3. Do not send SMS codes, PINs, CVVs, passwords, documents, or card photos.",
           "",
-          `Ready text: “I need help. Situation: ${title}. I am worried. Please stay with me and help me check this calmly through an official channel.”`,
+          `Ready text: ${forHelper}`,
         ],
       },
       bank: {
@@ -3485,7 +3950,7 @@ function guidedTrustedPersonText(
           "2. Попросите: «Пожалуйста, побудь со мной 5 минут, пока я звоню в банк по официальному номеру».",
           "3. Не пересылайте SMS-код, PIN, CVV, пароль или фото карты.",
           "",
-          `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Я волнуюсь, побудь со мной и помоги спокойно проверить это по официальному номеру банка».`,
+          `Готовый текст: ${forHelper}`,
         ],
         uz: [
           "👪 Ishonchli yaqiningizni chaqiring",
@@ -3497,7 +3962,7 @@ function guidedTrustedPersonText(
           "2. So'rang: «Bankka rasmiy raqam orqali qo'ng'iroq qilgunimcha 5 daqiqa yonimda bo'ling».",
           "3. SMS-kod, PIN, CVV, parol yoki karta rasmini yubormang.",
           "",
-          `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Hayajondaman. Yonimda bo'lib, buni bankning rasmiy raqami orqali xotirjam tekshirishga yordam bering».`,
+          `Tayyor matn: ${forHelper}`,
         ],
         en: [
           "👪 Call someone you trust",
@@ -3509,7 +3974,7 @@ function guidedTrustedPersonText(
           "2. Ask: “Stay with me for 5 minutes while I call the bank using an official number.”",
           "3. Do not send SMS codes, PINs, CVVs, passwords, or card photos.",
           "",
-          `Ready text: “I need help. Situation: ${title}. I am worried. Please stay with me and help me check this calmly using the bank's official number.”`,
+          `Ready text: ${forHelper}`,
         ],
       },
       government: {
@@ -3523,7 +3988,7 @@ function guidedTrustedPersonText(
           "2. Попросите: «Побудь со мной, пока я проверяю это через официальный сайт, приложение или номер госоргана».",
           "3. Не передавайте коды, паспортные данные, документы, карту или оплату.",
           "",
-          `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Мне звонили от имени госоргана. Побудь со мной и помоги проверить это через официальный канал».`,
+          `Готовый текст: ${forHelper}`,
         ],
         uz: [
           "👪 Ishonchli yaqiningizni chaqiring",
@@ -3535,7 +4000,7 @@ function guidedTrustedPersonText(
           "2. So'rang: «Buni davlat idorasining rasmiy sayti, ilovasi yoki raqami orqali tekshirgunimcha yonimda bo'ling».",
           "3. Kod, pasport ma'lumoti, hujjat, karta yoki to'lov bermang.",
           "",
-          `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Menga davlat idorasi nomidan qo'ng'iroq qilishdi. Yonimda bo'lib, buni rasmiy kanal orqali tekshirishga yordam bering».`,
+          `Tayyor matn: ${forHelper}`,
         ],
         en: [
           "👪 Call someone you trust",
@@ -3547,7 +4012,7 @@ function guidedTrustedPersonText(
           "2. Ask: “Stay with me while I verify this through the government office's official site, app, or number.”",
           "3. Do not share codes, passport data, documents, cards, or payments.",
           "",
-          `Ready text: “I need help. Situation: ${title}. Someone called claiming to be a public office. Please stay with me and help me verify this through an official channel.”`,
+          `Ready text: ${forHelper}`,
         ],
       },
       operator: {
@@ -3561,7 +4026,7 @@ function guidedTrustedPersonText(
           "2. Попросите: «Побудь со мной, пока я проверяю заявку у оператора связи по официальному номеру».",
           "3. Не подтверждайте SIM/eSIM, перенос номера, SMS-код или доступы.",
           "",
-          `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Мне звонили от имени оператора связи. Побудь со мной и помоги проверить это по официальному номеру».`,
+          `Готовый текст: ${forHelper}`,
         ],
         uz: [
           "👪 Ishonchli yaqiningizni chaqiring",
@@ -3573,7 +4038,7 @@ function guidedTrustedPersonText(
           "2. So'rang: «Operatorga rasmiy raqam orqali arizani tekshirgunimcha yonimda bo'ling».",
           "3. SIM/eSIM, raqam ko'chirish, SMS-kod yoki kirishni tasdiqlamang.",
           "",
-          `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Menga aloqa operatori nomidan qo'ng'iroq qilishdi. Yonimda bo'lib, buni rasmiy raqam orqali tekshirishga yordam bering».`,
+          `Tayyor matn: ${forHelper}`,
         ],
         en: [
           "👪 Call someone you trust",
@@ -3585,7 +4050,7 @@ function guidedTrustedPersonText(
           "2. Ask: “Stay with me while I verify the request with the mobile operator using an official number.”",
           "3. Do not confirm SIM/eSIM, number transfer, SMS codes, or access.",
           "",
-          `Ready text: “I need help. Situation: ${title}. Someone called claiming to be my mobile operator. Please stay with me and help me verify this through an official number.”`,
+          `Ready text: ${forHelper}`,
         ],
       },
       relative: {
@@ -3599,7 +4064,7 @@ function guidedTrustedPersonText(
           "2. Попросите: «Побудь со мной, пока я перезвоню по сохранённому номеру и проверю кодовое слово».",
           "3. Не пересылайте SMS-код, карту, паспорт, чек или фото документов.",
           "",
-          `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Мне срочно просят деньги от имени близкого. Побудь со мной и помоги проверить личность без перевода».`,
+          `Готовый текст: ${forHelper}`,
         ],
         uz: [
           "👪 Ishonchli boshqa odamni chaqiring",
@@ -3611,7 +4076,7 @@ function guidedTrustedPersonText(
           "2. So'rang: «Saqlangan raqamga qayta qo'ng'iroq qilib, kod so'zni tekshirgunimcha yonimda bo'ling».",
           "3. SMS-kod, karta, pasport, chek yoki hujjat rasmini yubormang.",
           "",
-          `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Yaqin inson nomidan shoshilinch pul so'rashyapti. Yonimda bo'lib, pul o'tkazmasdan shaxsni tekshirishga yordam bering».`,
+          `Tayyor matn: ${forHelper}`,
         ],
         en: [
           "👪 Call another person you trust",
@@ -3623,7 +4088,7 @@ function guidedTrustedPersonText(
           "2. Ask: “Stay with me while I call back on the saved number and check the code word.”",
           "3. Do not forward SMS codes, card data, passport data, receipts, or document photos.",
           "",
-          `Ready text: “I need help. Situation: ${title}. Someone is urgently asking for money as a loved one. Please stay with me and help me verify identity before any transfer.”`,
+          `Ready text: ${forHelper}`,
         ],
       },
     };
@@ -3642,7 +4107,7 @@ function guidedTrustedPersonText(
         "2. Не удаляй чат до скриншотов и не отвечай угрожающему.",
         "3. Если первый взрослый не помогает — скажи другому. Это важно.",
         "",
-        `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Меня пугают/давят в интернете. Я не хочу оставаться с этим один(одна). Помоги сохранить переписку и обратиться за помощью».`,
+        `Готовый текст: ${forHelper}`,
       ],
       uz: [
         "👪 Ishonchli kattani chaqir",
@@ -3654,7 +4119,7 @@ function guidedTrustedPersonText(
         "2. Skrinshotgacha chatni o'chirma va tahdid qilayotgan odamga javob berma.",
         "3. Birinchi katta yordam bermasa — boshqasiga ayt. Bu muhim.",
         "",
-        `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Internetda meni qo'rqitishyapti/bosim o'tkazishyapti. Bu bilan yolg'iz qolishni xohlamayman. Yozishmani saqlashga va yordam so'rashga yordam bering».`,
+        `Tayyor matn: ${forHelper}`,
       ],
       en: [
         "👪 Call an adult you trust",
@@ -3666,7 +4131,7 @@ function guidedTrustedPersonText(
         "2. Do not delete the chat before screenshots and do not reply to the person threatening you.",
         "3. If the first adult does not help, tell another one. This matters.",
         "",
-        `Ready text: “I need help. Situation: ${title}. Someone online is scaring or pressuring me. I do not want to be alone with this. Please help me save the chat and get help.”`,
+        `Ready text: ${forHelper}`,
       ],
     };
     return minorLines[lang].join("\n");
@@ -3684,7 +4149,7 @@ function guidedTrustedPersonText(
         "2. Если уже опубликовано — вместе отправьте жалобу в поддержку платформы.",
         "3. Не открывайте ссылки от угрожающего и не ведите переговоры об оплате.",
         "",
-        `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Мне угрожают публикацией. Помоги сохранить ссылки/скриншоты и подать жалобу, чтобы я не оставался(лась) один(одна)».`,
+        `Готовый текст: ${forHelper}`,
       ],
       uz: [
         "👪 Ishonchli yaqiningizni chaqiring",
@@ -3696,7 +4161,7 @@ function guidedTrustedPersonText(
         "2. Allaqachon e'lon qilingan bo'lsa — platformaga birga shikoyat yuboring.",
         "3. Tahdid qiluvchi yuborgan havolalarni ochmang va to'lov bo'yicha muzokara qilmang.",
         "",
-        `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Menga e'lon qilish bilan tahdid qilishyapti. Havola/skrinshotlarni saqlashga va shikoyat yuborishga yordam bering, bu bilan yolg'iz qolmasligim uchun».`,
+        `Tayyor matn: ${forHelper}`,
       ],
       en: [
         "👪 Call someone you trust",
@@ -3708,7 +4173,7 @@ function guidedTrustedPersonText(
         "2. If it is already published, report it to platform support together.",
         "3. Do not open links from the person threatening you and do not negotiate payment.",
         "",
-        `Ready text: “I need help. Situation: ${title}. Someone is threatening publication. Please help me save links/screenshots and file a report so I am not alone with this.”`,
+        `Ready text: ${forHelper}`,
       ],
     };
     return publicationLines[lang].join("\n");
@@ -3727,7 +4192,7 @@ function guidedTrustedPersonText(
             "2. Попросите быть рядом, пока вы сохраняете скриншоты и блокируете контакт.",
             "3. Не платите и не отправляйте новые фото, видео, документы или коды.",
             "",
-            `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Мне угрожают/давят. Побудь со мной, помоги сохранить доказательства и обратиться за помощью».`,
+            `Готовый текст: ${forHelper}`,
           ],
           uz: [
             "👪 Ishonchli yaqiningizni chaqiring",
@@ -3739,7 +4204,7 @@ function guidedTrustedPersonText(
             "2. Skrinshotlarni saqlash va kontaktni bloklash paytida yoningizda bo'lishini so'rang.",
             "3. To'lamang, yangi foto, video, hujjat yoki kod yubormang.",
             "",
-            `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Menga tahdid qilishyapti/bosim o'tkazishyapti. Yonimda bo'lib, dalillarni saqlashga va yordam so'rashga yordam bering».`,
+            `Tayyor matn: ${forHelper}`,
           ],
           en: [
             "👪 Call someone you trust",
@@ -3751,7 +4216,7 @@ function guidedTrustedPersonText(
             "2. Ask them to stay with you while you save screenshots and block the contact.",
             "3. Do not pay or send more photos, videos, documents, or codes.",
             "",
-            `Ready text: “I need help. Situation: ${title}. I am being threatened or pressured. Please stay with me, help me save evidence, and get help.”`,
+            `Ready text: ${forHelper}`,
           ],
         }
       : profile === "romance"
@@ -3763,10 +4228,10 @@ function guidedTrustedPersonText(
               "",
               "Сделайте так:",
               "1. Попросите близкого посмотреть переписку со стороны.",
-              "2. Поставьте паузу на переводы, кредиты, подарочные карты и крипто.",
+              "2. Не переводите деньги, не берите кредит и не покупайте подарочные карты или криптовалюту для этого человека.",
               "3. Не отправляйте документы, фото карты, коды или интимные материалы.",
               "",
-              `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Меня просят деньги/помощь, и я волнуюсь. Посмотри переписку со стороны, пожалуйста».`,
+              `Готовый текст: ${forHelper}`,
             ],
             uz: [
               "👪 Ishonchli yaqiningizni chaqiring",
@@ -3778,7 +4243,7 @@ function guidedTrustedPersonText(
               "2. Pul o'tkazish, kredit, sovg'a kartalari va kriptoga pauza qiling.",
               "3. Hujjat, karta rasmi, kod yoki shaxsiy material yubormang.",
               "",
-              `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Mendan pul/yordam so'rashyapti, xavotirdaman. Iltimos, yozishmani tashqaridan ko'rib bering».`,
+              `Tayyor matn: ${forHelper}`,
             ],
             en: [
               "👪 Call someone you trust",
@@ -3790,7 +4255,7 @@ function guidedTrustedPersonText(
               "2. Pause transfers, loans, gift cards, and crypto.",
               "3. Do not send documents, card photos, codes, or intimate material.",
               "",
-              `Ready text: “I need help. Situation: ${title}. Someone is asking me for money/help and I am worried. Please review the chat from the outside.”`,
+              `Ready text: ${forHelper}`,
             ],
           }
         : profile === "telegram_recovery"
@@ -3805,7 +4270,7 @@ function guidedTrustedPersonText(
                 "2. Восстанавливайте доступ только через Telegram на своём устройстве.",
                 "3. Не пересылайте Telegram-код, пароль, SMS-коды или фото документов.",
                 "",
-                `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Помоги предупредить людей, что от моего имени могут просить деньги или коды».`,
+                `Готовый текст: ${forHelper}`,
               ],
               uz: [
                 "👪 Ishonchli yaqiningizni chaqiring",
@@ -3817,7 +4282,7 @@ function guidedTrustedPersonText(
                 "2. Kirishni faqat o'z qurilmangizdagi Telegram orqali tiklang.",
                 "3. Telegram-kod, parol, SMS-kod yoki hujjat rasmini yubormang.",
                 "",
-                `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Mening nomimdan pul yoki kod so'rashlari mumkinligini odamlarga aytishga yordam bering».`,
+                `Tayyor matn: ${forHelper}`,
               ],
               en: [
                 "👪 Call someone you trust",
@@ -3829,7 +4294,7 @@ function guidedTrustedPersonText(
                 "2. Recover access only through Telegram on your own device.",
                 "3. Do not send Telegram codes, passwords, SMS codes, or document photos.",
                 "",
-                `Ready text: “I need help. Situation: ${title}. Please help me warn people that my account may ask for money or codes.”`,
+                `Ready text: ${forHelper}`,
               ],
             }
           : profile === "malware"
@@ -3837,38 +4302,38 @@ function guidedTrustedPersonText(
                 ru: [
                   "👪 Позовите человека, которому доверяете",
                   "",
-                  "Это не слабость. После установки подозрительного APK лучше действовать с другого устройства и не торопиться.",
+                  "Если близкий рядом, попросите у него телефон, чтобы позвонить в банк.",
                   "",
                   "Сделайте так:",
-                  "1. Позвоните близкому с другого телефона.",
-                  "2. Попросите быть рядом, пока вы держите авиарежим, удаляете приложение и звоните в банк.",
+                  "1. Включите авиарежим и выключите Wi-Fi. Не открывайте на этом телефоне банковское приложение.",
+                  "2. Позвоните в банк с другого телефона. Номер есть на обороте карты.",
                   "3. Не пересылайте SMS-код, PIN, CVV, пароль или фото карты.",
                   "",
-                  `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Я установил подозрительное приложение. Побудь со мной, пока я изолирую телефон и проверяю банк».`,
+                  `Готовый текст: ${forHelper}`,
                 ],
                 uz: [
                   "👪 Ishonchli yaqiningizni chaqiring",
                   "",
-                  "Bu zaiflik emas. Shubhali APK o'rnatilgandan keyin boshqa qurilmadan, shoshilmasdan harakat qilish yaxshiroq.",
+                  "Yaqiningiz yoningizda bo‘lsa, bankka qo‘ng‘iroq qilish uchun telefonini so‘rang.",
                   "",
                   "Shunday qiling:",
-                  "1. Yaqiningizga boshqa telefondan qo'ng'iroq qiling.",
-                  "2. Aviaparvozni yoqib turish, ilovani o'chirish va bankka qo'ng'iroq qilishda yoningizda bo'lishini so'rang.",
+                  "1. Parvoz rejimini yoqing va Wi-Fi’ni o‘chiring. Bu telefonda bank ilovasini ochmang.",
+                  "2. Boshqa telefondan kartangizning orqasidagi bank raqamiga qo‘ng‘iroq qiling.",
                   "3. SMS-kod, PIN, CVV, parol yoki karta rasmini yubormang.",
                   "",
-                  `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Shubhali ilova o'rnatdim. Telefonni ajratib, bankni tekshirgunimcha yonimda bo'ling».`,
+                  `Tayyor matn: ${forHelper}`,
                 ],
                 en: [
                   "👪 Call someone you trust",
                   "",
-                  "This is not weakness. After installing a suspicious APK, it is better to act from another device and slow down.",
+                  "If someone you trust is nearby, ask to use their phone to call your bank.",
                   "",
                   "Do this:",
-                  "1. Call someone trusted from another phone.",
-                  "2. Ask them to stay with you while you keep airplane mode on, remove the app, and call the bank.",
+                  "1. Turn on airplane mode and switch off Wi-Fi. Don’t open your banking app on this phone.",
+                  "2. Use another phone to call your bank at the number on the back of your card.",
                   "3. Do not send SMS codes, PINs, CVVs, passwords, or card photos.",
                   "",
-                  `Ready text: “I need help. Situation: ${title}. I installed a suspicious app. Please stay with me while I isolate the phone and check the bank.”`,
+                  `Ready text: ${forHelper}`,
                 ],
               }
             : profile === "voice_clone"
@@ -3883,7 +4348,7 @@ function guidedTrustedPersonText(
                     "2. Попросите вместе перезвонить человеку по сохранённому номеру.",
                     "3. Не пересылайте SMS-код, PIN, CVV, пароль или фото карты.",
                     "",
-                    `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Голос похож на близкого, но просят деньги срочно. Побудь со мной и помоги проверить его по сохранённому номеру».`,
+                    `Готовый текст: ${forHelper}`,
                   ],
                   uz: [
                     "👪 Ishonchli yaqiningizni chaqiring",
@@ -3895,7 +4360,7 @@ function guidedTrustedPersonText(
                     "2. Odamga saqlangan raqam orqali birga qayta qo'ng'iroq qilishni so'rang.",
                     "3. SMS-kod, PIN, CVV, parol yoki karta rasmini yubormang.",
                     "",
-                    `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Ovoz yaqin odamnikiga o'xshaydi, lekin zudlik bilan pul so'rashyapti. Yonimda bo'lib, uni saqlangan raqam orqali tekshirishga yordam bering».`,
+                    `Tayyor matn: ${forHelper}`,
                   ],
                   en: [
                     "👪 Call someone you trust",
@@ -3907,7 +4372,7 @@ function guidedTrustedPersonText(
                     "2. Ask them to help call the person back using a saved number.",
                     "3. Do not send SMS codes, PINs, CVVs, passwords, or card photos.",
                     "",
-                    `Ready text: “I need help. Situation: ${title}. The voice sounds like someone close, but they are asking for money urgently. Please stay with me and help me verify them using a saved number.”`,
+                    `Ready text: ${forHelper}`,
                   ],
                 }
               : profile === "fake_job" ||
@@ -3922,10 +4387,10 @@ function guidedTrustedPersonText(
                       "",
                       "Сделайте так:",
                       "1. Попросите близкого посмотреть ссылку/переписку со стороны.",
-                      "2. Поставьте паузу на оплату, коды, документы, wallet connect и установку приложений.",
+                      "2. Не платите, не вводите коды и не отправляйте документы. Не подключайте кошелёк и не устанавливайте приложения по чужой просьбе.",
                       "3. Если уже ввели карту/код или перевели деньги — вместе позвоните в банк по официальному номеру.",
                       "",
-                      `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Меня торопят перейти по ссылке/оплатить/ввести данные. Побудь со мной и помоги проверить источник».`,
+                      `Готовый текст: ${forHelper}`,
                     ],
                     uz: [
                       "👪 Ishonchli yaqiningizni chaqiring",
@@ -3937,7 +4402,7 @@ function guidedTrustedPersonText(
                       "2. To'lov, kodlar, hujjatlar, wallet connect va ilova o'rnatishga pauza qiling.",
                       "3. Karta/kod kiritgan yoki pul yuborgan bo'lsangiz — bankka rasmiy raqam orqali birga qo'ng'iroq qiling.",
                       "",
-                      `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Meni havolaga o'tish/to'lash/ma'lumot kiritishga shoshirishyapti. Yonimda bo'lib, manbani tekshirishga yordam bering».`,
+                      `Tayyor matn: ${forHelper}`,
                     ],
                     en: [
                       "👪 Call someone you trust",
@@ -3949,7 +4414,7 @@ function guidedTrustedPersonText(
                       "2. Pause payments, codes, documents, wallet connect, and app installs.",
                       "3. If you entered card/code data or sent money, call the bank together using an official number.",
                       "",
-                      `Ready text: “I need help. Situation: ${title}. I am being rushed to open a link/pay/enter data. Please stay with me and help verify the source.”`,
+                      `Ready text: ${forHelper}`,
                     ],
                   }
                 : {
@@ -3963,7 +4428,7 @@ function guidedTrustedPersonText(
                       "2. Попросите: «Пожалуйста, побудь со мной 5 минут, пока я звоню в банк по официальному номеру».",
                       "3. Не пересылайте SMS-код, PIN, CVV, пароль или фото карты.",
                       "",
-                      `Готовый текст: «Мне нужна помощь. Ситуация: ${title}. Я волнуюсь, побудь со мной и помоги спокойно проверить это по официальному номеру».`,
+                      `Готовый текст: ${forHelper}`,
                     ],
                     uz: [
                       "👪 Ishonchli yaqiningizni chaqiring",
@@ -3975,7 +4440,7 @@ function guidedTrustedPersonText(
                       "2. So'rang: «Bankka rasmiy raqam orqali qo'ng'iroq qilgunimcha 5 daqiqa yonimda bo'ling».",
                       "3. SMS-kod, PIN, CVV, parol yoki karta rasmini yubormang.",
                       "",
-                      `Tayyor matn: «Menga yordam kerak. Vaziyat: ${title}. Hayajondaman. Yonimda bo'lib, buni rasmiy raqam orqali xotirjam tekshirishga yordam bering».`,
+                      `Tayyor matn: ${forHelper}`,
                     ],
                     en: [
                       "👪 Call someone you trust",
@@ -3987,7 +4452,7 @@ function guidedTrustedPersonText(
                       "2. Ask: “Stay with me for 5 minutes while I call the bank using an official number.”",
                       "3. Do not send SMS codes, PINs, CVVs, passwords, or card photos.",
                       "",
-                      `Ready text: “I need help. Situation: ${title}. I am worried. Please stay with me and help me check this calmly using an official number.”`,
+                      `Ready text: ${forHelper}`,
                     ],
                   };
   return lines[lang].join("\n");
@@ -3995,7 +4460,7 @@ function guidedTrustedPersonText(
 
 function financialGuidedScriptLines(
   panicId: PanicScenarioId,
-  title: string,
+  forHelper: string,
   lang: Lang,
 ): string[] | null {
   if (panicId === 1) {
@@ -4003,14 +4468,14 @@ function financialGuidedScriptLines(
       ru: [
         "💬 Готовая фраза",
         "",
-        "Код уже отправлен. Сейчас цель — закрыть доступ к деньгам.",
+        "Код уже отправлен. Позвоните в свой банк.",
         "",
         "Если человек ещё на линии — не спорьте. Скажите и кладите трубку:",
         "",
         "«Стоп. Я больше ничего не подтверждаю.»",
         "",
         "Близкому человеку скажите:",
-        `«Ситуация: ${title}. Мне срочно нужна помощь — позвонить в банк и заблокировать карту и онлайн-банк».`,
+        forHelper,
       ],
       uz: [
         "💬 Tayyor jumla",
@@ -4022,7 +4487,7 @@ function financialGuidedScriptLines(
         "«To'xtang. Endi hech narsani tasdiqlamayman.»",
         "",
         "Yaqiningizga shunday deng:",
-        `«Vaziyat: ${title}. Zudlik bilan yordam kerak — bankka qo'ng'iroq qilib karta va onlayn-bankni bloklash».`,
+        forHelper,
       ],
       en: [
         "💬 Ready phrase",
@@ -4034,7 +4499,7 @@ function financialGuidedScriptLines(
         "“Stop. I will not confirm anything else.”",
         "",
         "Tell someone trusted:",
-        `“Situation: ${title}. I urgently need help calling the bank and blocking my card and online banking.”`,
+        forHelper,
       ],
     };
     return lines[lang];
@@ -4045,38 +4510,38 @@ function financialGuidedScriptLines(
       ru: [
         "💬 Готовая фраза",
         "",
-        "Перевод уже сделан. Сейчас нужна попытка остановить или оспорить операцию.",
+        "Перевод уже сделан. Позвоните в банк и спросите, можно ли его остановить.",
         "",
         "Банку по телефону скажите:",
         "",
-        "«Я только что перевёл деньги под давлением. Пожалуйста, заморозьте или оспорьте операцию немедленно.»",
+        BANK_INCIDENT_PHRASE[3].ru,
         "",
         "Близкому человеку скажите:",
-        `«Ситуация: ${title}. Помоги мне срочно позвонить в банк и сохранить чек».`,
+        forHelper,
       ],
       uz: [
         "💬 Tayyor jumla",
         "",
-        "Pul allaqachon o'tkazilgan. Hozir operatsiyani to'xtatish yoki e'tiroz bildirishga urinish kerak.",
+        "Pulni yuborgan bo‘lsangiz, bankka qo‘ng‘iroq qiling. O‘tkazmani to‘xtatish mumkinmi, deb so‘rang.",
         "",
         "Bankka telefonda shunday deng:",
         "",
-        "«Men hozirgina bosim ostida pul o'tkazdim. Iltimos, operatsiyani darhol muzlating yoki e'tiroz bildiring.»",
+        BANK_INCIDENT_PHRASE[3].uz,
         "",
         "Yaqiningizga shunday deng:",
-        `«Vaziyat: ${title}. Bankka zudlik bilan qo'ng'iroq qilishga va chekni saqlashga yordam bering».`,
+        forHelper,
       ],
       en: [
         "💬 Ready phrase",
         "",
-        "The transfer has already been made. Now you need to try to stop or dispute it.",
+        "Call your bank and ask if it can stop the transfer.",
         "",
         "Tell the bank by phone:",
         "",
-        "“I have just sent money under pressure. Please freeze or dispute the transaction immediately.”",
+        BANK_INCIDENT_PHRASE[3].en,
         "",
         "Tell someone trusted:",
-        `“Situation: ${title}. Help me urgently call the bank and save the receipt.”`,
+        forHelper,
       ],
     };
     return lines[lang];
@@ -4091,10 +4556,10 @@ function financialGuidedScriptLines(
         "",
         "Банку скажите:",
         "",
-        "«Я ввёл данные карты на подозрительном сайте/по просьбе. Заблокируйте карту, пожалуйста, возможны списания.»",
+        BANK_INCIDENT_PHRASE[4].ru,
         "",
         "Близкому человеку скажите:",
-        `«Ситуация: ${title}. Помоги мне заблокировать карту через приложение или официальный номер банка».`,
+        forHelper,
       ],
       uz: [
         "💬 Tayyor jumla",
@@ -4103,10 +4568,10 @@ function financialGuidedScriptLines(
         "",
         "Bankka shunday deng:",
         "",
-        "«Men karta ma'lumotlarini shubhali saytda/so'rov bo'yicha kiritdim. Kartani bloklang, iltimos, yechib olishlar bo'lishi mumkin.»",
+        BANK_INCIDENT_PHRASE[4].uz,
         "",
         "Yaqiningizga shunday deng:",
-        `«Vaziyat: ${title}. Kartani bank ilovasi yoki rasmiy raqam orqali bloklashga yordam bering».`,
+        forHelper,
       ],
       en: [
         "💬 Ready phrase",
@@ -4115,10 +4580,10 @@ function financialGuidedScriptLines(
         "",
         "Tell the bank:",
         "",
-        "“I entered my card details on a suspicious site/by request. Please block the card; charges may be attempted.”",
+        BANK_INCIDENT_PHRASE[4].en,
         "",
         "Tell someone trusted:",
-        `“Situation: ${title}. Help me block the card through the bank app or official number.”`,
+        forHelper,
       ],
     };
     return lines[lang];
@@ -4132,10 +4597,10 @@ function guidedScriptText(
   lang: Lang,
   options: EmergencyFollowUpTextOptions = {},
 ): string {
-  const title = followUpTitle(panicId, lang);
+  const forHelper = helperRequest(panicId, lang, options.liveCallContext);
   const profile = followUpProfile(panicId);
   const financialLines =
-    profile === "financial" ? financialGuidedScriptLines(panicId, title, lang) : null;
+    profile === "financial" ? financialGuidedScriptLines(panicId, forHelper, lang) : null;
   if (financialLines) return financialLines.join("\n");
 
   if (panicId === 6) {
@@ -4147,30 +4612,30 @@ function guidedScriptText(
           "",
           "Если человек на линии — не спорьте. Прочитайте одну фразу и завершите разговор:",
           "",
-          "«Я не обсуждаю деньги, коды, документы, карты и приложения по входящему звонку. Я перезвоню по официальному номеру или проверю всё через официальный канал.»",
+          "«Нет, ничего подтверждать не буду. До свидания».",
           "",
           "Если рядом близкий, скажите ему:",
-          `«Ситуация: ${title}. Побудь со мной и помоги спокойно проверить это через официальный канал».`,
+          forHelper,
         ],
         uz: [
           "💬 Tayyor jumla",
           "",
           "Agar odam hali liniyada bo'lsa — tortishmang. Bitta jumlani o'qing va suhbatni tugating:",
           "",
-          "«Kiruvchi qo'ng'iroqda pul, kod, hujjat, karta va ilovalarni muhokama qilmayman. Rasmiy raqamga o'zim qo'ng'iroq qilaman yoki hammasini rasmiy kanal orqali tekshiraman.»",
+          "«Yo‘q, hech narsani tasdiqlamayman. Xayr».",
           "",
           "Yaqiningiz yoningizda bo'lsa, shunday deng:",
-          `«Vaziyat: ${title}. Yonimda bo'l va buni rasmiy kanal orqali xotirjam tekshirishga yordam ber».`,
+          forHelper,
         ],
         en: [
           "💬 Ready phrase",
           "",
           "If the person is still on the line, do not argue. Read one sentence and end the call:",
           "",
-          "“I do not discuss money, codes, documents, cards, or apps on an incoming call. I will call back on the official number or verify everything through an official channel myself.”",
+          "“No, I’m not confirming anything. Goodbye.”",
           "",
           "If someone trusted is nearby, tell them:",
-          `“Situation: ${title}. Stay with me and help me calmly verify this through an official channel.”`,
+          forHelper,
         ],
       },
       bank: {
@@ -4179,30 +4644,30 @@ function guidedScriptText(
           "",
           "Если человек на линии — не спорьте. Прочитайте одну фразу и завершите разговор:",
           "",
-          "«Я не обсуждаю деньги, коды, карты и приложения по входящему звонку. Я перезвоню в банк по официальному номеру.»",
+          "«Спасибо, я сам позвоню в банк».",
           "",
           "Если рядом близкий, скажите ему:",
-          `«Ситуация: ${title}. Побудь со мной и помоги перезвонить в банк по официальному номеру — спокойно, без спешки».`,
+          forHelper,
         ],
         uz: [
           "💬 Tayyor jumla",
           "",
           "Agar odam hali liniyada bo'lsa — tortishmang. Bitta jumlani o'qing va suhbatni tugating:",
           "",
-          "«Kiruvchi qo'ng'iroqda pul, kod, karta va ilovalarni muhokama qilmayman. Bankka rasmiy raqam orqali o'zim qo'ng'iroq qilaman.»",
+          "«Rahmat, bankka o‘zim qo‘ng‘iroq qilaman».",
           "",
           "Yaqiningiz yoningizda bo'lsa, shunday deng:",
-          `«Vaziyat: ${title}. Yonimda bo'l va bankka rasmiy raqam orqali xotirjam qo'ng'iroq qilishga yordam ber».`,
+          forHelper,
         ],
         en: [
           "💬 Ready phrase",
           "",
           "If the person is still on the line, do not argue. Read one sentence and end the call:",
           "",
-          "“I do not discuss money, codes, cards, or apps on an incoming call. I will call the bank back myself using the official number.”",
+          "“Thanks. I’ll call my bank myself.”",
           "",
           "If someone trusted is nearby, tell them:",
-          `“Situation: ${title}. Stay with me and help me call the bank back on an official number — calmly, no rush.”`,
+          forHelper,
         ],
       },
       government: {
@@ -4211,30 +4676,30 @@ function guidedScriptText(
           "",
           "Если человек на линии — не спорьте. Прочитайте одну фразу и завершите разговор:",
           "",
-          "«Я не передаю данные, коды, документы и платежи по входящему звонку. Я проверю запрос через официальный сайт, приложение или номер госоргана.»",
+          "«Я позвоню в ваше ведомство и спрошу».",
           "",
           "Если рядом близкий, скажите ему:",
-          `«Ситуация: ${title}. Побудь со мной и помоги проверить госорган через официальный канал, без спешки».`,
+          forHelper,
         ],
         uz: [
           "💬 Tayyor jumla",
           "",
           "Agar odam hali liniyada bo'lsa — tortishmang. Bitta jumlani o'qing va suhbatni tugating:",
           "",
-          "«Kiruvchi qo'ng'iroqda ma'lumot, kod, hujjat yoki to'lov bermayman. So'rovni davlat idorasining rasmiy sayti, ilovasi yoki raqami orqali o'zim tekshiraman.»",
+          "«Idorangizga o‘zim qo‘ng‘iroq qilib so‘rayman».",
           "",
           "Yaqiningiz yoningizda bo'lsa, shunday deng:",
-          `«Vaziyat: ${title}. Yonimda bo'l va davlat idorasini rasmiy kanal orqali, shoshilmasdan tekshirishga yordam ber».`,
+          forHelper,
         ],
         en: [
           "💬 Ready phrase",
           "",
           "If the person is still on the line, do not argue. Read one sentence and end the call:",
           "",
-          "“I do not provide data, codes, documents, or payments on an incoming call. I will verify the request through the government office's official site, app, or number.”",
+          "“I’ll call your office myself and ask.”",
           "",
           "If someone trusted is nearby, tell them:",
-          `“Situation: ${title}. Stay with me and help me verify the government office through an official channel, without rushing.”`,
+          forHelper,
         ],
       },
       operator: {
@@ -4243,30 +4708,30 @@ function guidedScriptText(
           "",
           "Если человек на линии — не спорьте. Прочитайте одну фразу и завершите разговор:",
           "",
-          "«Я не подтверждаю SIM, номер, коды и доступы по входящему звонку. Я перезвоню оператору по официальному номеру.»",
+          "«Код я не скажу. Я позвоню своему оператору».",
           "",
           "Если рядом близкий, скажите ему:",
-          `«Ситуация: ${title}. Побудь со мной и помоги проверить оператора связи через официальный номер».`,
+          forHelper,
         ],
         uz: [
           "💬 Tayyor jumla",
           "",
           "Agar odam hali liniyada bo'lsa — tortishmang. Bitta jumlani o'qing va suhbatni tugating:",
           "",
-          "«Kiruvchi qo'ng'iroqda SIM, raqam, kod yoki kirishni tasdiqlamayman. Operatorga rasmiy raqam orqali o'zim qo'ng'iroq qilaman.»",
+          "«Kodni aytmayman. Operatorimga o‘zim qo‘ng‘iroq qilaman».",
           "",
           "Yaqiningiz yoningizda bo'lsa, shunday deng:",
-          `«Vaziyat: ${title}. Yonimda bo'l va aloqa operatorini rasmiy raqam orqali tekshirishga yordam ber».`,
+          forHelper,
         ],
         en: [
           "💬 Ready phrase",
           "",
           "If the person is still on the line, do not argue. Read one sentence and end the call:",
           "",
-          "“I do not confirm SIM, number, codes, or access on an incoming call. I will call the operator myself using the official number.”",
+          "“I’m not giving you a code. I’ll call my phone company.”",
           "",
           "If someone trusted is nearby, tell them:",
-          `“Situation: ${title}. Stay with me and help me verify the mobile operator through an official number.”`,
+          forHelper,
         ],
       },
       relative: {
@@ -4275,30 +4740,36 @@ function guidedScriptText(
           "",
           "Если человек на линии — не спорьте и не оправдывайтесь. Прочитайте одну фразу и завершите разговор:",
           "",
-          "«Я не перевожу деньги по срочному звонку. Я перезвоню тебе по сохранённому номеру и спрошу наше кодовое слово».",
+          "«Я сейчас тебе перезвоню».",
+          "",
+          "Положите трубку и позвоните близкому по сохранённому номеру. Если у вас есть семейное кодовое слово, попросите его назвать.",
           "",
           "Если рядом близкий, скажите ему:",
-          `«Ситуация: ${title}. Побудь со мной и помоги проверить, что это действительно наш человек».`,
+          forHelper,
         ],
         uz: [
           "💬 Tayyor jumla",
           "",
           "Agar odam hali liniyada bo'lsa — tortishmang va o'zingizni oqlamang. Bitta jumlani o'qing va suhbatni tugating:",
           "",
-          "«Shoshilinch qo'ng'iroq bo'yicha pul o'tkazmayman. Saqlangan raqamingizga o'zim qayta qo'ng'iroq qilib, oilaviy kod so'zni so'rayman».",
+          "«Hozir sizga o‘zim qo‘ng‘iroq qilaman».",
+          "",
+          "Go‘shakni qo‘ying. Yaqiningizga kontaktlardagi raqamidan qo‘ng‘iroq qiling. Oilaviy maxfiy so‘zingiz bo‘lsa, uni aytishini so‘rang.",
           "",
           "Yaqiningiz yoningizda bo'lsa, shunday deng:",
-          `«Vaziyat: ${title}. Yonimda bo'l va bu rostdan ham o'z odamimiz ekanini tekshirishga yordam ber».`,
+          forHelper,
         ],
         en: [
           "💬 Ready phrase",
           "",
           "If the person is still on the line, do not argue or justify yourself. Read one sentence and end the call:",
           "",
-          "“I do not send money because of an urgent call. I will call you back using the saved number and ask our code word.”",
+          "“I’ll call you right back.”",
+          "",
+          "Hang up and call your relative on the number in your contacts. If you’ve agreed on a family code word, ask them to say it.",
           "",
           "If someone trusted is nearby, tell them:",
-          `“Situation: ${title}. Stay with me and help me verify that this is really our person.”`,
+          forHelper,
         ],
       },
     };
@@ -4310,33 +4781,33 @@ function guidedScriptText(
       ru: [
         "💬 Готовая фраза",
         "",
-        "❤️ Ты не виноват(а), и у тебя не будет из-за этого проблем. Тебе помогут.",
+        "В том, что тебе угрожают, нет твоей вины.",
         "",
         "Подойди к взрослому, которому доверяешь, и скажи простыми словами:",
         "",
-        "«Мне нужна твоя помощь. В интернете меня пугают и просят то, чего я не хочу. Я не сделал(а) ничего плохого. Побудь со мной, пожалуйста.»",
+        "«Помоги, пожалуйста. Мне в интернете угрожают. Можно я покажу тебе сообщения?»",
         "",
         "Тому, кто угрожает, можно не отвечать. Ничего не плати и не отправляй фото или видео.",
       ],
       uz: [
         "💬 Tayyor jumla",
         "",
-        "❤️ Sen aybdor emassan, va bundan senga muammo bo'lmaydi. Senga yordam berishadi.",
+        "Senga tahdid qilishayotganida sening aybing yo‘q.",
         "",
         "Ishonadigan kattaga borib, oddiy so'zlar bilan ayt:",
         "",
-        "«Menga yordaming kerak. Internetda meni qo'rqitishyapti va men xohlamagan narsani so'rashyapti. Men yomon ish qilmadim. Iltimos, yonimda bo'l.»",
+        "«Yordamingiz kerak. Internetda meni qo‘rqitishyapti. Sizga xabarlarni ko‘rsatsam maylimi?»",
         "",
         "Tahdid qilayotganga javob bermasang ham bo'ladi. Hech narsa to'lama va foto yoki video yuborma.",
       ],
       en: [
         "💬 Ready phrase",
         "",
-        "❤️ This is not your fault, and you will not get in trouble for it. People will help you.",
+        "It’s not your fault that someone is threatening you.",
         "",
         "Go to an adult you trust and say it in simple words:",
         "",
-        "“I need your help. Someone online is scaring me and asking for things I do not want. I did nothing wrong. Please stay with me.”",
+        "“Can you help me? Someone online is threatening me. Can I show you the messages?”",
         "",
         "You do not have to reply to the person threatening you. Do not pay and do not send any photos or videos.",
       ],
@@ -4349,32 +4820,29 @@ function guidedScriptText(
       ru: [
         "💬 Готовая фраза",
         "",
-        "Если угрожают что-то опубликовать — не платите и не оправдывайтесь. Отправьте одну фразу и прекратите диалог:",
+        "Скажите человеку, которому доверяете:",
         "",
-        "«Я не плачу и ничего не отправляю. Оплата не гарантирует удаления. Я сохраняю доказательства и обращаюсь за помощью.»",
+        "«Мне угрожают публикацией. Помоги сохранить сообщения с угрозами и пожаловаться на аккаунт».",
         "",
-        "Близкому человеку скажите:",
-        `«Ситуация: ${title}. Помоги мне сохранить доказательства и не оставаться с этим одному».`,
+        "Тому, кто угрожает, отвечать не нужно. Оплата не гарантирует удаления — не переводите деньги.",
       ],
       uz: [
         "💬 Tayyor jumla",
         "",
-        "Agar biror narsani e'lon qilishga tahdid qilishsa — to'lamang va o'zingizni oqlamang. Bitta jumla yuborib, suhbatni to'xtating:",
+        "Ishonadigan odamingizga shunday deng:",
         "",
-        "«To'lamayman va hech narsa yubormayman. To'lov o'chirilishini kafolatlamaydi. Dalillarni saqlab, yordam so'rayman.»",
+        "«Meni shaxsiy ma’lumotlarimni tarqatish bilan qo‘rqitishyapti. Tahdidli xabarlarni saqlashga va shu akkaunt ustidan shikoyat qilishga yordam bering».",
         "",
-        "Yaqiningizga shunday deng:",
-        `«Vaziyat: ${title}. Dalillarni saqlashga yordam bering va bu bilan yolg'iz qoldirmang».`,
+        "Tahdid qilayotgan odamga javob berishingiz shart emas. O‘chirish uchun pul bermang: pul bersangiz ham, ma’lumot o‘chirilishiga kafolat yo‘q.",
       ],
       en: [
         "💬 Ready phrase",
         "",
-        "If someone threatens to publish something, do not pay and do not justify yourself. Send one sentence and stop the chat:",
+        "Tell someone you trust:",
         "",
-        "“I will not pay or send anything. Paying does not guarantee deletion. I am saving evidence and getting help.”",
+        "“Someone is threatening to post something private about me. Please help me save the threatening messages and report the account.”",
         "",
-        "Tell someone trusted:",
-        `“Situation: ${title}. Help me save the evidence and not deal with this alone.”`,
+        "You do not need to reply to the person threatening you. Don’t pay for deletion: paying does not guarantee anything will be removed.",
       ],
     };
     return publicationLines[lang].join("\n");
@@ -4386,32 +4854,29 @@ function guidedScriptText(
           ru: [
             "💬 Готовая фраза",
             "",
-            "Если вам угрожают или требуют деньги/фото — не спорьте и не оправдывайтесь. Отправьте одну фразу:",
+            "Скажите человеку, которому доверяете:",
             "",
-            "«Я прекращаю переписку. Я ничего не плачу и не отправляю. Дальше я сохраняю доказательства и обращаюсь за помощью.»",
+            "«Меня шантажируют фотографиями. Побудь со мной и помоги сохранить сообщения с угрозами».",
             "",
-            "Близкому человеку скажите:",
-            `«Ситуация: ${title}. Мне страшно, побудь со мной и помоги сохранить скриншоты».`,
+            "Тому, кто угрожает, отвечать не нужно. Не платите и не пересылайте фото или видео.",
           ],
           uz: [
             "💬 Tayyor jumla",
             "",
-            "Agar sizga tahdid qilishsa yoki pul/foto talab qilishsa — tortishmang va o'zingizni oqlamang. Bitta jumlani yuboring:",
+            "Ishonadigan odamingizga shunday deng:",
             "",
-            "«Yozishmani to'xtataman. Hech narsa to'lamayman va yubormayman. Endi dalillarni saqlab, yordam so'rayman.»",
+            "«Meni suratlarimni tarqatish bilan qo‘rqitishyapti. Yonimda bo‘ling, tahdidli xabarlarni saqlashga yordam bering».",
             "",
-            "Yaqiningizga shunday deng:",
-            `«Vaziyat: ${title}. Qo'rqyapman, yonimda bo'ling va skrinshotlarni saqlashga yordam bering».`,
+            "Tahdid qilayotgan odamga javob berishingiz shart emas. Pul bermang, surat yoki videoni hech kimga yubormang.",
           ],
           en: [
             "💬 Ready phrase",
             "",
-            "If someone threatens you or demands money/photos, do not argue or justify yourself. Send one sentence:",
+            "Tell someone you trust:",
             "",
-            "“I am ending this chat. I will not pay or send anything. I am saving evidence and getting help.”",
+            "“Someone is threatening to share private photos of me. Please stay with me and help me save the threatening messages.”",
             "",
-            "Tell someone trusted:",
-            `“Situation: ${title}. I am scared. Please stay with me and help me save screenshots.”`,
+            "You do not need to reply to the person threatening you. Don’t pay. Do not forward photos or videos.",
           ],
         }
       : profile === "romance"
@@ -4419,32 +4884,32 @@ function guidedScriptText(
             ru: [
               "💬 Готовая фраза",
               "",
-              "Если человек просит деньги, кредит, подарок или крипто — не спорьте. Поставьте паузу:",
+              "Если вас просят прислать деньги, можно ответить коротко:",
               "",
-              "«Я не перевожу деньги и не беру кредиты в переписке. Сначала я спокойно проверю ситуацию с близким человеком.»",
+              "«Нет, я не буду отправлять деньги или брать кредит».",
               "",
               "Близкому человеку скажите:",
-              `«Ситуация: ${title}. Посмотри переписку со стороны: меня просят деньги или помощь».`,
+              forHelper,
             ],
             uz: [
               "💬 Tayyor jumla",
               "",
-              "Agar odam pul, kredit, sovg'a yoki kripto so'rasa — tortishmang. Pauza qiling:",
+              "Pul so‘rashsa, qisqa javob bersangiz bo‘ladi:",
               "",
-              "«Yozishmada pul o'tkazmayman va kredit olmayman. Avval vaziyatni yaqin odam bilan xotirjam tekshiraman.»",
+              "«Yo‘q, pul yubormayman. Kredit ham olmayman».",
               "",
               "Yaqiningizga shunday deng:",
-              `«Vaziyat: ${title}. Yozishmani tashqaridan ko'rib bering: mendan pul yoki yordam so'rashyapti».`,
+              forHelper,
             ],
             en: [
               "💬 Ready phrase",
               "",
-              "If the person asks for money, a loan, a gift, or crypto, do not argue. Pause:",
+              "If they ask you for money, a short answer is enough:",
               "",
-              "“I do not send money or take loans in a chat. First I will calmly check this with someone I trust.”",
+              "“No. I’m not sending money or taking out a loan.”",
               "",
               "Tell someone trusted:",
-              `“Situation: ${title}. Please review the chat from the outside: someone is asking me for money or help.”`,
+              forHelper,
             ],
           }
         : profile === "telegram_recovery"
@@ -4452,29 +4917,29 @@ function guidedScriptText(
               ru: [
                 "💬 Готовая фраза",
                 "",
-                "Если вам пишут от вашего имени или просят код — не спорьте. Отправьте близким коротко:",
+                "Предупредите близких по телефону или в другом чате:",
                 "",
-                "«Мой Telegram могли взломать. Не переводите деньги и не отправляйте коды сообщениям от моего имени. Я восстанавливаю доступ.»",
+                "«Мой Telegram могли взломать. Если от меня попросят денег, ничего не переводи и не отправляй коды. Лучше позвони мне».",
                 "",
-                "Себе правило: Telegram-код и пароль никому не пересылаю.",
+                "Код для входа и пароль от Telegram никому не сообщайте.",
               ],
               uz: [
                 "💬 Tayyor jumla",
                 "",
-                "Agar sizning nomingizdan yozishsa yoki kod so'rashsa — tortishmang. Yaqinlarga qisqa yuboring:",
+                "Yaqinlaringizga telefon orqali yoki boshqa chatda ayting:",
                 "",
-                "«Telegramim buzilgan bo'lishi mumkin. Mening nomimdan kelgan xabarlarga pul yoki kod yubormang. Kirishni tiklayapman.»",
+                "«Birov Telegramimga kirgan bo‘lishi mumkin. Nomimdan pul yoki kod so‘rashsa, yubormang. Menga qo‘ng‘iroq qiling».",
                 "",
-                "Qoidam: Telegram-kod va parolni hech kimga yubormayman.",
+                "Telegramga kirish kodi va parolini hech kimga aytmang.",
               ],
               en: [
                 "💬 Ready phrase",
                 "",
-                "If someone writes from your account or asks for a code, do not argue. Send this to close contacts:",
+                "Call the people you know or message them in another chat:",
                 "",
-                "“My Telegram may be compromised. Do not send money or codes to messages from my account. I am recovering access.”",
+                "“Someone may be using my Telegram. If you get a message from me asking for money or codes, don’t send anything. Call me instead.”",
                 "",
-                "Rule for yourself: never forward Telegram codes or passwords.",
+                "Keep your Telegram login code and password to yourself.",
               ],
             }
           : profile === "malware"
@@ -4482,32 +4947,38 @@ function guidedScriptText(
                 ru: [
                   "💬 Готовая фраза",
                   "",
-                  "Если вас просят открыть приложение, дать доступ или продиктовать код — скажите:",
+                  "Если вам всё ещё звонят, можно просто положить трубку. Если хотите ответить:",
                   "",
-                  "«Я ничего не подтверждаю в приложении и не называю коды. Сначала изолирую телефон и проверю всё через официальный канал.»",
+                  "«Нет, код я не скажу. До свидания».",
+                  "",
+                  "Положите трубку. Включите авиарежим и выключите Wi-Fi. Не открывайте здесь приложение банка. С другого телефона позвоните в банк по номеру на карте.",
                   "",
                   "Близкому человеку скажите:",
-                  `«Ситуация: ${title}. Побудь со мной, пока я держу авиарежим и проверяю банк с другого устройства».`,
+                  forHelper,
                 ],
                 uz: [
                   "💬 Tayyor jumla",
                   "",
-                  "Agar ilovani ochish, ruxsat berish yoki kod aytishni so'rashsa, ayting:",
+                  "Suhbat davom etayotgan bo‘lsa, go‘shakni qo‘ysangiz bo‘ladi. Javob bermoqchi bo‘lsangiz:",
                   "",
-                  "«Ilovada hech narsani tasdiqlamayman va kod aytmayman. Avval telefonni ajratib, hammasini rasmiy kanal orqali tekshiraman.»",
+                  "«Yo‘q, kodni aytmayman. Xayr».",
+                  "",
+                  "Go‘shakni qo‘ying. Parvoz rejimini yoqing va Wi-Fi’ni o‘chiring. Bu telefonda bank ilovasini ochmang. Boshqa telefondan kartangizdagi raqamga qo‘ng‘iroq qiling.",
                   "",
                   "Yaqiningizga shunday deng:",
-                  `«Vaziyat: ${title}. Aviaparvozni yoqib, bankni boshqa qurilmadan tekshirgunimcha yonimda bo'ling».`,
+                  forHelper,
                 ],
                 en: [
                   "💬 Ready phrase",
                   "",
-                  "If someone asks you to open an app, grant access, or read out a code, say:",
+                  "You can just hang up. If you want to say something first:",
                   "",
-                  "“I will not confirm anything in the app or share codes. First I will isolate the phone and check through an official channel.”",
+                  "“No, I’m not giving you the code. Goodbye.”",
+                  "",
+                  "Hang up. Turn on airplane mode and switch off Wi-Fi. Don’t open your banking app on this phone. Use a different phone to call the bank at the number on your card.",
                   "",
                   "Tell someone trusted:",
-                  `“Situation: ${title}. Please stay with me while I keep airplane mode on and check the bank from another device.”`,
+                  forHelper,
                 ],
               }
             : profile === "voice_clone"
@@ -4517,36 +4988,36 @@ function guidedScriptText(
                     "",
                     "Если на линии якобы близкий человек — не спорьте и не обвиняйте. Скажите:",
                     "",
-                    "«Я переживаю за тебя. Я сейчас перезвоню тебе по сохранённому номеру и мы спокойно проверим это.»",
+                    "«Я сейчас тебе перезвоню».",
                     "",
-                    "Если давят, требуют срочно или запрещают перезванивать — это опасный признак.",
+                    "Положите трубку. Наберите номер близкого из своих контактов, а не из последнего звонка.",
                     "",
                     "Близкому человеку рядом скажите:",
-                    `«Ситуация: ${title}. Побудь рядом и помоги перезвонить на сохранённый номер, чтобы спокойно проверить, кто это».`,
+                    forHelper,
                   ],
                   uz: [
                     "💬 Tayyor jumla",
                     "",
                     "Agar liniyada go'yo yaqin odam bo'lsa — tortishmang va ayblamang. Ayting:",
                     "",
-                    "«Men siz uchun xavotirdaman. Hozir saqlangan raqamingizga qayta qo'ng'iroq qilaman va buni xotirjam tekshiramiz.»",
+                    "«Hozir o‘zim qo‘ng‘iroq qilaman».",
                     "",
-                    "Shoshirishsa, zudlik bilan talab qilishsa yoki qayta qo'ng'iroq qilishni taqiqlashsa — bu xavfli belgi.",
+                    "Go‘shakni qo‘ying. Oxirgi qo‘ng‘iroqdagi raqamni emas, yaqiningizning kontaktlarda saqlangan raqamini tering.",
                     "",
                     "Yonizdagi yaqiningizga shunday deng:",
-                    `«Vaziyat: ${title}. Yonimda bo'l va saqlangan raqamga qo'ng'iroq qilib, bu kimligini xotirjam tekshirishga yordam ber».`,
+                    forHelper,
                   ],
                   en: [
                     "💬 Ready phrase",
                     "",
                     "If the person on the line sounds like someone close, do not argue or accuse. Say:",
                     "",
-                    "“I am worried about you. I will call you back on your saved number now and we will check this calmly.”",
+                    "“I’ll call you right back.”",
                     "",
-                    "If they pressure you, demand urgency, or forbid a callback, treat that as a danger sign.",
+                    "Hang up and use the number you already have in your contacts, not the one in the recent call.",
                     "",
                     "Tell someone trusted nearby:",
-                    `“Situation: ${title}. Stay with me and help me call back on the saved number to calmly check who it is.”`,
+                    forHelper,
                   ],
                 }
               : profile === "fake_job" ||
@@ -4557,32 +5028,32 @@ function guidedScriptText(
                     ru: [
                       "💬 Готовая фраза",
                       "",
-                      "Если вас торопят оплатить, перейти по ссылке, подключить wallet или ввести данные — не спорьте. Поставьте паузу:",
+                      "На просьбу срочно заплатить или открыть ссылку можно не отвечать. Если хотите ответить:",
                       "",
-                      "«Я ничего не оплачиваю и не ввожу коды по ссылке из чата. Сначала спокойно проверю источник через официальный сайт или с близким человеком.»",
+                      "«Нет, по этой ссылке я ничего делать не буду».",
                       "",
                       "Близкому человеку скажите:",
-                      `«Ситуация: ${title}. Помоги мне проверить ссылку/условия со стороны, прежде чем я что-то оплачу или введу данные».`,
+                      forHelper,
                     ],
                     uz: [
                       "💬 Tayyor jumla",
                       "",
-                      "Agar to'lash, havolaga o'tish, wallet ulash yoki ma'lumot kiritishga shoshirishsa — tortishmang. Pauza qiling:",
+                      "Darrov pul to‘lashni yoki havolani ochishni so‘rashsa, javob berish shart emas. Javob bermoqchi bo‘lsangiz:",
                       "",
-                      "«Chatdagi havola orqali hech narsa to'lamayman va kod kiritmayman. Avval manbani rasmiy sayt yoki yaqin odam bilan xotirjam tekshiraman.»",
+                      "«Yo‘q, bu havolani ochmayman».",
                       "",
                       "Yaqiningizga shunday deng:",
-                      `«Vaziyat: ${title}. Biror narsa to'lash yoki ma'lumot kiritishdan oldin havola/shartlarni tashqaridan tekshirishga yordam bering».`,
+                      forHelper,
                     ],
                     en: [
                       "💬 Ready phrase",
                       "",
-                      "If someone rushes you to pay, open a link, connect a wallet, or enter data, do not argue. Pause:",
+                      "You don’t have to reply to a message pushing you to pay or open a link. If you want to answer:",
                       "",
-                      "“I will not pay or enter codes through a chat link. First I will calmly verify the source through the official site or with someone I trust.”",
+                      "“No, I’m not using that link.”",
                       "",
                       "Tell someone trusted:",
-                      `“Situation: ${title}. Help me review the link/terms from the outside before I pay or enter data.”`,
+                      forHelper,
                     ],
                   }
                 : {
@@ -4591,30 +5062,30 @@ function guidedScriptText(
                       "",
                       "Если человек на линии — не спорьте. Прочитайте одну фразу и завершите разговор:",
                       "",
-                      "«Я не обсуждаю деньги, коды, карты и приложения по входящему звонку. Я перезвоню по официальному номеру.»",
+                      "«Нет, спасибо. Я сам позвоню в банк».",
                       "",
                       "Если рядом близкий, скажите ему:",
-                      `«Ситуация: ${title}. Побудь со мной и помоги перезвонить в банк по официальному номеру — спокойно, без спешки».`,
+                      forHelper,
                     ],
                     uz: [
                       "💬 Tayyor jumla",
                       "",
                       "Agar odam hali liniyada bo'lsa — tortishmang. Bitta jumlani o'qing va suhbatni tugating:",
                       "",
-                      "«Kiruvchi qo'ng'iroqda pul, kod, karta va ilovalarni muhokama qilmayman. Rasmiy raqamga o'zim qo'ng'iroq qilaman.»",
+                      "«Yo‘q, rahmat. Bankka o‘zim qo‘ng‘iroq qilaman».",
                       "",
                       "Yaqiningiz yoningizda bo'lsa, shunday deng:",
-                      `«Vaziyat: ${title}. Yonimda bo'l va bankka rasmiy raqam orqali xotirjam qo'ng'iroq qilishga yordam ber».`,
+                      forHelper,
                     ],
                     en: [
                       "💬 Ready phrase",
                       "",
                       "If the person is still on the line, do not argue. Read one sentence and end the call:",
                       "",
-                      "“I do not discuss money, codes, cards, or apps on an incoming call. I will call back myself using the official number.”",
+                      "“No, thanks. I’ll call my bank myself.”",
                       "",
                       "If someone trusted is nearby, tell them:",
-                      `“Situation: ${title}. Stay with me and help me call the bank back on an official number — calmly, no rush.”`,
+                      forHelper,
                     ],
                   };
   return lines[lang].join("\n");
@@ -4661,7 +5132,7 @@ function guidedMoreAdviceText(
           "Следующий безопасный шаг: перезвоните в банк только по номеру из приложения, карты или официального сайта.",
           "",
           "Если код или карту не называли — просто спросите, был ли реальный запрос.",
-          "Если уже назвали — нажмите «Все срочные шаги» или выберите в /panic сценарий про SMS-код/карту.",
+          "Если уже назвали банковский код, передали данные карты или перевели деньги — нажмите «Все срочные шаги».",
         ],
         uz: [
           "✅ Yaxshi, qo'ng'iroq tugadi",
@@ -4669,7 +5140,7 @@ function guidedMoreAdviceText(
           "Keyingi xavfsiz qadam: bankka faqat ilova, karta yoki rasmiy saytdagi raqam orqali qo'ng'iroq qiling.",
           "",
           "Kod yoki karta aytmagan bo'lsangiz — haqiqiy so'rov bo'lganmi, shuni so'rang.",
-          "Aytgan bo'lsangiz — «Barcha shoshilinch qadamlar»ni bosing yoki /panic ichida SMS-kod/karta ssenariysini tanlang.",
+          "Bank kodini aytgan, karta ma’lumotlarini bergan yoki pul o‘tkazgan bo‘lsangiz, «Barcha shoshilinch qadamlar»ni bosing.",
         ],
         en: [
           "✅ Good, the call is over",
@@ -4677,7 +5148,7 @@ function guidedMoreAdviceText(
           "Next safe step: call the bank only from the app, your card, or the official website.",
           "",
           "If you did not share a code or card data, ask whether there was a real request.",
-          "If you already shared it, tap “All urgent steps” or choose the SMS-code/card scenario in /panic.",
+          "If you shared a bank code or card details, or sent money, tap “All urgent steps”.",
         ],
       },
       government: {
@@ -4740,6 +5211,7 @@ function guidedMoreAdviceText(
           "",
           "Если личность подтвердили другим каналом — решайте спокойно, без срочности.",
           "Если не подтвердили, торопят или запрещают перезванивать — деньги не переводим и зовём близкого на помощь.",
+          "Если уже перевели деньги, назвали банковский код или данные карты — нажмите «Все срочные шаги».",
         ],
         uz: [
           "✅ Yaxshi, qo'ng'iroq tugadi",
@@ -4748,6 +5220,7 @@ function guidedMoreAdviceText(
           "",
           "Shaxs boshqa kanal orqali tasdiqlansa — shoshilmasdan qaror qiling.",
           "Tasdiqlanmasa, shoshirishsa yoki qayta qo'ng'iroq qilishni taqiqlashsa — pul o'tkazmang va yaqiningizni yordamga chaqiring.",
+          "Pul o‘tkazgan yoki bank kodi yoki karta ma’lumotlarini bergan bo‘lsangiz, «Barcha shoshilinch qadamlar»ni bosing.",
         ],
         en: [
           "✅ Good, the call is over",
@@ -4756,6 +5229,7 @@ function guidedMoreAdviceText(
           "",
           "If identity is confirmed through another channel, decide calmly without urgency.",
           "If identity is not confirmed, they rush you, or they forbid calling back, do not transfer money and call someone trusted for help.",
+          "If you already sent money or shared a bank code or card details, tap “All urgent steps”.",
         ],
       },
     };
@@ -4770,56 +5244,34 @@ function guidedMoreAdviceText(
   return `${prefix[lang]}\n\n${moreAdviceText(panicId, lang)}`;
 }
 
-function relativeFullPlanText(lang: Lang): string {
-  const lines: Record<Lang, string[]> = {
-    ru: [
-      PANIC_MENU_TITLES[6][lang],
-      "",
-      "📋 Все срочные шаги",
-      "",
-      "1. Завершите звонок или переписку. Не спорьте и не доказывайте.",
-      "2. Перезвоните близкому по уже сохранённому номеру из контактов.",
-      "3. Спросите семейное кодовое слово или личный вопрос, которого нет в соцсетях.",
-      "4. Если личность не подтвердили, не переводите деньги и позовите другого родственника или друга семьи.",
-      "5. Если уже перевели деньги, назвали код или данные карты — позвоните в банк по официальному номеру и попросите заморозить операцию/карту.",
-      "",
-      "Главное: срочность, запрет перезванивать и злость на проверку — красный флаг.",
-      "",
-      DISCLAIMER[lang],
-    ],
-    uz: [
-      PANIC_MENU_TITLES[6][lang],
-      "",
-      "📋 Barcha shoshilinch qadamlar",
-      "",
-      "1. Qo'ng'iroq yoki yozishmani tugating. Bahslashmang va hech narsani isbotlamang.",
-      "2. Yaqin insoningizga kontaktlarda saqlangan raqam orqali qayta qo'ng'iroq qiling.",
-      "3. Oilaviy kod so'z yoki ijtimoiy tarmoqlarda yo'q shaxsiy savolni so'rang.",
-      "4. Shaxs tasdiqlanmasa, pul o'tkazmang va boshqa qarindosh yoki oila do'stini chaqiring.",
-      "5. Agar pul o'tkazgan, kod yoki karta ma'lumotini aytgan bo'lsangiz — bankning rasmiy raqamiga qo'ng'iroq qilib, operatsiya/kartani muzlatishni so'rang.",
-      "",
-      "Asosiysi: shoshirish, qayta qo'ng'iroq qilishni taqiqlash yoki tekshiruvga jahli chiqish — qizil belgi.",
-      "",
-      DISCLAIMER[lang],
-    ],
-    en: [
-      PANIC_MENU_TITLES[6][lang],
-      "",
-      "📋 All urgent steps",
-      "",
-      "1. End the call or conversation. Do not argue or prove anything.",
-      "2. Call the loved one using the number already saved in contacts.",
-      "3. Ask the family code word or a private question that is not on social media.",
-      "4. If identity is not confirmed, do not send money and call another relative or family friend.",
-      "5. If you already sent money, shared a code, or shared card data, call your bank on the official number and ask them to freeze the operation/card.",
-      "",
-      "Key point: urgency, forbidding a callback, or anger at verification is a red flag.",
-      "",
-      DISCLAIMER[lang],
-    ],
-  };
-
-  return lines[lang].join("\n");
+function postCallIncidentChoiceText(lang: Lang, context?: LiveCallContext | null): string {
+  const copy = {
+    ru: {
+      question: "Что уже произошло?",
+      prompt: "Выберите то, что вы передали или сделали. Сами коды и реквизиты присылать не надо.",
+      relative:
+        "Если ещё ничего не передавали, перезвоните близкому по сохранённому номеру из контактов и спросите семейное кодовое слово.",
+    },
+    uz: {
+      question: "Nima sodir bo‘ldi?",
+      prompt:
+        "Nima qilganingizni yoki qanday ma’lumot berganingizni tanlang. Kod yoki karta raqamining o‘zini yubormang.",
+      relative:
+        "Hali hech narsa bermagan bo‘lsangiz, yaqiningizga kontaktlarda saqlangan raqam orqali qo‘ng‘iroq qiling va oilaviy kod so‘zini so‘rang.",
+    },
+    en: {
+      question: "What has already happened?",
+      prompt: "Choose what you shared or did. Don’t send the code itself or your card details.",
+      relative:
+        "If you haven’t shared anything, call your relative on the number saved in your contacts and ask for your family code word.",
+    },
+  }[lang];
+  return [
+    FOLLOWUP_BUTTONS.full[lang],
+    copy.question,
+    copy.prompt,
+    ...(context === "relative" ? [copy.relative] : []),
+  ].join("\n\n");
 }
 
 export function buildEmergencyFollowUpText(
@@ -4829,16 +5281,31 @@ export function buildEmergencyFollowUpText(
   options: EmergencyFollowUpTextOptions = {},
 ): string {
   switch (action) {
+    case "numbers":
+      return contactDirectory(lang, options.liveCallContext, isBankIncident(panicId));
     case "contacts":
+      if (panicId === 1) {
+        const c = BANK_CODE_COPY[lang];
+        const other = getBankCodeQuickContactLines(lang);
+        return [
+          c.button,
+          "",
+          c.source,
+          c.say,
+          "",
+          contactList(getEmergencyContacts().banks, lang),
+          "",
+          c.other,
+          ...other,
+        ].join("\n");
+      }
       return guidedCallbackDirectory(panicId, lang, options);
     case "script":
       return guidedScriptText(panicId, lang, options);
     case "trusted_person":
       return guidedTrustedPersonText(panicId, lang, options);
     case "full":
-      if (panicId === 6 && options.liveCallContext === "relative") {
-        return relativeFullPlanText(lang);
-      }
+      if (panicId === 6) return postCallIncidentChoiceText(lang, options.liveCallContext);
       return buildDetailedPanicScenarioText(panicId, lang);
     case "more":
       return guidedMoreAdviceText(panicId, lang, options);

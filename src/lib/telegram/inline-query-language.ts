@@ -3,6 +3,9 @@ import { looksLikeUzbekCyrillic } from "@/lib/risk/uz-cyrillic-translit";
 import { normalizeIntentTextForMatching } from "@/lib/telegram/intent-text-normalization";
 
 const UZ_CYRILLIC_RE = /[ўқғҳ]/iu;
+// These complete Uzbek phrases have no Uzbek-specific Cyrillic letters.
+const UZ_CYRILLIC_BANK_ACTION_RE =
+  /(?<!\p{L})(?:пулни\s+юбор(?:дим|мадим)|(?:смс\s+)?кодни\s+айт(?:дим|мадим))(?!\p{L})/iu;
 const UZBEK_CYRILLIC_PHRASE_RE =
   /(?:^|\s)(?:мени|бизни|сизни|уларни)\s+(?:алдашди|алдамоқчи|алдамокчи)(?:\s|$)|(?:^|\s)(?:ёрдам|йордам)\s+бер(?:инг|инглар)?(?:\s|$)|(?:^|\s)(?:телефонимга|картамга|аккаунтимга)\s+(?:код|хабар|пул)\s+(?:келди|тушди)(?:\s|$)|^(?:энди\s+)?нима\s+қ?ил(?:ай|ишим\s+керак)[?!.\s]*$|^уларга\s+нима\s+(?:деяй|айтай|ёзай)[?!.\s]*$/iu;
 const RU_CYRILLIC_RE = /[а-яё]/giu;
@@ -38,15 +41,18 @@ const UZ_SIGNALS = new Set([
   "xabari",
   "aldov",
   "almashtirish",
+  "aytdim",
   "ayting",
   "aytishdi",
   "aytmadim",
   "aytishni",
   "aytishimni",
   "akkauntim",
+  "apkni",
   "avval",
   "bajarishni",
   "bekor",
+  "berdim",
   "berib",
   "bering",
   "begona",
@@ -226,8 +232,27 @@ const UZ_SIGNALS = new Set([
   "bermadim",
   "cashbackli",
   "ilovasida",
+  "ilovani",
+  "faylni",
+  "faylini",
   "kelmadi",
+  "kiritdim",
+  "kiritmadim",
+  "kiritib",
+  "ma'lumotlarimni",
+  "o'rnatdim",
+  "o'rnatmadim",
+  "o'tkazdim",
+  "o'tkazmadim",
+  "oynani",
   "prokuraturadanmiz",
+  "qo'ydim",
+  "raqamimni",
+  "raqamini",
+  "skanerladim",
+  "yopdim",
+  "yubordi",
+  "yubormadim",
 ]);
 
 const EN_SIGNALS = new Set([
@@ -591,6 +616,7 @@ export function resolveTelegramTextLanguage(text: string, fallback: Lang): Lang 
 
   if (
     UZ_CYRILLIC_RE.test(normalized) ||
+    UZ_CYRILLIC_BANK_ACTION_RE.test(normalized) ||
     UZBEK_CYRILLIC_PHRASE_RE.test(normalized) ||
     looksLikeUzbekCyrillic(normalized)
   ) {

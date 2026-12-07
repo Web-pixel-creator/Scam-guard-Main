@@ -113,6 +113,12 @@ function scopeForKind(ctx: HandlerCtx, kind: MediaProviderKind) {
   return { ...scope(ctx), kind, reportFlowId } as const;
 }
 
+function unsupportedConsentMessageKey(kind: MediaProviderKind): BotStringKey {
+  return kind === "image" || kind === "report_image"
+    ? "media_image_provider_consent_unsupported"
+    : "media_provider_consent_storage_failed";
+}
+
 export async function requestMediaProviderConsent(
   ctx: HandlerCtx,
   kind: MediaProviderKind,
@@ -124,7 +130,7 @@ export async function requestMediaProviderConsent(
   if (!isMediaProviderConsentSupported()) {
     await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(bt("media_provider_consent_storage_failed", lang)),
+      text: escapeMarkdownV2(bt(unsupportedConsentMessageKey(kind), lang)),
     });
     return false;
   }
@@ -155,7 +161,7 @@ export async function requestMediaProviderConsent(
   if (registered === "unsupported") {
     await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(bt("media_provider_consent_storage_failed", lang)),
+      text: escapeMarkdownV2(bt(unsupportedConsentMessageKey(kind), lang)),
     });
     return false;
   }
@@ -234,16 +240,16 @@ export async function handleMediaProviderConsentCallback(
 export async function sendMediaProviderConsentFailure(
   ctx: HandlerCtx,
   kind: "invalid" | "storage",
+  mediaKind?: MediaProviderKind,
 ): Promise<void> {
+  const key: BotStringKey =
+    kind === "invalid"
+      ? "media_provider_consent_invalid"
+      : mediaKind === "image" || mediaKind === "report_image"
+        ? "media_image_provider_consent_unsupported"
+        : "media_provider_consent_storage_failed";
   await sendMessage({
     chatId: ctx.chatId,
-    text: escapeMarkdownV2(
-      bt(
-        kind === "invalid"
-          ? "media_provider_consent_invalid"
-          : "media_provider_consent_storage_failed",
-        ctx.session.lang,
-      ),
-    ),
+    text: escapeMarkdownV2(bt(key, ctx.session.lang)),
   });
 }

@@ -3,7 +3,7 @@ import type { RiskLevel } from "@/lib/risk/rules";
 import { uzbekLatinMatchingVariant } from "@/lib/risk/uz-cyrillic-translit";
 import type { InlineKeyboard } from "@/lib/telegram/api.server";
 import { bt } from "@/lib/telegram/bot-i18n";
-import { CB } from "@/lib/telegram/format";
+import { CB, formatStructuredCard, type StructuredCardInput } from "@/lib/telegram/format";
 import { normalizeIntentTextForMatching } from "@/lib/telegram/intent-text-normalization";
 import type {
   ConversationDraftSnapshot,
@@ -354,11 +354,29 @@ export function removeConversationDraft<T extends { conversation?: ConversationD
   return rest;
 }
 
-export function buildConversationCollectKeyboard(lang: Lang): InlineKeyboard {
+export function buildConversationCollectKeyboard(
+  lang: Lang,
+  count: number,
+  startedAt?: string,
+): InlineKeyboard {
+  const suffix = startedAt ? ":" + Date.parse(startedAt).toString(36) : "";
+  if (count < 2)
+    return [
+      [
+        {
+          text: bt("btn_conversation_cancel", lang),
+          callback_data: CB.conversationCancel + suffix,
+        },
+      ],
+    ];
   return [
     [
-      { text: bt("btn_conversation_analyze", lang), callback_data: CB.conversationAnalyze },
-      { text: bt("btn_conversation_cancel", lang), callback_data: CB.conversationCancel },
+      {
+        text: bt("btn_conversation_analyze", lang),
+        callback_data: CB.conversationAnalyze + suffix,
+        style: "primary",
+      },
+      { text: bt("btn_conversation_cancel", lang), callback_data: CB.conversationCancel + suffix },
     ],
   ];
 }
@@ -369,10 +387,8 @@ export function buildConversationResultKeyboard(lang: Lang): InlineKeyboard {
       { text: bt("btn_report", lang), callback_data: CB.report },
       { text: bt("btn_check_another", lang), callback_data: CB.checkAnother },
     ],
-    [
-      { text: bt("btn_quick_conversation", lang), callback_data: CB.conversationStart },
-      { text: bt("btn_emergency", lang), callback_data: CB.emergency },
-    ],
+    [{ text: bt("btn_quick_conversation", lang), callback_data: CB.conversationStart }],
+    [{ text: bt("btn_emergency", lang), callback_data: CB.emergency, style: "danger" }],
   ];
 }
 
@@ -519,24 +535,24 @@ const reasonLabels: Record<string, Record<Lang, string>> = {
 function levelTitle(level: RiskLevel, lang: Lang): string {
   const dict: Record<RiskLevel, Record<Lang, string>> = {
     safe: {
-      ru: "🧵 Разговор: явных опасных признаков не видно",
-      uz: "🧵 Suhbat: aniq xavf belgisi ko'rinmayapti",
-      en: "🧵 Conversation: no obvious danger signs",
+      ru: "Разговор: явных опасных признаков не видно",
+      uz: "Suhbat: aniq xavf belgisi ko'rinmayapti",
+      en: "Conversation: no obvious danger signs",
     },
     unknown: {
-      ru: "🧵 Разговор: данных пока мало",
-      uz: "🧵 Suhbat: hozircha ma'lumot kam",
-      en: "🧵 Conversation: not enough evidence yet",
+      ru: "Разговор: данных пока мало",
+      uz: "Suhbat: hozircha ma'lumot kam",
+      en: "Conversation: not enough evidence yet",
     },
     suspicious: {
-      ru: "🧵 Разговор: есть подозрительная эскалация",
-      uz: "🧵 Suhbat: shubhali kuchayish bor",
-      en: "🧵 Conversation: suspicious escalation",
+      ru: "Разговор: есть подозрительная эскалация",
+      uz: "Suhbat: shubhali kuchayish bor",
+      en: "Conversation: suspicious escalation",
     },
     high_risk: {
-      ru: "🧵 Разговор: высокий риск",
-      uz: "🧵 Suhbat: xavf yuqori",
-      en: "🧵 Conversation: high risk",
+      ru: "Разговор: высокий риск",
+      uz: "Suhbat: xavf yuqori",
+      en: "Conversation: high risk",
     },
   };
   return dict[level][lang];
@@ -597,7 +613,10 @@ function topReasons(draft: ConversationDraftSnapshot): string[] {
     .map(([reason]) => reason);
 }
 
-export function buildConversationResultText(draft: ConversationDraftSnapshot, lang: Lang): string {
+function conversationResultContent(
+  draft: ConversationDraftSnapshot,
+  lang: Lang,
+): StructuredCardInput {
   const stageItems = orderedKeys(draft.stageCounts, ORDERED_STAGES).map(
     (stage) => stageLabels[stage][lang],
   );
@@ -650,25 +669,30 @@ export function buildConversationResultText(draft: ConversationDraftSnapshot, la
     },
   }[lang];
 
+  return {
+    title: levelTitle(draft.strongestLevel, lang),
+    quote: { boldFirstLine: copy.next, lines: [nextStep(draft, lang)] },
+    sections: [
+      { lines: [copy.count] },
+      { heading: copy.stages, lines: [formatList(stageItems, copy.noStages)] },
+      { heading: copy.actions, lines: [formatList(actionItems, copy.noActions)] },
+      { heading: copy.pressure, lines: [formatList(pressureItems, copy.noPressure)] },
+      { heading: copy.strongest, lines: [formatList(reasonItems, copy.noReasons)] },
+    ],
+  };
+}
+
+export function formatConversationResult(draft: ConversationDraftSnapshot, lang: Lang): string {
+  return formatStructuredCard(conversationResultContent(draft, lang));
+}
+
+export function buildConversationResultText(draft: ConversationDraftSnapshot, lang: Lang): string {
+  const { title, quote, sections } = conversationResultContent(draft, lang);
   return [
-    levelTitle(draft.strongestLevel, lang),
-    copy.count,
-    "",
-    copy.stages,
-    formatList(stageItems, copy.noStages),
-    "",
-    copy.actions,
-    formatList(actionItems, copy.noActions),
-    "",
-    copy.pressure,
-    formatList(pressureItems, copy.noPressure),
-    "",
-    copy.strongest,
-    formatList(reasonItems, copy.noReasons),
-    "",
-    copy.next,
-    nextStep(draft, lang),
-  ].join("\n");
+    title,
+    [quote?.boldFirstLine, ...(quote?.lines ?? [])].join("\n"),
+    ...(sections ?? []).map((s) => [s.heading, ...s.lines].filter(Boolean).join("\n")),
+  ].join("\n\n");
 }
 
 export function buildConversationLastCheckSnapshot(

@@ -1,5 +1,39 @@
 # File Map
 
+Synthetic hybrid benchmark (local, offline by default): `src/lib/telegram/__qa__/hybrid-benchmark-corpus.ts` (72 fictional RU/UZ-Lat/UZ-Cyr/EN dialogues, zero PII), `hybrid-benchmark-schema.ts` (strict fact-only JSON contract, fail-closed parser, privacy audit, 4-metric scorer), `hybrid-benchmark-baseline.test.ts` (Vitest deterministic gate), and `scripts/run-hybrid-model-benchmark.ts` (opt-in model comparison CLI).
+
+Telegram BOT-07 (local): `explicit-sos-request.ts` matches a whole SOS follow-up. `job-offer-dialogue.ts` contains local vacancy copy and parsing; `job-offer-question.server.ts` owns the prompt and answers.
+
+Telegram QA: `telegram/minor-media-threat.ts` recognizes personal disclosures of coercion involving a minor’s photos or chats. `minor-media-threat.test.ts` covers boundaries; `webhook.integration.test.ts` covers text → minor SOS → family alert → retry.
+
+`telegram/buyer-payment-qr.ts` recognizes buyer-sent QR payment requests; `telegram/incident-stage-guards.test.ts` covers exclusions and Uzbek Cyrillic.
+
+`telegram/code-clarification.ts` owns the localized question, five-row clarification keyboard and short answers for a disputed code disclosure; `telegram/new-check-button.ts` supplies the shared urgent-card footer. `emergency.ts` supplies the common contact-button label and orders transfer actions.
+
+Telegram’s command and inline new-check entry points share the reset in `handlers/commands.ts`; `file-call-stage.ts` defines the installer prompt and its button labels.
+
+`telegram/incident-dialogue.server.ts` shares incident transitions between text, transcribed voice and callbacks. `telegram/link-choice.ts` owns the advice for requested (not necessarily completed) actions under a link.
+
+`src/lib/web-report-input.ts` maps validated site input to the existing report boundary. `src/lib/telegram/banking-facts.ts` and `file-call-stage.ts` interpret short incident statements before selecting urgent advice.
+
+`src/lib/telegram/neutral-link-dialogue.ts` contains the RU/UZ/EN neutral link card, its explanations and whole-message benign clarifications.
+
+`telegram/advice-filter.ts`, `telegram/check-followup.ts` and `telegram/bot-i18n.ts` contain the ordinary check advice, replies to questions about the result and screenshot prompts, respectively.
+
+`telegram/emergency-spoken-copy.ts` holds ready-to-say requests for a trusted person across SOS scenarios and call types (RU/UZ/EN).
+
+`telegram/qa-command-menus.ts` defines the QA command picker. `family-shield.server.ts` builds the family home for new, pending, and connected helpers.
+
+Report confirmation: `telegram/report-flow.ts` (buttons and binding), `telegram/handlers/report.ts` (review and explicit decision). Bank operator phrases live in `telegram/emergency.ts`.
+
+`telegram/format.ts` owns the review card; `telegram/emergency.ts` owns the bank guidance → other contacts → back path (SOS 3 and 4).
+
+`telegram/report-amount.ts` interprets RU/UZ/EN loss entries. `lib/report-boundary.ts` formats zero vs. missing loss for both moderator surfaces.
+
+Telegram QA: `format.ts` and `bot-i18n.ts` own the welcome prompt and its two wayfinding icons; `emergency.ts` owns the post-call guide and the separate numbers directory.
+
+Local QA map: [Telegram user flows and regression coverage](TELEGRAM_USER_FLOW_REVIEW.md). `src/lib/telegram/apk-bank-call.ts` is the shared RU/UZ/EN contact guide for Guardian and the installed-APK SOS card.
+
 Where things live. `src/routeTree.gen.ts` is auto-generated; never edit it by hand.
 
 ## Root
@@ -57,17 +91,17 @@ Where things live. `src/routeTree.gen.ts` is auto-generated; never edit it by ha
 
 ## Unified candidate modules (P1/P2, Viper, Patch v4)
 
-| Path                                                                 | Purpose                                                                                                                                      |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/components/viper/kit.tsx`                                       | Shared Viper UI kit (`Pill`, `PillButton`, `PageHero`, `RowHead`, `Callout`, `Rich`, `MetaBar`, `Dots`).                                     |
-| `src/components/home/blocks.tsx`                                     | Shared homepage/check/emergency blocks (`HeroChecker`, `KindsBand`, `UrgentPlans`, `UrgentPlaque`, `HeroChips`).                             |
-| `src/components/ViperHome.tsx`                                       | Unified RU/UZ/EN homepage built on the Viper editorial system (`D-109..D-121`).                                                              |
-| `src/components/CheckInput.tsx`                                      | Public checker with explicit staged Web OCR consent, single-use ticket issuance, revision-guarded results and first-action advice.           |
-| `src/components/EmbedCheckWidget.tsx`                                | Compact iframe widget backed by `embedCheckReducer` (`src/lib/embed-check-state.ts`) and `reportedBankSms` advice hints.                     |
-| `src/lib/page-meta.ts`                                               | Centralized RU/UZ/EN page titles, descriptions, canonicals, robots and JSON-LD FAQ metadata (`D-121`).                                       |
-| `src/lib/lang-preference.ts`                                         | First-party `ig_lang` cookie and `Accept-Language` SSR language negotiation (`D-120`).                                                       |
-| `src/lib/server-fn-auth.ts`                                          | Conditional `attachSupabaseAuthWhenSignedIn` middleware so public visitors never load the Supabase JS client (`D-121`).                      |
-| `src/lib/web-ocr-ticket.server.ts`, `src/lib/web-ocr-lifecycle.ts`, `src/lib/web-ocr-image-digest.ts` | Signed 10-minute Web OCR ticket issuance/replay guard and selection-owned client OCR lifecycle (`D-107`, `D-108`). |
+| Path                                                                                                             | Purpose                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/components/viper/kit.tsx`                                                                                   | Shared Viper UI kit (`Pill`, `PillButton`, `PageHero`, `RowHead`, `Callout`, `Rich`, `MetaBar`, `Dots`).                                                     |
+| `src/components/home/blocks.tsx`                                                                                 | Shared homepage/check/emergency blocks (`HeroChecker`, `KindsBand`, `UrgentPlans`, `UrgentPlaque`, `HeroChips`).                                             |
+| `src/components/ViperHome.tsx`                                                                                   | Unified RU/UZ/EN homepage built on the Viper editorial system (`D-109..D-121`).                                                                              |
+| `src/components/CheckInput.tsx`                                                                                  | Public checker with explicit staged Web OCR consent, single-use ticket issuance, revision-guarded results and first-action advice.                           |
+| `src/components/EmbedCheckWidget.tsx`                                                                            | Compact iframe widget backed by `embedCheckReducer` (`src/lib/embed-check-state.ts`) and `reportedBankSms` advice hints.                                     |
+| `src/lib/page-meta.ts`                                                                                           | Centralized RU/UZ/EN page titles, descriptions, canonicals, robots and JSON-LD FAQ metadata (`D-121`).                                                       |
+| `src/lib/lang-preference.ts`                                                                                     | First-party `ig_lang` cookie and `Accept-Language` SSR language negotiation (`D-120`).                                                                       |
+| `src/lib/server-fn-auth.ts`                                                                                      | Conditional `attachSupabaseAuthWhenSignedIn` middleware so public visitors never load the Supabase JS client (`D-121`).                                      |
+| `src/lib/web-ocr-ticket.server.ts`, `src/lib/web-ocr-lifecycle.ts`, `src/lib/web-ocr-image-digest.ts`            | Signed 10-minute Web OCR ticket issuance/replay guard and selection-owned client OCR lifecycle (`D-107`, `D-108`).                                           |
 | `src/lib/risk/incident-first-action.ts`, `src/lib/risk/reported-bank-sms.ts`, `src/lib/telegram/first-advice.ts` | Patch v4 bank SMS, carrier command, post-dial, unauthorized-debit and family-callback first-action logic + fixtures (`first-advice-regression.fixtures.ts`). |
 
 ## `src/` entry points

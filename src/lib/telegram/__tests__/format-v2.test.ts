@@ -94,7 +94,7 @@ describe("formatCheckResult — UX v2 snapshots", () => {
       "ru",
     );
 
-    expect(result.text).toContain("💡 *Кратко*");
+    expect(result.text).toContain("*Кратко*");
     expect(result.text).toContain("Ссылка ведёт на подозрительный домен");
   });
 });

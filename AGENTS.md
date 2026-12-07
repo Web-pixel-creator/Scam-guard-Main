@@ -25,6 +25,7 @@ open candidates and the last observed production status.
 4. Keep all docs short and useful. Do not paste full source code into AI memory files.
 5. Record architecture decisions in `ai_docs/DECISIONS.md`.
 6. Record AI-side doc changes in `ai_docs/CHANGELOG_AI.md`.
+7. In the owner's local workspace, if [the main project journal](../PROJECT_JOURNAL_A_TO_Z.md) exists, read its current handoff after the two entry-point documents. At the end of each completed stage, including a review that found open bugs, update that journal and its top pointer with decisions, verification scope, open issues and the next step. Keep it local and free of secrets or personal messages; do not substitute the branch changelog for the workspace journal.
 
 ## Product safety rules (hard constraints)
 

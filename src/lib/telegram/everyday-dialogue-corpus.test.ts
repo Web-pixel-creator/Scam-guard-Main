@@ -278,7 +278,7 @@ describe("540 semantically distinct everyday two-turn Telegram dialogues", () =>
       expected: {
         route: "input.risk_check",
         response:
-          "🟠 *Требуется осторожность*\n━━━━━━━━━━━━━━━━━━━━\n\n⚠️ Есть подозрительные признаки\n┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n📌 *Что заметил*\n• Просят CVV/CVC карты\n┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n✅ *Что делать*\n• Не сообщайте CVV/CVC, номер и другие данные карты",
+          "🟠 *Требуется осторожность*\n\n>Есть подозрительные признаки\n\n*Что заметил*\n• Просят CVV/CVC карты\n\n*Что делать*\n• Не сообщайте CVV/CVC, номер и другие данные карты",
         family: "risk",
         expectedReasons: ["asks_for_card_cvv"],
       },
@@ -288,7 +288,7 @@ describe("540 semantically distinct everyday two-turn Telegram dialogues", () =>
       expected: {
         route: "input.risk_check",
         response:
-          "🟠 *Be cautious*\n━━━━━━━━━━━━━━━━━━━━\n\n⚠️ Suspicious signs found\n┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n📌 *What I noticed*\n• Asks you to reveal card digits\n┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n✅ *What to do*\n• Do not share CVV/CVC, card numbers, or other card details",
+          "🟠 *Be cautious*\n\n>Suspicious signs found\n\n*What I noticed*\n• Asks you to reveal card digits\n\n*What to do*\n• Do not share CVV/CVC, card numbers, or other card details",
         family: "risk",
         expectedReasons: ["requests_card_digits"],
       },
@@ -298,7 +298,7 @@ describe("540 semantically distinct everyday two-turn Telegram dialogues", () =>
       expected: {
         route: "panic.6",
         response:
-          "📞 Звонят сейчас\n\n⚡ ЗАВЕРШИТЕ ЗВОНОК\n\nНе доказывайте ничего по телефону: настоящая организация спокойно дождётся вашей проверки через официальный канал.\n\nСкажите одну фразу:\n«Я перезвоню по официальному номеру».\n\nПотом нажмите «Я положил трубку». Не называйте SMS-код, PIN, CVV, пароль, паспортные данные или данные карты.",
+          "Звонят сейчас\n\n⚡ ЗАВЕРШИТЕ ЗВОНОК\n\nНе доказывайте ничего по телефону: настоящая организация спокойно дождётся вашей проверки через официальный канал.\n\nСкажите одну фразу:\n«Я перезвоню по официальному номеру».\n\nПотом нажмите «Я положил трубку». Не называйте SMS-код, PIN, CVV, пароль, паспортные данные или данные карты.",
         family: "panic",
         expectedPanicId: 6,
       },

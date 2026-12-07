@@ -604,7 +604,7 @@ body:has(.vp-header)::before {
 
 .vp-hero {
   position: relative;
-  overflow: hidden;
+  overflow: clip;
   padding: clamp(32px, 3.4vw, 52px) 0 clamp(56px, 6vw, 96px);
   background: var(--vp-bg);
 }
@@ -1832,7 +1832,7 @@ body:has(.vp-header)::before {
 
 .vp-bot-section,
 .vp-urgent-section {
-  overflow: hidden;
+  overflow: clip;
 }
 .vp-center-head {
   display: flex;
@@ -4661,6 +4661,8 @@ body:has(.vp-widget)::before {
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.vp-report-quote > span {
   display: -webkit-box;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
@@ -4675,6 +4677,12 @@ body:has(.vp-widget)::before {
 }
 .vp-report-speak {
   justify-self: start;
+}
+.vp-report-speak-note {
+  margin: -8px 0 0;
+  color: var(--vp-muted-2);
+  font-size: 13px;
+  line-height: 1.45;
 }
 .vp-report-text {
   color: #4a4847;

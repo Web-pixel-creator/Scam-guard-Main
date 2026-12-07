@@ -3,6 +3,30 @@
 Architecture and product decisions. Prepend newest entries; keep them short and
 use a new unique id.
 
+## D-125 - Deterministic closed pilot without LLM API and synthetic benchmark boundary
+
+**Status: local candidate on `feat/telegram-start-menu-v2` (2026-12-06); not pushed, merged, or deployed.**
+
+- Closed pilot keeps Telegram triage 100% deterministic without external LLM calls (`71/72` on the blind 72-case synthetic RU/UZ-Lat/UZ-Cyr/EN benchmark: `0` hallucinated actions, `0` missed explicit actions, `~5 ms` median latency, `$0` API spend).
+- Any future LLM comparison or integration must extract strict JSON facts plus `unknown` only (never model-authored `short_reply`, buttons, or contacts), benchmark strictly on fictional synthetic dialogues, and require a paid non-training API tier plus explicit `/privacy` disclosure before production rollout.
+- Clarification prompts support safe mis-tap recovery (`job:back` on `job:only`/`job:fee`, retained `bankQuestion` on `bank:nothing`) without side effects; `CARD_DATA_ASK_RE` covers card-entry prompts across RU/UZ-Lat/UZ-Cyr/EN with safety-advice exclusions.
+
+## D-124 - Preserve independent facts during urgent conversations
+
+Local QA, 2026-12-06 (BOT-07): two-hour SOS memory is available for explicit continuations; matching one word inside a different story is not consent to reuse it. Start a separate context for a newly described vague vacancy. Neither advertised income nor a request for a fee is evidence of a completed payment.
+
+Local QA, 2026-12-05: a reserved family-alert attempt is not a delivery receipt. Give direct help on a repeat tap even when the first outcome is unknown. Opening the minor help card does not notify anyone; report only Telegram send acceptance, never that an adult read the message.
+
+Telegram QA uses reported actions, not incoming payment, card or installation requests, as evidence of an incident. An installer window alone is not an installation. A failed family alert must not imply the recipient was notified.
+
+A later denial makes a prior code disclosure uncertain, not confirmed. Keep helping with the transfer; until answered, offer only the three decisions, guidance for contacting the bank, and a new check. Restore ordinary actions on the same message after the decision. In the reverse direction an explicit denial withdraws only that fact; a previously confirmed transfer, card disclosure or installation is not silently revived.
+
+A new check is an explicit case boundary; confirmed code disclosure and transfer remain visible together only within the same case.
+
+QA refinement: typed and transcribed incident statements share the same state transitions; hanging up only ends the call. A request to pay or download is not proof of payment or installation. Use scoped prompts, not free-standing negative buttons, to resolve these decisions.
+
+Local QA candidate, 2026-12-04. A denied transfer does not cancel a reported code disclosure, an opened APK is not proof of installation, and a completed transfer alongside an installed APK must not send the person back to a banking app on that device. Bind decisions to their original message/draft and keep only coarse facts, not raw evidence. No production rollout or migration.
+
 ## D-123 - Unified application release candidate with Patch v4 and stale-result guards
 
 **Status: local candidate assembled on 2026-11-23; not pushed, merged or deployed.**

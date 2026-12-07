@@ -72,6 +72,25 @@ interface TestMediaProviderConsentTransition {
 const h = vi.hoisted(() => ({
   // Bot API capture
   sendCalls: [] as { chatId: number; text: string; keyboard?: unknown; messageId: number }[],
+  editCalls: [] as { chatId: number; messageId: number; text: string; keyboard?: unknown }[],
+  pinCalls: [] as { chatId: number; messageId: number; disableNotification?: boolean }[],
+  unpinCalls: [] as { chatId: number; messageId: number }[],
+  familyRow: null as unknown,
+  familyDeliveryProbe: null as null | {
+    trusted: number;
+    delivered: boolean;
+    reserved: boolean;
+    retry: "cooldown" | "duplicate";
+  },
+  editResult: { ok: true } as
+    | { ok: true; notModified?: true }
+    | {
+        ok: false;
+        certainty: "definitive" | "ambiguous";
+        cannotEdit?: true;
+        errorCode?: number;
+        retryAfterSec?: number;
+      },
   chatActionCalls: [] as number[],
   answerCalls: [] as string[],
   inlineAnswerCalls: [] as Array<{ inlineQueryId: string; results: unknown[] }>,
@@ -137,10 +156,29 @@ vi.mock("@/lib/telegram/api.server", async (importActual) => {
       const messageId = h.nextMessageId++;
       h.timeline.push("send");
       h.sendCalls.push({ ...opts, messageId });
+      if (h.familyDeliveryProbe?.trusted === opts.chatId && !h.familyDeliveryProbe.delivered)
+        return { ok: false, certainty: "definitive" };
       if (h.sendShouldThrow) throw new Error("sendMessage boom (simulated handler error)");
       if (h.sendNeverResolves) return new Promise(() => {});
       if (h.sendWithoutMessageId) return { ok: true };
       return h.sendFailure ?? { ok: true, messageId };
+    }),
+    editMessageText: vi.fn(
+      async (opts: { chatId: number; messageId: number; text: string; keyboard?: unknown }) => {
+        h.timeline.push("edit");
+        h.editCalls.push(opts);
+        return h.editResult;
+      },
+    ),
+    pinChatMessage: vi.fn(
+      async (opts: { chatId: number; messageId: number; disableNotification?: boolean }) => {
+        h.pinCalls.push(opts);
+        return { ok: true };
+      },
+    ),
+    unpinChatMessage: vi.fn(async (opts: { chatId: number; messageId: number }) => {
+      h.unpinCalls.push(opts);
+      return { ok: true };
     }),
     sendChatAction: vi.fn(async (chatId: number) => {
       h.chatActionCalls.push(chatId);
@@ -171,6 +209,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
       eq: () => b,
       maybeSingle: async () => {
         if (table === "entities") return { data: h.entityRow, error: null };
+        if (table === "telegram_family_shield") return { data: h.familyRow, error: null };
         if (table === "telegram_sessions") {
           return { data: h.sessionRow, error: h.sessionSelectError };
         }
@@ -196,6 +235,24 @@ vi.mock("@/integrations/supabase/client.server", () => {
       },
       rpc: async (name: string, args: Record<string, unknown>) => {
         h.rpcs.push({ name, args });
+        const probe = h.familyDeliveryProbe;
+        if (probe && name === "claim_telegram_family_notification") {
+          if (probe.reserved) return { data: [{ decision: probe.retry }], error: null };
+          probe.reserved = true;
+          return {
+            data: [
+              {
+                decision: "claimed",
+                claim_id: "qa-claim",
+                family_id: "qa-family",
+                trusted_chat_id: probe.trusted,
+              },
+            ],
+            error: null,
+          };
+        }
+        if (probe && name === "complete_telegram_family_notification")
+          return { data: true, error: null };
         const consentResult = (key: string, updateId: number, applied: boolean) => {
           h.mediaConsentTransitions.push({ name, key, updateId, applied });
           return { data: [{ lease_valid: true, applied }], error: null };
@@ -449,6 +506,7 @@ import type { TelegramUpdate } from "./router";
 import type { TelegramUpdateLease } from "./update-lifecycle.server";
 import { __resetTelegramUserUpdateQueuesForTests } from "./update-serialization.server";
 import { CB, RISK_EMOJI } from "./format";
+import { buildGuardianVoiceOutText, type VoiceOutGuardianSnapshot } from "./voice-out.server";
 import { imageTriageCallback } from "./image-fallback";
 import {
   REPORT_CALLBACK_BINDING_TTL_MS,
@@ -688,12 +746,1225 @@ function expectHighRiskResultWithGuardian(chatId: number) {
   expect(result.chatId).toBe(chatId);
   expect(guardian.chatId).toBe(chatId);
   expect(result.text).toContain(RISK_EMOJI.high_risk);
-  expect(guardian.text).toContain("Я рядом");
-  expect(guardian.text).toContain("один безопасный шаг");
+  expect(guardian.text).toMatch(/>Сейчас: \S/u);
+  expect(guardian.text).toContain("Сделал шаг");
   expect(callbackData(guardian.keyboard)).toContain("guardian:next");
   expect(callbackData(guardian.keyboard)).toContain("guardian:done");
   return result;
 }
+
+describe("an unrelated old card must not interrupt the amount step", () => {
+  it.each([
+    ["ru", "Я установил APK и перевёл деньги", "перевод"],
+    ["uz", "APKni o‘rnatdim, lekin pulni yubordim", "O‘tkazmani"],
+    ["uz", "АПКни ўрнатдим, лекин пулни юбордим", "O‘tkazmani"],
+    ["en", "I installed the APK and I sent money", "transfer"],
+  ] as const)(
+    "keeps the suspect device out of banking instructions: %s / %s",
+    async (lang, text, expected) => {
+      const userId = 82144;
+      h.sessionRow = {
+        telegram_user_id: userId,
+        lang,
+        scenario: "none",
+        scenario_step: 0,
+        scenario_data: {},
+        updated_at: new Date().toISOString(),
+      };
+      await handleTelegramWebhook(webhookRequest(textUpdate({ userId, chatId: userId, text })));
+      loadLatestSessionUpsert(userId);
+      expect(h.sessionRow).toMatchObject({
+        scenario_data: { lastPanicId: 2, bankActions: expect.arrayContaining([2, 3]) },
+      });
+      expect(h.sendCalls[0].text).toContain(expected);
+      expect(callbackData(h.sendCalls[0].keyboard)).not.toContain("panic:3");
+    },
+  );
+  it.each([
+    ["Я открыл APK", "Приложение установилось"],
+    ["Скачал APK, но не устанавливал", "загрузок"],
+    ["APK faylini ochdim", "Ilova o‘rnatildimi"],
+    ["I opened the APK", "Did the app install"],
+    ["Я положил трубку, ничего не сказал", "звонок"],
+  ])("distinguishes a stage before suggesting the next step: %s", async (text, fragment) => {
+    await handleTelegramWebhook(webhookRequest(textUpdate({ userId: 82006, chatId: 82006, text })));
+    expect(h.sendCalls[0]?.text).toContain(fragment);
+    expect(h.sendCalls[0]?.text).not.toContain("Требуется осторожность");
+  });
+  it("keeps both financial actions, including after an old negative answer", async () => {
+    const userId = 82003,
+      chatId = userId;
+    await handleTelegramWebhook(
+      webhookRequest(textUpdate({ userId, chatId, text: "Я перевёл деньги и назвал код из SMS" })),
+    );
+    loadLatestSessionUpsert(userId);
+    expect(h.sessionRow).toMatchObject({
+      scenario_data: { lastPanicId: 3, bankActions: expect.arrayContaining([1, 3]) },
+    });
+    expect(callbackData(h.sendCalls[0].keyboard)).toContain("panic:1");
+    h.upserts.length = 0;
+    h.sendCalls.length = 0;
+    await handleTelegramWebhook(
+      webhookRequest(callbackUpdate({ userId, chatId, data: "bank:nothing" })),
+    );
+    expect(h.upserts).toHaveLength(0);
+    expect(h.sendCalls.at(-1)?.text).toContain("бан");
+    expect(callbackData(h.sendCalls.at(-1)?.keyboard)).toContain("panic:1");
+  });
+  it.each(["ru", "uz", "en"] as const)(
+    "does not erase a private report from a group's call card (%s)",
+    async (lang) => {
+      const userId = 82004;
+      h.sessionRow = {
+        telegram_user_id: userId,
+        lang,
+        scenario: "report_amount",
+        scenario_step: 4,
+        scenario_data: {
+          description: "private-marker",
+          chatScope: { chatId: userId, chatType: "private" },
+        },
+        updated_at: new Date().toISOString(),
+      };
+      await handleTelegramWebhook(
+        webhookRequest({
+          update_id: nextSyntheticUpdateId(),
+          callback_query: {
+            id: "group-old",
+            from: { id: userId },
+            data: "panicctx:6:contacts",
+            message: { message_id: 77, chat: { id: -8188, type: "group" } },
+          },
+        }),
+      );
+      expect(h.upserts.filter((x) => x.table === "telegram_sessions")).toHaveLength(0);
+      expect(h.sendCalls).toHaveLength(1);
+      expect(h.sendCalls[0].text).not.toContain("private-marker");
+    },
+  );
+  for (const lang of ["ru", "uz", "en"]) {
+    it.each([
+      "conversation_cancel",
+      "conversation_analyze",
+      "livecall:hangup",
+      "panicctx:2:script",
+      "voiceout:panic:1",
+      "/help",
+      "/typo",
+    ])("%s preserves a " + lang + " report", async (data) => {
+      const userId = 82002,
+        chatId = userId;
+      h.sessionRow = {
+        telegram_user_id: userId,
+        lang,
+        scenario: "report_amount",
+        scenario_step: 4,
+        scenario_data: {
+          noValue: true,
+          description: "Synthetic incident",
+          chatScope: { chatId, chatType: "private" },
+        },
+        updated_at: new Date().toISOString(),
+      };
+      const request = data.startsWith("/")
+        ? textUpdate({ userId, chatId, text: data })
+        : callbackUpdate({ userId, chatId, data });
+      await handleTelegramWebhook(webhookRequest(request));
+      expect(h.upserts.filter((x) => x.table === "telegram_sessions")).toHaveLength(0);
+      await handleTelegramWebhook(
+        webhookRequest(textUpdate({ userId, chatId, text: "12 500,00" })),
+      );
+      expect(h.upserts).toContainEqual(
+        expect.objectContaining({
+          table: "telegram_sessions",
+          payload: expect.objectContaining({
+            scenario: "report_review",
+            scenario_data: expect.objectContaining({ amountLostUzs: 12500 }),
+          }),
+        }),
+      );
+    });
+  }
+});
+
+describe("December dialogue continuity", () => {
+  it.each([
+    ["uz", "APKni o‘rnatdim", "Pulni yubormadim"],
+    ["uz", "АПКни ўрнатдим", "Пулни юбормадим"],
+    ["en", "I installed the APK", "I did not send money"],
+  ])(
+    "remembers installation before a separate negative transfer answer (%s / %s)",
+    async (lang, install, deny) => {
+      h.sessionRow = {
+        telegram_user_id: uid,
+        lang,
+        scenario: "none",
+        scenario_step: 0,
+        scenario_data: {},
+        updated_at: new Date().toISOString(),
+      };
+      await step(install);
+      const reply = await step(deny);
+      expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 2 } });
+      expect(callbackData(reply.keyboard)).toContain("panicctx:2:contacts");
+    },
+  );
+  const uid = 89112;
+  async function step(text: string, mid?: number, group = false) {
+    const start = h.upserts.length,
+      n = h.sendCalls.length,
+      edits = h.editCalls.length;
+    const update =
+      mid !== undefined
+        ? callbackUpdate({ userId: uid, chatId: uid, data: text, messageId: mid })
+        : textUpdate({
+            userId: uid,
+            chatId: uid,
+            text,
+            ...(group
+              ? {
+                  message: {
+                    chat: { id: -8383, type: "group" },
+                    reply_to_message: {
+                      message_id: 11,
+                      from: { id: 99, is_bot: true, username: "scamguard_bot" },
+                    },
+                  },
+                }
+              : {}),
+          });
+    await handleTelegramWebhook(webhookRequest(update));
+    for (const row of h.upserts.slice(start).filter((x) => x.table === "telegram_sessions"))
+      h.sessionRow = {
+        ...(h.sessionRow as object | null),
+        ...(row.payload as object),
+        telegram_user_id: uid,
+        updated_at: new Date().toISOString(),
+      };
+    return (h.sendCalls.slice(n).at(-1) ?? h.editCalls.slice(edits).at(-1))!;
+  }
+  it.each([
+    ["ru", "В объявлении было «что мне делать дальше?»"],
+    ["ru", "Что мне делать дальше? Маме пришло сообщение про выигрыш"],
+    ["en", "The leaflet asks: “What should I do next?”"],
+    ["uz", "E’londa «Keyin nima qilay?» deb yozilgan"],
+    ["uz", "Эълонда «Кейин нима қилай?» деб ёзилган"],
+  ] as const)("BOT-07 helper boundary: check the new content (%s: %s)", async (lang, story) => {
+    seedLang(lang);
+    await step("panic:3", 123);
+    const reply = await step(story);
+    // None of these narratives contains a completed transfer or a request for
+    // generic instructions. The user must receive a new check with actions.
+    expect(callbackData(reply.keyboard)).toContain("check_another");
+    expect(callbackData(reply.keyboard)).not.toContain("panicctx:3:script");
+    expect(reply.text).not.toMatch(
+      /Безопасный шаг прямо сейчас|Official callback|Safe step right now/i,
+    );
+  });
+
+  it.each(["channel", "hidden_user"] as const)(
+    "BOT-07 helper boundary: forwarded %s questions aren't requests by the user",
+    async (type) => {
+      seedLang("ru");
+      await step("panic:3", 123);
+      const start = h.sendCalls.length;
+      const forward_origin =
+        type === "channel"
+          ? { type, date: 1, chat: { id: -10011, type, title: "QA" }, message_id: 55 }
+          : { type, date: 1, sender_user_name: "QA" };
+      await handleTelegramWebhook(
+        webhookRequest(
+          textUpdate({
+            userId: uid,
+            chatId: uid,
+            text: "Что мне делать дальше?",
+            message: { forward_origin },
+          }),
+        ),
+      );
+      const [answer] = h.sendCalls.slice(start);
+      expect(callbackData(answer!.keyboard)).toContain("report");
+      expect(callbackData(answer!.keyboard)).not.toContain("panicctx:3:script");
+    },
+  );
+  it("BOT-07 helper boundary: a hidden sender's transfer is not the user's admission", async () => {
+    seedLang("ru");
+    await step("Я назвал код из SMS от банка");
+    const n = h.sendCalls.length;
+    const writes = h.upserts.length;
+    await handleTelegramWebhook(
+      webhookRequest(
+        textUpdate({
+          userId: uid,
+          chatId: uid,
+          text: "Я уже перевёл деньги",
+          message: { forward_origin: { type: "hidden_user", sender_user_name: "QA", date: 1 } },
+        }),
+      ),
+    );
+    const replies = h.sendCalls.slice(n);
+    expect(replies.length).toBeGreaterThan(0);
+    expect(replies.map((r) => r.text).join(" ")).not.toMatch(
+      /Позвоните в банк — попросите заморозить перевод|Скажите банку и про перевод/iu,
+    );
+    for (const entry of h.upserts.slice(writes).filter((u) => u.table === "telegram_sessions")) {
+      const data = (
+        entry.payload as { scenario_data?: { lastPanicId?: number; bankActions?: number[] } }
+      ).scenario_data;
+      expect(data?.lastPanicId).not.toBe(3);
+      expect(data?.bankActions ?? []).not.toContain(3);
+    }
+  });
+  const jobOffers = [
+    ["ru", "Мне обещают 1000$ за один день работы, но не говорят, что надо делать."],
+    ["uz", "Bir kunlik ish uchun 1000 dollar va’da qilishyapti, lekin nima qilishimni aytishmadi."],
+    ["uz", "Бир кунлик иш учун 1000 доллар ваъда қилишяпти, лекин нима қилишимни айтишмади."],
+    ["en", "They offered me $1000 for one day of work but won't tell me what the job is."],
+  ] as const;
+  function seedLang(lang: "ru" | "uz" | "en") {
+    h.sessionRow = {
+      telegram_user_id: uid,
+      lang,
+      scenario: "none",
+      scenario_step: 0,
+      scenario_data: {},
+      updated_at: new Date().toISOString(),
+    };
+  }
+  for (const [lang, offer] of jobOffers) {
+    it.each(["only", "fee", "paid"] as const)(
+      "BOT-07: vacancy after transfer → %s (" + offer.slice(0, 10) + ")",
+      async (answer) => {
+        seedLang(lang);
+        await step("panic:3", 10);
+        const card = await step(offer);
+        const keys = callbackData(card.keyboard);
+        expect(keys).toEqual(expect.arrayContaining(["job:only", "job:fee", "job:paid"]));
+        expect(keys).not.toContain("panicctx:3:contacts");
+        expect(card.text).toMatch(
+          { ru: /плат|деньги/iu, uz: /pul|to[‘'’ʻ]l/iu, en: /pay|money|fee/iu }[lang],
+        );
+        const reply = await step("job:" + answer, card.messageId);
+        expect(callbackData(reply.keyboard).includes("panicctx:3:contacts")).toBe(
+          answer === "paid",
+        );
+        expect(callbackData(reply.keyboard)).not.toContain("job:paid");
+      },
+    );
+  }
+  it("BOT-07: an old vacancy button cannot turn the next check into a completed transfer", async () => {
+    seedLang("ru");
+    const offer = await step(jobOffers[0][1]);
+    expect(callbackData(offer.keyboard)).toContain("job:paid");
+    await step(CB.checkAnother, offer.messageId);
+    const reply = await step("job:paid", offer.messageId);
+    expect(callbackData(reply.keyboard)).not.toContain("panicctx:3:contacts");
+    expect(h.sessionRow).not.toMatchObject({ scenario_data: { lastPanicId: 3 } });
+  });
+  it.each([
+    ["ru", 0, "Нет, только предложили", "Просят заплатить", "Я уже заплатил"],
+    ["uz", 1, "Faqat ish taklif qilishdi", "Pul so‘rashyapti", "Pulni yubordim"],
+    ["uz", 2, "Фақат иш таклиф қилишди", "Пул сўрашяпти", "Пулни юбордим"],
+    ["en", 3, "Just a job offer", "They want me to pay", "I already paid"],
+  ] as const)(
+    "BOT-07: typed replies do not reuse the earlier code, %s/%d",
+    async (lang, index, only, fee, paid) => {
+      seedLang(lang);
+      for (const answer of [only, fee, paid]) {
+        await step("panic:1", 11);
+        const q = await step(jobOffers[index][1]);
+        expect(callbackData(q.keyboard)).toContain("job:only");
+        const res = await step(answer);
+        const keys = callbackData(res.keyboard);
+        expect(keys.includes("panicctx:3:contacts")).toBe(answer === paid);
+        expect(keys).not.toContain("panic:1");
+        expect(keys).not.toContain("job:paid");
+      }
+    },
+  );
+  it("BOT-07: a directly disclosed transfer in a job offer does not need another question", async () => {
+    seedLang("ru");
+    const reply = await step("Мне предложили работу. Я уже перевёл деньги за обучение.");
+    expect(callbackData(reply.keyboard)).toContain("panicctx:3:contacts");
+    expect(callbackData(reply.keyboard)).not.toContain("job:paid");
+  });
+  it("BOT-07: a current urgent case cannot be replaced by a stale job button", async () => {
+    seedLang("ru");
+    const q = await step(jobOffers[0][1]);
+    await step("Я назвал код из SMS от банка");
+    const stale = await step("job:paid", q.messageId);
+    expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 1 } });
+    expect(stale.text).toContain("прошлому вопросу");
+    expect(callbackData(stale.keyboard)).toContain("check_another");
+  });
+  for (const [lang, offer] of jobOffers) {
+    it(
+      "BOT-07: user can change a mis-tapped vacancy answer in place (" + offer.slice(0, 12) + ")",
+      async () => {
+        seedLang(lang);
+        const q = await step(offer);
+        const first = await step("job:only", q.messageId);
+        expect(first.messageId).toBe(q.messageId);
+        expect(callbackData(first.keyboard)).toEqual(["job:back", "check_another"]);
+
+        const reopened = await step("job:back", q.messageId);
+        expect(reopened.messageId).toBe(q.messageId);
+        expect(callbackData(reopened.keyboard)).toEqual(["job:only", "job:fee", "job:paid"]);
+
+        const fee = await step("job:fee", q.messageId);
+        expect(fee.messageId).toBe(q.messageId);
+        expect(callbackData(fee.keyboard)).toEqual(["job:back", "check_another"]);
+
+        await step("job:back", q.messageId);
+        const editsBeforePaid = h.editCalls.length;
+        const paid = await step("job:paid", q.messageId);
+        expect(callbackData(paid.keyboard)).toContain("panicctx:3:contacts");
+        expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 3 } });
+        // Original question buttons were cleared on the answered card.
+        const clearedEdit = h.editCalls.slice(editsBeforePaid).at(-1);
+        expect(clearedEdit?.messageId).toBe(q.messageId);
+        expect(clearedEdit?.keyboard).toBeUndefined();
+      },
+    );
+  }
+  it("BOT-07: typing 'I already paid' after mis-tapping 'only' still opens transfer help", async () => {
+    seedLang("ru");
+    const q = await step(jobOffers[0][1]);
+    await step("job:only", q.messageId);
+    const paid = await step("Я уже заплатил");
+    expect(callbackData(paid.keyboard)).toContain("panicctx:3:contacts");
+    expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 3 } });
+  });
+  it("BOT-07: stale 'Change answer' button is rejected after New Check or newer SOS", async () => {
+    seedLang("ru");
+    const q = await step(jobOffers[0][1]);
+    await step("job:only", q.messageId);
+    await step(CB.checkAnother, q.messageId);
+    const afterNew = await step("job:back", q.messageId);
+    expect(afterNew.text).toContain("прошлому вопросу");
+    expect(callbackData(afterNew.keyboard)).not.toContain("job:paid");
+
+    seedLang("ru");
+    const q2 = await step(jobOffers[0][1]);
+    await step("job:only", q2.messageId);
+    await step("Я назвал код из SMS от банка");
+    const afterSos = await step("job:back", q2.messageId);
+    expect(afterSos.text).toContain("прошлому вопросу");
+    expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 1 } });
+  });
+  it("bank clarification allows switching from mis-tapped 'nothing' to an urgent option", async () => {
+    seedLang("ru");
+    const q = await step("Я деньги не переводил");
+    expect(callbackData(q.keyboard)).toEqual(expect.arrayContaining(["bank:nothing", "bank:1"]));
+    const nothing = await step("bank:nothing", q.messageId);
+    expect(callbackData(nothing.keyboard)).toContain("check_another");
+    const switched = await step("bank:1", q.messageId);
+    expect(callbackData(switched.keyboard)).toContain("panicctx:1:contacts");
+    expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 1 } });
+    // Once confirmed, tapping 'nothing' on the old question cannot retract the urgent card.
+    const kept = await step("bank:nothing", q.messageId);
+    expect(callbackData(kept.keyboard)).toContain("panicctx:1:contacts");
+  });
+  it.each([
+    [
+      "ru",
+      "Покупатель скинул QR-код, чтобы получить оплату",
+      "Я уже его отсканировал и ввёл данные карты",
+    ],
+    ["uz", "Xaridor pul olishim uchun QR-kodni skanerlashni so‘radi", "karta raqamimni kiritdim"],
+    ["en", "The buyer sent a QR code to collect my payment", "I already entered my card details"],
+  ] as const)(
+    "BOT-03: buyer QR prevention followed by disclosed card routes to card SOS (panic:4) in %s",
+    async (lang, qrMsg, cardMsg) => {
+      seedLang(lang);
+      const first = await step(qrMsg);
+      expect(callbackData(first.keyboard)).not.toContain("panicctx:1:contacts");
+      const second = await step(cardMsg);
+      expect(callbackData(second.keyboard)).toContain("panicctx:4:contacts");
+      expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 4 } });
+    },
+  );
+  it.each([
+    [
+      "ru",
+      "Покупатель прислал QR-код, чтобы получить деньги. Я уже его отсканировал и ввёл данные карты",
+    ],
+    ["uz", "Xaridor pul olishim uchun QR-kodni skanerlashni so‘radi, karta raqamimni kiritdim"],
+    [
+      "en",
+      "A buyer asked me to scan the QR to collect my payment. I already entered my card details.",
+    ],
+  ] as const)(
+    "BOT-03: single-message buyer QR + disclosed card opens card SOS (panic:4) in %s",
+    async (lang, msg) => {
+      seedLang(lang);
+      const reply = await step(msg);
+      expect(callbackData(reply.keyboard)).toContain("panicctx:4:contacts");
+      expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 4 } });
+    },
+  );
+  it("BOT-04: live call followed by card number on phishing site opens card SOS, while request does not", async () => {
+    seedLang("ru");
+    await step("Мне сейчас звонят");
+    const disclosed = await step("Ввела номер карты на сайте, который они прислали");
+    expect(callbackData(disclosed.keyboard)).toContain("panicctx:4:contacts");
+    expect(h.sessionRow).toMatchObject({
+      scenario_data: { lastPanicId: 4, bankActions: expect.arrayContaining([4, 6]) },
+    });
+
+    seedLang("ru");
+    const requestOnly = await step("Просят ввести номер карты на сайте, который они прислали");
+    expect(callbackData(requestOnly.keyboard)).not.toContain("panicctx:4:contacts");
+  });
+  it.each([
+    ["ru", "Я открыл файл, телефон предложил установить приложение", "Приложение установилось"],
+    ["uz", "Faylni ochdim, telefon ilovani o‘rnatishni taklif qildi", "Ilova o‘rnatildimi"],
+    ["uz", "Файлни очдим, телефон иловани ўрнатишни таклиф қилди", "Ilova o‘rnatildimi"],
+    ["en", "I opened the file and my phone asked to install an app", "Did the app install"],
+  ] as const)(
+    "BOT-05: install prompt asks whether app installed instead of triggering airplane mode (%s)",
+    async (lang, prompt, expected) => {
+      seedLang(lang);
+      const reply = await step(prompt);
+      expect(reply.text).toContain(expected);
+      expect(callbackData(reply.keyboard)).toEqual(["file:closed", "file:installed"]);
+    },
+  );
+  it.each([
+    [
+      "en",
+      "I installed the APK",
+      "I never installed their app, I only typed my card details on the site they sent",
+    ],
+    ["uz", "APKni o‘rnatdim", "Ilovani o‘rnatmadim, faqat saytda karta raqamimni kiritdim"],
+  ] as const)(
+    "BOT-05: denying APK while disclosing card drops APK and switches to card SOS (%s)",
+    async (lang, apkMsg, correction) => {
+      seedLang(lang);
+      await step(apkMsg);
+      const reply = await step(correction);
+      expect(callbackData(reply.keyboard)).toContain("panicctx:4:contacts");
+      expect(h.sessionRow).toMatchObject({
+        scenario_data: { lastPanicId: 4, bankActions: [4] },
+      });
+    },
+  );
+  it.each([
+    [
+      "ru",
+      "Мне сейчас звонят",
+      "Я открыл файл, телефон предложил установить приложение",
+      "Нет, закрыл окно",
+      "удалите файл из загрузок",
+    ],
+    [
+      "uz",
+      "Hozir menga qo‘ng‘iroq qilishyapti",
+      "Faylni ochdim, telefon ilovani o‘rnatishni taklif qildi",
+      "Yo‘q, oynani yopdim",
+      "faylni yuklamalardan o‘chiring",
+    ],
+    [
+      "en",
+      "They are calling me now",
+      "I opened the file and my phone asked to install an app",
+      "No, I closed the window",
+      "delete the file from Downloads",
+    ],
+  ] as const)(
+    "BOT-05: during a live call, 'closed installer' keeps download-deletion advice via both button and text (%s)",
+    async (lang, callMsg, openMsg, shortText, downloadAdvice) => {
+      seedLang(lang);
+      await step(callMsg);
+      const q1 = await step(openMsg);
+      const viaButton = await step("file:closed", q1.messageId);
+      expect(viaButton.text).toContain(downloadAdvice);
+      expect(callbackData(viaButton.keyboard)).toContain("livecall:hangup");
+
+      seedLang(lang);
+      await step(callMsg);
+      await step(openMsg);
+      const viaText = await step(shortText);
+      expect(viaText.text).toContain(downloadAdvice);
+      expect(callbackData(viaText.keyboard)).toContain("livecall:hangup");
+    },
+  );
+  it("BOT-06: incoming gov-payout SMS asking for card + code scores high risk and voices no phone call", async () => {
+    seedLang("ru");
+    const sentBefore = h.sendCalls.length;
+    const guardian = await step(
+      "Вам назначена госвыплата 2 500 000 сум. Введите данные карты и код из SMS на сайте https://gov-pay-demo.example",
+    );
+    const verdict = h.sendCalls.slice(sentBefore)[0];
+    expect(verdict?.text).toContain("Высокий риск");
+    expect(guardian.text).toContain("не вводите данные карты");
+    expect(guardian.text).not.toMatch(/завершите разговор/iu);
+    expect(callbackData(guardian.keyboard)).toContain("voiceout:guardian");
+    const savedGuardian = (
+      h.sessionRow as { scenario_data?: { guardian?: VoiceOutGuardianSnapshot } } | null
+    )?.scenario_data?.guardian;
+    const spoken = buildGuardianVoiceOutText(savedGuardian, "ru");
+    expect(spoken).toContain("Не вводите данные карты");
+    expect(spoken).not.toContain("Завершите разговор");
+  });
+  it.each([
+    ["ru", "Маме пришло сообщение про выигрыш"],
+    ["ru", "Сын скинул ссылку"],
+    ["ru", "Прислали такой текст: оплатите доставку"],
+    ["ru", "Обещают 1000$, а дальше просят депозит"],
+    ["uz", "Onamga sovrin yutgani haqida xabar keldi"],
+    ["uz", "Онамга соврин ютгани ҳақида хабар келди"],
+    ["en", "My son received a message about a prize"],
+    ["en", "My father got this script from a courier"],
+  ] as const)("BOT-07: a new story is not a transfer follow-up: %s / %s", async (lang, story) => {
+    seedLang(lang);
+    await step("panic:3", 10);
+    const reply = await step(story);
+    expect(callbackData(reply.keyboard).filter((k) => k.startsWith("panicctx:3:"))).toEqual([]);
+    expect(reply.text).not.toMatch(/Перевод уже сделан|деньги ушли мошенникам|I just sent money/iu);
+  });
+  it.each([
+    ["Деньги не переводил. Но код из SMS от банка уже назвал.", "Передал код банка"],
+    ["Код никому не называл, деньги уже перевёл. Что делать?", "Перевёл деньги"],
+  ])("does not discard a disclosure across punctuation: %s", async (input, title) => {
+    expect((await step(input)).text).toContain(title);
+  });
+  const bankCases = [
+    [
+      "ru",
+      "Деньги не переводил. Но код из SMS от банка уже назвал",
+      "Код никому не называл, деньги уже перевёл. Что делать?",
+      "Деньги уже перевёл",
+      "Код из SMS от банка уже назвал",
+    ],
+    [
+      "uz",
+      "SMS kodni aytdim",
+      "SMS kodni aytmadim, lekin pulni yubordim",
+      "Pulni yubordim",
+      "SMS kodni aytdim",
+    ],
+    [
+      "uz",
+      "СМС кодни айтдим",
+      "СМС кодни айтмадим, лекин пулни юбордим",
+      "Пулни юбордим",
+      "СМС кодни айтдим",
+    ],
+    [
+      "en",
+      "I shared the bank code",
+      "I did not share the bank code, but I sent money",
+      "I sent money",
+      "I shared the bank code",
+    ],
+  ] as const;
+  const auditFlows = [
+    {
+      lang: "ru",
+      card: "Ввёл данные карты на их сайте",
+      apk: "Я установил APK",
+      correction: "APK не ставил, только данные карты ввёл",
+      open: "Я открыл файл, появилось окно установки",
+      closed: "Открыл установщик, но закрыл окно",
+      downloaded: "Скачал файл из чата, но ещё не устанавливал",
+      buyer: "Покупатель прислал QR-код и просит отсканировать, чтобы мне пришли деньги",
+      qrAdvice: /не сканируйте/iu,
+      manual: /позвоните|позвони|свяжитесь/iu,
+      fileAdvice: /удалите файл/iu,
+    },
+    {
+      lang: "uz",
+      card: "Ularning saytida karta ma’lumotlarini kiritdim",
+      apk: "APKni o‘rnatdim",
+      correction: "APKni o‘rnatmadim, faqat karta ma’lumotlarini kiritdim",
+      open: "Faylni ochdim, o‘rnatish oynasi chiqdi",
+      closed: "O‘rnatish oynasini ochdim, lekin yopdim",
+      downloaded: "Chatdan faylni yuklab oldim, lekin hali o‘rnatmadim",
+      buyer: "Xaridor pul olishim uchun QR-kodni skanerlashni so‘radi",
+      qrAdvice: /skanerlamang/iu,
+      manual: /qo.ng.iroq|bog.lan/iu,
+      fileAdvice: /faylni.*o.chir/iu,
+    },
+    {
+      lang: "en",
+      card: "I entered my card details on their website",
+      apk: "I installed the APK",
+      correction: "I didn't install the APK, I only entered my card details",
+      open: "I opened the file and the installer popped up",
+      closed: "I opened the installer but closed the window",
+      downloaded: "I downloaded the file from the chat but haven't installed it",
+      buyer: "A buyer sent me a QR code and asked me to scan it to get paid",
+      qrAdvice: /don.t scan|do not scan/iu,
+      manual: /call|contact/iu,
+      fileAdvice: /delete the file/iu,
+    },
+  ] as const;
+  for (const t of auditFlows) {
+    const seed = () => {
+      h.sessionRow = {
+        telegram_user_id: uid,
+        lang: t.lang,
+        scenario: "none",
+        scenario_step: 0,
+        scenario_data: {},
+        updated_at: new Date().toISOString(),
+      };
+    };
+    it("field audit: reports card disclosure on a site during call " + t.lang, async () => {
+      seed();
+      await step("panic:6", 900);
+      const r = await step(t.card);
+      expect(callbackData(r.keyboard)).toContain("panicctx:4:contacts");
+      expect(h.sessionRow).toMatchObject({
+        scenario_data: { lastPanicId: 4, bankActions: expect.arrayContaining([4, 6]) },
+      });
+    });
+    const minor = {
+      ru: {
+        texts: [
+          "Мне 15. Если я не заплачу, он разошлёт мои фото друзьям.",
+          "Мне 14 лет, угрожают выложить мою переписку.",
+          "Мне 16, он говорит, что сольёт мои фотки, если не скину деньги.",
+          "Мне 15. Меня шантажируют фотками.",
+          "Мне 15. Мне написали: «Плати, а то разошлём твои фото».",
+        ],
+        adult: /взросл/iu,
+        limited: /пока нельзя|подождите|позже/iu,
+        alleged: /уже отправлен|сигнал отправлен/iu,
+        benign: "Мне 15. Мама разрешила выложить мои фото с праздника.",
+      },
+      uz: {
+        texts: [
+          "Men 15 yoshdaman. Pul bermasam, rasmlarimni tarqatish bilan qo‘rqitishyapti.",
+          "Мен 15 ёшдаман. Пул бермасам, расмларимни тарқатиш билан қўрқитишяпти.",
+          "Men 15 yoshdaman. Shaxsiy rasmlarimni tarqatish bilan qo‘rqitishyapti.",
+          "Men 16 yoshdaman. Pul yubormasam, suratlarimni hammaga jo‘natishini aytyapti.",
+          "Men 16 yoshdaman. Meni shantaj qilishyapti.",
+        ],
+        adult: /katta/iu,
+        limited: /kut|keyinroq|hozircha/iu,
+        alleged: /yaqinda yuborilgan|signal yuborildi/iu,
+        benign: "Men 15 yoshdaman. Do‘stlarim rasmlarimni ruxsatim bilan ulashadi.",
+      },
+      en: {
+        texts: [
+          "I am 15. Someone says they'll share my photos if I don't pay.",
+          "I'm 16 and someone is threatening to post my private pictures.",
+          "He’ll send pictures of me to everyone if I don’t send him money. I’m 16.",
+          "I'm 15 and someone is blackmailing me.",
+        ],
+        adult: /adult/iu,
+        limited: /wait|can.t.*yet|later/iu,
+        alleged: /alert was sent|already sent/iu,
+        benign:
+          "I am 15. My friends are going to share my photos from our trip with my permission.",
+      },
+    }[t.lang];
+    for (const phrase of minor.texts)
+      it("BOT-02 routes a personal photo/chat threat to a trusted adult: " + phrase, async () => {
+        seed();
+        const r = await step(phrase);
+        expect(callbackData(r.keyboard)).toContain("family:notify");
+        expect(r.text).toMatch(minor.adult);
+        expect(r.text).toMatch(
+          { ru: /не плати/iu, uz: /pul berma|to.lama/iu, en: /don.t pay|do not pay/iu }[t.lang],
+        );
+        expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 10 } });
+        expect(h.rpcs.some((c) => c.name === "claim_telegram_family_notification")).toBe(false);
+        expect(JSON.stringify(h.sessionRow)).not.toContain(phrase);
+        const next = await step("family:notify", r.messageId);
+        expect(next.text).toMatch(minor.adult);
+        expect(callbackData(next.keyboard)).toContain("panic:10");
+      });
+    it("BOT-02 does not turn permission to share a photo into extortion: " + t.lang, async () => {
+      seed();
+      await step(minor.benign);
+      expect(h.sessionRow).not.toMatchObject({ scenario_data: { lastPanicId: 10 } });
+    });
+    for (const delivered of [false, true])
+      for (const retry of ["cooldown", "duplicate"] as const)
+        it(
+          "BOT-01 retry does not imply delivery or resend: " +
+            t.lang +
+            " " +
+            delivered +
+            " " +
+            retry,
+          async () => {
+            seed();
+            const sos = delivered ? await step("panic:10", 900) : await step(minor.texts[0]);
+            const trusted = 881234;
+            h.familyDeliveryProbe = { trusted, delivered, reserved: false, retry };
+            const firstReply = await step("family:notify", sos.messageId);
+            const completions = h.rpcs.filter(
+              (c) => c.name === "complete_telegram_family_notification",
+            );
+            expect(completions.map((c) => c.args.p_delivered)).toEqual([delivered]);
+            if (!delivered) expect(firstReply.text).toMatch(minor.adult);
+            else expect(firstReply.text).toContain("✅");
+            const repeat = await step("family:notify", sos.messageId);
+            expect(repeat.text).not.toMatch(minor.alleged);
+            expect(repeat.text).toMatch(minor.limited);
+            expect(repeat.text).toMatch(minor.adult);
+            expect(callbackData(repeat.keyboard)).toContain("panic:10");
+            expect(h.sendCalls.filter((c) => c.chatId === trusted)).toHaveLength(1);
+            expect(
+              h.rpcs.filter((c) => c.name === "complete_telegram_family_notification"),
+            ).toHaveLength(1);
+          },
+        );
+    it("field audit: retracts APK, keeps disclosed card " + t.lang, async () => {
+      seed();
+      await step(t.apk);
+      const r = await step(t.correction);
+      expect(callbackData(r.keyboard)).toContain("panicctx:4:contacts");
+      expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 4, bankActions: [4] } });
+    });
+    it("field audit: distinguishes opening an installer from installing " + t.lang, async () => {
+      seed();
+      const r = await step(t.open);
+      expect(callbackData(r.keyboard)).toEqual(["file:closed", "file:installed"]);
+      const confirmed = await step("file:installed", r.messageId);
+      expect(callbackData(confirmed.keyboard)).toContain("panicctx:2:contacts");
+    });
+    for (const k of ["downloaded", "closed"] as const)
+      it("field audit: file not installed (" + k + ") " + t.lang, async () => {
+        seed();
+        const r = await step(t[k]);
+        expect(r.text).toMatch(t.fileAdvice);
+        expect(callbackData(r.keyboard)).not.toContain("file:installed");
+        expect(r.text).not.toMatch(/авиарежим|airplane mode|parvoz rejimi/iu);
+      });
+    it("field audit: closed installer while caller still on the line " + t.lang, async () => {
+      seed();
+      await step("panic:6", 900);
+      const r = await step(t.closed);
+      expect(r.text).toMatch(t.fileAdvice);
+      expect(callbackData(r.keyboard)).toContain("livecall:hangup");
+    });
+    it("field audit: buyer asks to scan a QR to receive money " + t.lang, async () => {
+      seed();
+      const r = await step(t.buyer);
+      expect(r.text).toMatch(t.qrAdvice);
+      expect(r.text).toMatch(/QR/i);
+      expect(callbackData(r.keyboard)).toContain("emergency");
+      expect((h.sessionRow as { scenario_data: object }).scenario_data).not.toHaveProperty(
+        "lastPanicId",
+      );
+    });
+    it("field audit: buyer sends a QR for payment without the verb scan " + t.lang, async () => {
+      seed();
+      const r = await step(
+        {
+          ru: "Покупатель прислал мне QR-код для получения оплаты",
+          uz: "Xaridor pul olishim uchun QR-kod yubordi",
+          en: "The buyer sent me a QR code to receive payment",
+        }[t.lang],
+      );
+      expect(r.text).toMatch(t.qrAdvice);
+      expect(callbackData(r.keyboard)).toContain("emergency");
+    });
+    for (const id of [7, 9, 10])
+      it("field audit: family alert during threats " + id + " " + t.lang, async () => {
+        seed();
+        const sos = await step("panic:" + id, 900);
+        const r = await step("family:notify", sos.messageId);
+        expect(r.text).not.toMatch(/банк|bank/iu);
+        expect(r.text).toMatch(t.manual);
+        expect(callbackData(r.keyboard)).toContain("panic:" + id);
+      });
+  }
+  for (const [lang, first, independent, money, code] of bankCases) {
+    const seed = () => {
+      h.sessionRow = {
+        telegram_user_id: uid,
+        lang,
+        scenario: "none",
+        scenario_step: 0,
+        scenario_data: {},
+        updated_at: new Date().toISOString(),
+      };
+    };
+    it.each(["card", "menu", "command"])(
+      "new case via %s forgets the previous code: " + independent,
+      async (entry) => {
+        seed();
+        const codeCard = await step(first);
+        expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 1 } });
+        if (entry === "card") {
+          expect(callbackData(codeCard.keyboard).at(-1)).toBe(CB.checkAnother);
+          await step(CB.checkAnother, codeCard.messageId);
+        } else if (entry === "menu") {
+          const menu = await step("/menu");
+          expect(callbackData(menu.keyboard)).toContain(CB.checkAnother);
+          await step(CB.checkAnother, menu.messageId);
+        } else await step("/check");
+        const reply = await step(independent);
+        expect(callbackData(reply.keyboard)).not.toContain("panic:1");
+        expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 3, bankActions: [3] } });
+      },
+    );
+    it.each(["no", "yes", "separate"] as const)(
+      "transfer help precedes code correction (%s): " + independent,
+      async (answer) => {
+        seed();
+        const old = await step(first);
+        expect(callbackData(old.keyboard).at(-1)).toBe(CB.checkAnother);
+        const prompt = await step(independent);
+        const question = {
+          ru: "В этом случае вы назвали код",
+          uz: "Bu safar SMS kodini",
+          en: "Did you share the code in this case",
+        }[lang];
+        const transferAdvice = { ru: "Позвоните в банк", uz: "Bankka", en: "Call" }[lang];
+        expect(prompt.text.toLowerCase()).toContain(transferAdvice.toLowerCase());
+        expect(prompt.text.indexOf(question)).toBeGreaterThan(
+          prompt.text.toLowerCase().indexOf(transferAdvice.toLowerCase()),
+        );
+        const compact = [
+          "codefact:no",
+          "codefact:yes",
+          "codefact:separate",
+          "codefact:bank",
+          CB.checkAnother,
+        ];
+        const cue = { ru: "остановить движение денег", uz: "Maqsad — pul", en: "The goal now" }[
+          lang
+        ];
+        expect(prompt.text).not.toContain(cue);
+        expect(prompt.text).not.toMatch(
+          /Полный план и контакты|To'liq reja va kontaktlar|Full plan and contacts/u,
+        );
+        expect(callbackData(prompt.keyboard)).toEqual(compact);
+        expect(prompt.keyboard).toHaveLength(5);
+        const bankLabel = {
+          ru: "Как связаться с банком",
+          uz: "Bank bilan bog‘lanish",
+          en: "How to contact my bank",
+        }[lang];
+        expect(prompt.keyboard).toContainEqual([
+          expect.objectContaining({ text: bankLabel, callback_data: "codefact:bank" }),
+        ]);
+        const pendingState = structuredClone(h.sessionRow);
+        await step("codefact:bank", prompt.messageId);
+        const guide = h.editCalls.at(-1)!;
+        expect(guide.messageId).toBe(prompt.messageId);
+        expect(guide.text).toContain(question);
+        expect(guide.text).toContain(
+          { ru: "обороте карты", uz: "kartaning orqa", en: "back of your card" }[lang],
+        );
+        expect(callbackData(guide.keyboard)).toEqual(compact);
+        expect(h.sessionRow).toEqual(pendingState);
+        const sends = h.sendCalls.length;
+        const resolved = await step("codefact:" + answer, prompt.messageId);
+        expect(h.sendCalls).toHaveLength(sends);
+        expect(resolved.messageId).toBe(prompt.messageId);
+        expect(resolved.text).not.toContain(question);
+        expect(h.sessionRow).toMatchObject({
+          scenario_data: { bankActions: answer === "yes" ? expect.arrayContaining([3, 1]) : [3] },
+        });
+        expect(callbackData(resolved.keyboard).includes("panic:1")).toBe(answer === "yes");
+        expect(callbackData(resolved.keyboard)).toEqual([
+          "panicctx:3:contacts",
+          "family:notify",
+          ...(answer === "yes" ? ["panic:1"] : []),
+          "panicctx:3:more",
+          "panicctx:3:script",
+          "voiceout:panic:3",
+          "panicctx:3:full",
+          CB.checkAnother,
+        ]);
+        expect(resolved.text).not.toContain(cue);
+        await step("codefact:yes", prompt.messageId);
+        expect(h.sessionRow).toMatchObject({
+          scenario_data: { bankActions: answer === "yes" ? expect.arrayContaining([3, 1]) : [3] },
+        });
+      },
+    );
+    it.each([true, false])(
+      "one case retains both disclosures in separate turns (code first: %s): " + code,
+      async (codeFirst) => {
+        seed();
+        await step(codeFirst ? code : money);
+        const reply = await step(codeFirst ? money : code);
+        expect(h.sessionRow).toMatchObject({
+          scenario_data: { bankActions: expect.arrayContaining([1, 3]) },
+        });
+        expect(callbackData(reply.keyboard)).toContain(codeFirst ? "panic:1" : "panic:3");
+        expect(reply.text).toContain(
+          {
+            ru: "и про перевод, и про код",
+            uz: "pul yuborganingizni ham",
+            en: "both the transfer and the code",
+          }[lang],
+        );
+      },
+    );
+  }
+  it.each([
+    ["ru", "Я назвал код из СМС", "Код не называл, деньги уже перевёл", "Нет, не называл"],
+    ["uz", "SMS kodni aytdim", "SMS kodni aytmadim, lekin pulni yubordim", "Yo‘q, aytmadim"],
+    ["uz", "СМС кодни айтдим", "СМС кодни айтмадим, лекин пулни юбордим", "Йўқ, айтмадим"],
+    [
+      "en",
+      "I shared the bank code",
+      "I sent money but I did not share the bank code",
+      "No, I didn’t",
+    ],
+  ])("accepts an ordinary typed correction (%s): %s", async (lang, first, second, answer) => {
+    h.sessionRow = {
+      telegram_user_id: uid,
+      lang,
+      scenario: "none",
+      scenario_step: 0,
+      scenario_data: {},
+      updated_at: new Date().toISOString(),
+    };
+    await step(first);
+    const q = await step(second);
+    expect(callbackData(q.keyboard)).toContain("codefact:no");
+    const sends = h.sendCalls.length;
+    const r = await step(answer);
+    expect(r.messageId).toBe(q.messageId);
+    expect(h.sendCalls).toHaveLength(sends);
+    expect(callbackData(r.keyboard)).toContain("panicctx:3:contacts");
+    expect(callbackData(r.keyboard)).not.toContain("panic:1");
+    expect((h.sessionRow as { scenario_data: object }).scenario_data).not.toHaveProperty(
+      "codeQuestion",
+    );
+  });
+  it("separate case keeps the just-reported transfer but not an earlier app installation", async () => {
+    await step("Я установил APK и назвал код из SMS");
+    const q = await step("Код не называл, деньги уже перевёл");
+    expect(q.text).toContain("с другого телефона");
+    await step("codefact:bank", q.messageId);
+    expect(h.editCalls.at(-1)?.text).toContain("Не открывайте банковское приложение");
+    const r = await step("Это другой случай");
+    expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 3, bankActions: [3] } });
+    expect(callbackData(r.keyboard)).not.toContain("panic:2");
+  });
+  it("a denial alone does not invent a transfer; an old correction cannot overwrite a new check", async () => {
+    await step("Я назвал код из СМС");
+    const q = await step("Код никому не называл");
+    expect(callbackData(q.keyboard)).toEqual([
+      "codefact:no",
+      "codefact:yes",
+      "codefact:separate",
+      "codefact:bank",
+      CB.checkAnother,
+    ]);
+    expect(q.text).not.toContain("Перевёл деньги");
+    await step(CB.checkAnother, q.messageId);
+    await step("Я перевёл деньги");
+    const edits = h.editCalls.length;
+    await step("codefact:bank", q.messageId);
+    expect(h.editCalls.length).toBe(edits);
+    await step("codefact:yes", q.messageId);
+    expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 3, bankActions: [3] } });
+  });
+  it("only rebinds a bank hint when Telegram explicitly rejects editing the question", async () => {
+    await step("Я назвал код из СМС");
+    const q = await step("Код не называл, деньги уже перевёл");
+    h.editResult = { ok: false, certainty: "definitive", errorCode: 429 };
+    const sends = h.sendCalls.length;
+    await step("codefact:bank", q.messageId);
+    expect(h.sendCalls).toHaveLength(sends);
+    h.editResult = { ok: false, certainty: "definitive", cannotEdit: true };
+    const next = await step("codefact:bank", q.messageId);
+    expect(next.keyboard).toEqual(q.keyboard);
+    expect(h.sessionRow).toMatchObject({
+      scenario_data: { codeQuestion: { messageId: next.messageId }, bankActions: [3] },
+    });
+    await step("codefact:yes", q.messageId);
+    expect(h.sessionRow).toMatchObject({ scenario_data: { bankActions: [3] } });
+    const reply = await step("codefact:no", next.messageId);
+    expect(callbackData(reply.keyboard)).toContain("panicctx:3:full");
+  });
+  it.each([
+    ["ru", "Я перевёл деньги", "Деньги не переводил, но код из SMS от банка уже назвал"],
+    ["uz", "Pulni yubordim", "Pulni yubormadim, lekin SMS kodni aytdim"],
+    ["uz", "Пулни юбордим", "Пулни юбормадим, лекин СМС кодни айтдим"],
+    ["en", "I sent money", "I didn’t send money, but I shared the bank code"],
+    ["ru", "Данные карты ввёл", "Данные карты не вводил, но код из SMS назвал"],
+    ["ru", "Я установил APK", "APK не ставил, но код из SMS назвал"],
+  ])(
+    "an explicit correction does not merge the denied fact: %s: %s → %s",
+    async (lang, first, next) => {
+      h.sessionRow = {
+        telegram_user_id: uid,
+        lang,
+        scenario: "none",
+        scenario_step: 0,
+        scenario_data: {},
+        updated_at: new Date().toISOString(),
+      };
+      await step(first);
+      const reply = await step(next);
+      expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 1, bankActions: [1] } });
+      expect(callbackData(reply.keyboard)).toContain("panicctx:1:contacts");
+      expect(callbackData(reply.keyboard)).not.toContain("panic:3");
+      expect(reply.text).not.toMatch(
+        /и про перевод, и про код|pul yuborganingizni ham|both the transfer and the code/iu,
+      );
+    },
+  );
+  it("replaces a disputed code with an empty separate case on the same message", async () => {
+    await step("Я назвал код из СМС");
+    const q = await step("Код никому не называл");
+    const sends = h.sendCalls.length;
+    const r = await step("codefact:separate", q.messageId);
+    expect(r.messageId).toBe(q.messageId);
+    expect(h.sendCalls).toHaveLength(sends);
+    expect(r.text).toContain("Что произошло");
+    expect(callbackData(r.keyboard)).toEqual([CB.checkAnother]);
+    expect((h.sessionRow as { scenario_data: object }).scenario_data).not.toHaveProperty(
+      "codeQuestion",
+    );
+  });
+  it.each(["gone", "rate-limit", "ambiguous"] as const)(
+    "only replaces an uneditable message; retries remain possible (%s)",
+    async (reason) => {
+      await step("Я назвал код из СМС");
+      const q = await step("Код не называл, деньги уже перевёл");
+      const sends = h.sendCalls.length;
+      h.editResult =
+        reason === "gone"
+          ? { ok: false, certainty: "definitive", cannotEdit: true }
+          : reason === "rate-limit"
+            ? { ok: false, certainty: "definitive", errorCode: 429 }
+            : { ok: false, certainty: "ambiguous" };
+      await step("codefact:no", q.messageId);
+      expect(h.editCalls.at(-1)?.messageId).toBe(q.messageId);
+      expect(h.sendCalls).toHaveLength(sends + (reason === "gone" ? 1 : 0));
+      if (reason !== "gone") {
+        h.editResult = { ok: true };
+        const r = await step("codefact:no", q.messageId);
+        expect(r.messageId).toBe(q.messageId);
+        expect(callbackData(r.keyboard)).toContain("panicctx:3:contacts");
+        expect(h.sendCalls).toHaveLength(sends);
+      }
+      expect((h.sessionRow as { scenario_data: object }).scenario_data).not.toHaveProperty(
+        "codeQuestion",
+      );
+    },
+  );
+  it.each(["wrong message", "expired"])("rejects a %s confirmation", async (kind) => {
+    await step("Я назвал код из СМС");
+    const q = await step("Код не называл, деньги уже перевёл");
+    const row = h.sessionRow as { scenario_data: { codeQuestion: { at: string } } };
+    if (kind === "expired")
+      row.scenario_data.codeQuestion.at = new Date(Date.now() - 21 * 60000).toISOString();
+    const n = h.upserts.length;
+    await step("codefact:yes", kind === "expired" ? q.messageId : q.messageId + 10);
+    expect(h.upserts.slice(n).filter((x) => x.table === "telegram_sessions")).toHaveLength(0);
+  });
+  it.each(["кнопкой", "текстом"])("retires an ended call: %s", async (mode) => {
+    const call = await step("Мне сейчас звонят из банка");
+    if (mode === "кнопкой") await step("livecall:hangup", call.messageId);
+    else await step("Я положил трубку");
+    expect((await step("Деньги не переводил")).text).not.toContain("Завершите звонок");
+  });
+  it("rejects an outdated closed-installer answer and keeps both actions", async () => {
+    const q = await step("Я открыл APK");
+    await step("Я установил APK и перевёл деньги");
+    const answer = await step("file:closed", q.messageId);
+    expect(answer.text).not.toContain("удалите файл из загрузок");
+    expect(h.sessionRow).toMatchObject({
+      scenario_data: { lastPanicId: 2, bankActions: expect.arrayContaining([2, 3]) },
+    });
+  });
+  it("accepts a typed installation answer without forgetting the earlier transfer", async () => {
+    await step("Я перевёл деньги");
+    const q = await step("Я открыл APK");
+    expect(callbackData(q.keyboard)).toContain("file:closed");
+    expect((await step("Да, установил")).text).toContain("перевод");
+    expect(h.sessionRow).toMatchObject({
+      scenario_data: { lastPanicId: 2, bankActions: expect.arrayContaining([2, 3]) },
+    });
+  });
+  it("adds installation from the visible button to an earlier transfer, rather than replacing it", async () => {
+    await step("Я перевёл деньги");
+    const q = await step("Я открыл APK");
+    const btn = (q.keyboard as Array<Array<{ text: string; callback_data: string }>>)
+      .flat()
+      .find((b) => b.text === "Да, установил")!;
+    expect((await step(btn.callback_data, q.messageId)).text).toContain("перевод");
+    expect(h.sessionRow).toMatchObject({
+      scenario_data: { bankActions: expect.arrayContaining([2, 3]) },
+    });
+  });
+  it("hanging up keeps both facts; explicitly denying the transfer keeps just the installation", async () => {
+    await step("Я установил APK и перевёл деньги");
+    const before = await step("Я положил трубку");
+    expect(before.text).toContain("перевод");
+    expect(h.sessionRow).toMatchObject({
+      scenario_data: { bankActions: expect.arrayContaining([2, 3]) },
+    });
+    const after = await step("Деньги не переводил");
+    expect(after.text).not.toContain("деньги уже переведены");
+    expect(h.sessionRow).toMatchObject({ scenario_data: { lastPanicId: 2, bankActions: [2] } });
+  });
+  it.each(["ru", "uz", "en"])("a group reply cannot replace a private %s draft", async (lang) => {
+    h.sessionRow = {
+      telegram_user_id: uid,
+      lang,
+      scenario: "report_amount",
+      scenario_step: 4,
+      scenario_data: {
+        noValue: true,
+        description: "Synthetic incident",
+        chatScope: { chatType: "private", chatId: uid },
+      },
+      updated_at: new Date().toISOString(),
+    };
+    await step("Спасибо", undefined, true);
+    expect(h.upserts.filter((x) => x.table === "telegram_sessions")).toHaveLength(0);
+    await step("12 500,00");
+    expect(h.sessionRow).toMatchObject({
+      scenario: "report_review",
+      scenario_data: { amountLostUzs: 12500 },
+    });
+  });
+  it.each(["transfer", "file"])(
+    "requested link action is not completed and invalidates the benign choice: %s",
+    async (action) => {
+      const snapshot = {
+        at: new Date().toISOString(),
+        type: "url",
+        level: "unknown",
+        reasonCodes: [],
+        context: "youtube_url",
+      };
+      h.sessionRow = {
+        telegram_user_id: uid,
+        lang: "ru",
+        scenario: "none",
+        scenario_step: 0,
+        scenario_data: {
+          chatScope: { chatType: "private", chatId: uid },
+          lastCheck: snapshot,
+          replyCheckContexts: [{ messageId: 82, snapshot }],
+        },
+        updated_at: new Date().toISOString(),
+      };
+      const asked = await step("link:asked", 82);
+      const button = (asked.keyboard as Array<Array<{ text: string; callback_data: string }>>)
+        .flat()
+        .find((x) => x.text === (action === "file" ? "Скачать файл" : "Заплатить"))!;
+      const reply = await step(button.callback_data, asked.messageId);
+      if (action === "transfer") {
+        expect(reply.text).not.toMatch(/повторно|сохраните чек/iu);
+        expect(callbackData(reply.keyboard)).toContain("panic:3");
+      } else expect(reply.text).not.toMatch(/высокий риск|просят установить APK/iu);
+      expect((await step("link:watch", 82)).text).not.toMatch(
+        /не вижу признаков|ничего не просил/iu,
+      );
+      const next = await step("Да, просто посмотреть");
+      expect(next.text).toContain(action === "transfer" ? "не переводите деньги" : "не открывайте");
+    },
+  );
+});
 
 function loadLatestSessionUpsert(userId: number): void {
   const upsert = [...h.upserts].reverse().find((entry) => entry.table === "telegram_sessions")
@@ -727,6 +1998,12 @@ beforeEach(() => {
   __resetTelegramWebhookDedupeForTests();
   __resetTelegramUserUpdateQueuesForTests();
   h.sendCalls.length = 0;
+  h.editCalls.length = 0;
+  h.pinCalls.length = 0;
+  h.unpinCalls.length = 0;
+  h.familyRow = null;
+  h.familyDeliveryProbe = null;
+  h.editResult = { ok: true };
   h.chatActionCalls.length = 0;
   h.answerCalls.length = 0;
   h.inlineAnswerCalls.length = 0;
@@ -1335,7 +2612,7 @@ describe("webhook end-to-end — text update reaches the real check chain (R12.4
     expect(response.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(5004);
-    expect(h.sendCalls[0].text).toContain("изображение");
+    expect(h.sendCalls[0].text).toContain("на снимке");
     expect(h.sendCalls[0].text).not.toContain("Недостаточно данных");
     expect(h.inserts.some((i) => i.table === "checks")).toBe(false);
   });
@@ -1364,7 +2641,7 @@ describe("webhook end-to-end — text update reaches the real check chain (R12.4
 //     such as not answering callback_query (stuck button spinner).
 // ---------------------------------------------------------------------------
 describe("webhook end-to-end — start and quick button callbacks", () => {
-  it("sends /start with language and quick-action buttons", async () => {
+  it("sends /start with calm 4-row main screen and 5 quick-action buttons", async () => {
     const update = textUpdate({ userId: 1100, chatId: 5100, text: "/start" });
 
     const response = await handleTelegramWebhook(webhookRequest(update));
@@ -1374,21 +2651,7 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.sendCalls[0].chatId).toBe(5100);
 
     const data = callbackData(h.sendCalls[0].keyboard);
-    expect(data).toEqual(
-      expect.arrayContaining([
-        CB.liveCall,
-        CB.checkAnother,
-        CB.conversationStart,
-        CB.report,
-        CB.emergency,
-        CB.safety,
-        CB.showLang,
-        CB.howItWorks,
-        CB.digest,
-        CB.trainer,
-        CB.familyMenu,
-      ]),
-    );
+    expect(data).toEqual([CB.checkAnother, CB.liveCall, CB.emergency, CB.moreMenu, CB.showLang]);
   });
 
   it("clears stale panic and follow-up state when /start opens a fresh menu", async () => {
@@ -1429,7 +2692,19 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     );
   });
 
-  it("sends /menu with the same quick-action main menu as /start", async () => {
+  it("sends /menu with the same 5-button main screen as /start without resetting session", async () => {
+    h.sessionRow = {
+      telegram_user_id: 1105,
+      lang: "ru",
+      scenario: "none",
+      scenario_step: 0,
+      scenario_data: {
+        lastPanicId: 4,
+        lastPanicAt: new Date().toISOString(),
+        chatScope: { chatId: 5105, chatType: "private" },
+      },
+      updated_at: new Date().toISOString(),
+    };
     const update = textUpdate({ userId: 1105, chatId: 5105, text: "/menu" });
 
     const response = await handleTelegramWebhook(webhookRequest(update));
@@ -1437,18 +2712,639 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(response.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
     expect(callbackData(h.sendCalls[0].keyboard)).toEqual([
-      CB.liveCall,
       CB.checkAnother,
-      CB.conversationStart,
+      CB.liveCall,
       CB.emergency,
+      CB.moreMenu,
+      CB.showLang,
+    ]);
+    expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+  });
+
+  it("switches More <-> Back in place without resetting active urgent context or duplicating on double-click", async () => {
+    const userId = 1120;
+    const chatId = 5120;
+    h.sessionRow = {
+      telegram_user_id: userId,
+      lang: "ru",
+      scenario: "await_check",
+      scenario_step: 0,
+      scenario_data: {
+        lastPanicId: 4,
+        lastPanicAt: new Date().toISOString(),
+        chatScope: { chatId, chatType: "private" },
+      },
+      updated_at: new Date().toISOString(),
+    };
+
+    // 1) Open «Ещё разделы»: edits message 777 in place, no new message, session untouched.
+    const openMore = await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-1", messageId: 777 }),
+      ),
+    );
+    expect(openMore.status).toBe(200);
+    expect(h.editCalls).toHaveLength(1);
+    expect(h.editCalls[0].messageId).toBe(777);
+    expect(h.sendCalls).toHaveLength(0);
+    expect(callbackData(h.editCalls[0].keyboard)).toEqual([
+      CB.conversationStart,
       CB.report,
       CB.familyMenu,
       CB.trainer,
       CB.digest,
       CB.safety,
       CB.howItWorks,
+      CB.mainMenu,
+    ]);
+    expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+
+    // 2) Double-click «Ещё разделы» (Telegram returns message is not modified -> notModified: true):
+    //    must NOT spawn a fallback duplicate message.
+    h.editResult = { ok: true, notModified: true };
+    const doubleMore = await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-2", messageId: 777 }),
+      ),
+    );
+    expect(doubleMore.status).toBe(200);
+    expect(h.editCalls).toHaveLength(2);
+    expect(h.sendCalls).toHaveLength(0);
+
+    // 3) Return with «← Назад»: edits message 777 back to main menu, STILL preserves session!
+    h.editResult = { ok: true };
+    const goBack = await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.mainMenu, id: "cb-back-1", messageId: 777 }),
+      ),
+    );
+    expect(goBack.status).toBe(200);
+    expect(h.editCalls).toHaveLength(3);
+    expect(h.editCalls[2].messageId).toBe(777);
+    expect(callbackData(h.editCalls[2].keyboard)).toEqual([
+      CB.checkAnother,
+      CB.liveCall,
+      CB.emergency,
+      CB.moreMenu,
       CB.showLang,
     ]);
+    expect(h.sendCalls).toHaveLength(0);
+    expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+
+    // 4) Rate-limit (429 Too Many Requests), 5xx, and ambiguous edit errors must NOT
+    //    fire a second sendMessage request.
+    h.editResult = { ok: false, certainty: "definitive", errorCode: 429, retryAfterSec: 30 };
+    await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-429", messageId: 777 }),
+      ),
+    );
+    expect(h.sendCalls).toHaveLength(0);
+
+    h.editResult = { ok: false, certainty: "definitive", errorCode: 500 };
+    await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-500", messageId: 777 }),
+      ),
+    );
+    expect(h.sendCalls).toHaveLength(0);
+
+    h.editResult = { ok: false, certainty: "ambiguous" };
+    await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-amb", messageId: 777 }),
+      ),
+    );
+    expect(h.sendCalls).toHaveLength(0);
+
+    // 5) Genuine uneditable/missing message (`cannotEdit: true`) DOES fall back to sendMessage.
+    h.editResult = { ok: false, certainty: "definitive", cannotEdit: true, errorCode: 400 };
+    const fallbackEdit = await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId, data: CB.moreMenu, id: "cb-more-fail", messageId: 777 }),
+      ),
+    );
+    expect(fallbackEdit.status).toBe(200);
+    expect(h.sendCalls).toHaveLength(1);
+    expect(callbackData(h.sendCalls[0].keyboard)).toContain(CB.mainMenu);
+
+    // 6) Callback without message_id also falls back to sendMessage cleanly.
+    h.sendCalls.length = 0;
+    h.editCalls.length = 0;
+    h.editResult = { ok: true };
+    const noMsgId = await handleTelegramWebhook(
+      webhookRequest({
+        update_id: nextSyntheticUpdateId(),
+        callback_query: {
+          id: "cb-back-no-id",
+          from: { id: userId },
+          message: { chat: { id: chatId, type: "private" } },
+          data: CB.mainMenu,
+        },
+      }),
+    );
+    expect(noMsgId.status).toBe(200);
+    expect(h.editCalls).toHaveLength(0);
+    expect(h.sendCalls).toHaveLength(1);
+    expect(callbackData(h.sendCalls[0].keyboard)).toContain(CB.moreMenu);
+
+    // 7) Active private scenario survives BOTH `/menu` in the private chat AND
+    //    tapping `Ещё разделы` / `← Назад` in an old group-chat menu (with zero DB reset).
+    h.sendCalls.length = 0;
+    h.editCalls.length = 0;
+    h.upserts.length = 0;
+    h.sessionRow = {
+      telegram_user_id: userId,
+      lang: "ru",
+      scenario: "report_desc",
+      scenario_step: 1,
+      scenario_data: {
+        value: "+998901112233",
+        lastPanicId: 3,
+        chatScope: { chatId, chatType: "private" },
+      },
+      updated_at: new Date().toISOString(),
+    };
+    await handleTelegramWebhook(webhookRequest(textUpdate({ userId, chatId, text: "/menu" })));
+    expect(h.sendCalls).toHaveLength(1);
+    expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+
+    await handleTelegramWebhook(
+      webhookRequest({
+        update_id: nextSyntheticUpdateId(),
+        callback_query: {
+          id: "cb-group-more",
+          from: { id: userId },
+          message: { chat: { id: -100999, type: "supergroup" }, message_id: 888 },
+          data: CB.moreMenu,
+        },
+      }),
+    );
+    expect(h.editCalls).toHaveLength(1);
+    expect(h.editCalls[0].chatId).toBe(-100999);
+    expect(h.editCalls[0].text).not.toContain("901112233");
+    expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+
+    // Tapping informational reference buttons from a group chat also preserves the
+    // unfinished private scenario without leaking private state into the group.
+    for (const refCb of [CB.showLang, CB.safety, CB.howItWorks, CB.digest]) {
+      h.sendCalls.length = 0;
+      await handleTelegramWebhook(
+        webhookRequest({
+          update_id: nextSyntheticUpdateId(),
+          callback_query: {
+            id: `cb-group-${refCb}`,
+            from: { id: userId },
+            message: { chat: { id: -100999, type: "supergroup" }, message_id: 888 },
+            data: refCb,
+          },
+        }),
+      );
+      expect(h.sendCalls).toHaveLength(1);
+      expect(h.sendCalls[0].chatId).toBe(-100999);
+      expect(h.sendCalls[0].text).not.toContain("901112233");
+      expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+    }
+
+    // A Telegram `pinned_message` service update during the final step of `/report`
+    // must be ignored silently: no fallback reply, no session reset, and no premature report submit.
+    h.sendCalls.length = 0;
+    h.inserts.length = 0;
+    h.upserts.length = 0;
+    h.sessionRow = {
+      telegram_user_id: userId,
+      lang: "ru",
+      scenario: "report_amount",
+      scenario_step: 4,
+      scenario_data: {
+        target: { type: "phone", hash: "h-pin", display: "+998 90 ••• 33", incidentOnly: false },
+        description: "scam description",
+        chatScope: { chatId, chatType: "private" },
+      },
+      updated_at: new Date().toISOString(),
+    };
+    const pinServiceRes = await handleTelegramWebhook(
+      webhookRequest({
+        update_id: nextSyntheticUpdateId(),
+        message: {
+          message_id: 901,
+          from: { id: userId },
+          chat: { id: chatId, type: "private" },
+          pinned_message: { message_id: 900, text: "pinned card" },
+        },
+      }),
+    );
+    expect(pinServiceRes.status).toBe(200);
+    expect(h.sendCalls).toHaveLength(0);
+    expect(h.inserts.filter((entry) => entry.table === "reports")).toHaveLength(0);
+    expect(h.upserts.filter((entry) => entry.table === "telegram_sessions")).toHaveLength(0);
+  });
+
+  it("pins and unpins the Family Shield shortcut card only when linked and only by exact message_id", async () => {
+    const userId = 1170;
+    const chatId = 5170;
+
+    // 1) Unlinked user tapping family:pin must NOT pin anything.
+    h.familyRow = null;
+    await handleTelegramWebhook(
+      webhookRequest(callbackUpdate({ userId, chatId, data: "family:pin", id: "cb-pin-unlinked" })),
+    );
+    expect(h.pinCalls).toHaveLength(0);
+    expect(h.sendCalls).toHaveLength(1);
+    expect(callbackData(h.sendCalls[0].keyboard)).toContain("family:invite");
+
+    // 2) Linked user tapping family:pin gets a 1-button card pinned silently + targeted unpin button.
+    h.sendCalls.length = 0;
+    h.familyRow = { id: "fam-1" };
+    await handleTelegramWebhook(
+      webhookRequest(callbackUpdate({ userId, chatId, data: "family:pin", id: "cb-pin-linked" })),
+    );
+    expect(h.sendCalls).toHaveLength(2);
+    const pinnedCard = h.sendCalls[0];
+    const confirmCard = h.sendCalls[1];
+    expect(callbackData(pinnedCard.keyboard)).toEqual(["family:notify"]);
+    expect(h.pinCalls).toEqual([
+      { chatId, messageId: pinnedCard.messageId, disableNotification: true },
+    ]);
+    expect(callbackData(confirmCard.keyboard)).toEqual([`family:unpin:${pinnedCard.messageId}`]);
+
+    // 3) Tapping family:unpin:<id> unpins ONLY that exact message_id.
+    h.sendCalls.length = 0;
+    await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({
+          userId,
+          chatId,
+          data: `family:unpin:${pinnedCard.messageId}`,
+          id: "cb-unpin-exact",
+        }),
+      ),
+    );
+    expect(h.unpinCalls).toEqual([{ chatId, messageId: pinnedCard.messageId }]);
+    expect(h.sendCalls).toHaveLength(1);
+    expect(h.sendCalls[0].text).toContain("снята");
+  });
+
+  it("keeps /start family invite deep links working instead of falling through to the main menu", async () => {
+    const response = await handleTelegramWebhook(
+      webhookRequest(
+        textUpdate({
+          userId: 1121,
+          chatId: 5121,
+          text: "/start family_validInviteToken123456",
+        }),
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    expect(h.fromCalls).toContain("telegram_family_shield");
+    expect(h.sendCalls).toHaveLength(1);
+    // Invite table is empty in the in-memory fake, so the handler must reply with
+    // the family-invite invalid message instead of resetting into the welcome screen.
+    expect(callbackData(h.sendCalls[0].keyboard)).toEqual([]);
+    expect(h.sendCalls[0].text).not.toContain("Проверка на обман");
+  });
+
+  it.each(
+    (["ru", "uz", "en"] as const).flatMap((lang) =>
+      (["generic", "bank", "operator", "government", "relative"] as const).map((context) => ({
+        lang,
+        context,
+      })),
+    ),
+  )(
+    "post-hangup chooser leads to the actual first action ($lang/$context)",
+    async ({ lang, context }) => {
+      const userId = 2872,
+        chatId = 62872;
+      const session = {
+        telegram_user_id: userId,
+        lang,
+        scenario: "none",
+        scenario_step: 0,
+        scenario_data: {
+          lastPanicId: 6,
+          lastLiveCallContext: context,
+          chatScope: { chatId, chatType: "private" },
+        },
+        updated_at: new Date().toISOString(),
+      };
+      h.sessionRow = session;
+      let tapCount = 0;
+      const tap = async (data: string, messageId?: number) => {
+        h.sendCalls.length = 0;
+        await handleTelegramWebhook(
+          webhookRequest(
+            callbackUpdate({ userId, chatId, messageId, data, id: `post-call-${++tapCount}` }),
+          ),
+        );
+        expect(h.sendCalls).toHaveLength(1);
+        h.sessionRow = h.upserts
+          .filter((e) => e.table === "telegram_sessions")
+          .reduce((row, e) => ({ ...row, ...(e.payload as object) }), session);
+        return h.sendCalls[0]!;
+      };
+      const copy = {
+        ru: {
+          plan: "Все срочные шаги",
+          choice: "Что уже произошло?",
+          back: "← К первому совету",
+          other: "Другая ситуация",
+          steps: [
+            ["Передал код банка", "позвоните в свой банк"],
+            ["Ввёл данные карты", "заблокируйте карту"],
+            ["Перевёл деньги", "заморозить перевод"],
+          ],
+        },
+        uz: {
+          plan: "Barcha shoshilinch qadamlar",
+          choice: "Nima sodir bo‘ldi?",
+          back: "← Birinchi maslahatga",
+          other: "Boshqa holat",
+          steps: [
+            ["Bank kodini aytdim", "o‘z bankingizga"],
+            ["Karta ma'lumotlari", "kartani darhol bloklang"],
+            ["Pul o'tkazdim", "o'tkazmani muzlatishni"],
+          ],
+        },
+        en: {
+          plan: "All urgent steps",
+          choice: "What has already happened?",
+          back: "← First step",
+          other: "Something else",
+          steps: [
+            ["Shared bank code", "call your own bank"],
+            ["Entered card data", "block the card"],
+            ["Transferred money", "freeze the transfer"],
+          ],
+        },
+      }[lang];
+      const button = (screen: (typeof h.sendCalls)[number], label: string) => {
+        const b = (screen.keyboard as { text: string; callback_data: string }[][])
+          .flat()
+          .find((b) => b.text === label);
+        expect(b, label).toBeDefined();
+        return b!.callback_data;
+      };
+      const completed = await tap("livecall:hangup");
+      const archivedId = button(completed, copy.plan);
+      expect(archivedId).toBe("panicctx:6:full"); // previously delivered buttons must work too
+      const choice = await tap(archivedId, completed.messageId);
+      const plain = choice.text.replaceAll("\\", "");
+      const labels = callbackData(choice.keyboard);
+      expect(plain).toContain(copy.choice);
+      expect(plain).not.toMatch(/завершите звонок|end the call|qo'ng'iroqni tugating/iu);
+      expect(labels).not.toContain("panic:6");
+      expect(labels).not.toContain("livecall:hangup");
+      expect(button(choice, copy.other)).toBe(CB.emergency);
+      const back = await tap(button(choice, copy.back), choice.messageId);
+      expect(back.text).toBe(completed.text);
+      h.sendCalls.length = 0;
+      await handleTelegramWebhook(webhookRequest(textUpdate({ userId, chatId, text: copy.plan })));
+      expect(h.sendCalls).toHaveLength(1);
+      expect(h.sendCalls[0]!.text).toBe(choice.text);
+      expect(callbackData(h.sendCalls[0]!.keyboard)).toEqual(labels);
+      for (const [label, action] of copy.steps) {
+        const advice = await tap(button(choice, label!), choice.messageId);
+        const first = advice.text
+          .replaceAll("\\", "")
+          .split("\n")
+          .filter(Boolean)[1]!
+          .toLowerCase();
+        expect(first, label).toContain(action);
+      }
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["ru", "uz", "en"] as const)(
+    "exercises all main buttons, urgent paths, language switch, and 7 More sections on %s",
+    async (lang) => {
+      const baseId = lang === "ru" ? 1130 : lang === "uz" ? 1140 : 1150;
+      const chatId = 5000 + baseId;
+      h.sessionRow = {
+        telegram_user_id: baseId,
+        lang,
+        scenario: "none",
+        scenario_step: 0,
+        scenario_data: { chatScope: { chatId, chatType: "private" } },
+        updated_at: new Date().toISOString(),
+      };
+
+      // Urgent path 1: «Мне сейчас звонят» -> live-call copilot
+      await handleTelegramWebhook(
+        webhookRequest(callbackUpdate({ userId: baseId, chatId, data: CB.liveCall })),
+      );
+      expect(h.sendCalls).toHaveLength(1);
+      expect(callbackData(h.sendCalls[0].keyboard)).toContain("livecall:hangup");
+
+      // Urgent path 2: «Срочная помощь» -> panic menu covering SMS code (panic:1),
+      // installed APK/app (panic:2), money transfer (panic:3), and card data (panic:4)
+      h.sendCalls.length = 0;
+      await handleTelegramWebhook(
+        webhookRequest(callbackUpdate({ userId: baseId, chatId, data: CB.emergency })),
+      );
+      expect(h.sendCalls).toHaveLength(1);
+      expect(callbackData(h.sendCalls[0].keyboard)).toEqual(
+        expect.arrayContaining(["panic:1", "panic:2", "panic:3", "panic:4"]),
+      );
+
+      // Pick each urgent button by its VISIBLE label on RU/UZ/EN and verify the
+      // very FIRST line of the reply gives the matching first action.
+      const panicButtons = (
+        h.sendCalls[0].keyboard as Array<Array<{ text: string; callback_data?: string }>>
+      ).flat();
+      const expectedByVisibleLabel: Record<"ru" | "uz" | "en", Array<[RegExp, RegExp]>> = {
+        ru: [
+          [/Передал код банка/u, /Сейчас позвоните в свой банк/u],
+          [/APK/u, /Включите авиарежим/iu],
+          [/Перевёл деньги/u, /заморозить перевод/iu],
+        ],
+        uz: [
+          [/Bank kodini aytdim/u, /Hozir o‘z bankingizga qo‘ng‘iroq qiling/u],
+          [/APK/u, /aviarejimni yoqing/iu],
+          [/Pul o'tkazdim/u, /o'tkazmani muzlatishni so'rang/iu],
+        ],
+        en: [
+          [/Shared bank code/u, /Call your own bank now/u],
+          [/APK/u, /Turn on airplane mode/iu],
+          [/Transferred money/u, /ask to freeze the transfer/iu],
+        ],
+      };
+      for (const [labelPattern, expectedFirstLine] of expectedByVisibleLabel[lang]) {
+        const matched = panicButtons.find((btn) => labelPattern.test(btn.text));
+        expect(matched?.callback_data).toBeTruthy();
+        h.sendCalls.length = 0;
+        await handleTelegramWebhook(
+          webhookRequest(callbackUpdate({ userId: baseId, chatId, data: matched!.callback_data! })),
+        );
+        expect(h.sendCalls).toHaveLength(1);
+        const nonEmptyLines = h.sendCalls[0].text
+          .replace(/\\/g, "")
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean);
+        expect(nonEmptyLines[0]).toMatch(labelPattern);
+        expect(nonEmptyLines[1]).toMatch(expectedFirstLine);
+      }
+
+      // Primary button: «Проверить сообщение»
+      h.sendCalls.length = 0;
+      await handleTelegramWebhook(
+        webhookRequest(callbackUpdate({ userId: baseId, chatId, data: CB.checkAnother })),
+      );
+      expect(h.sendCalls).toHaveLength(1);
+
+      // Language picker + switching to the next language
+      h.sendCalls.length = 0;
+      await handleTelegramWebhook(
+        webhookRequest(callbackUpdate({ userId: baseId, chatId, data: CB.showLang })),
+      );
+      expect(callbackData(h.sendCalls[0].keyboard)).toEqual([
+        CB.lang("ru"),
+        CB.lang("uz"),
+        CB.lang("en"),
+      ]);
+      const nextLang = lang === "ru" ? "uz" : lang === "uz" ? "en" : "ru";
+      h.sendCalls.length = 0;
+      await handleTelegramWebhook(
+        webhookRequest(callbackUpdate({ userId: baseId, chatId, data: CB.lang(nextLang) })),
+      );
+      expect(h.sendCalls.length).toBeGreaterThanOrEqual(2);
+
+      // Restore session lang and verify all 7 moved «Ещё разделы» buttons still work
+      // (both from the More submenu and from previously sent messages).
+      h.sessionRow = {
+        telegram_user_id: baseId,
+        lang,
+        scenario: "none",
+        scenario_step: 0,
+        scenario_data: { chatScope: { chatId, chatType: "private" } },
+        updated_at: new Date().toISOString(),
+      };
+      for (const cb of [
+        CB.conversationStart,
+        CB.report,
+        CB.familyMenu,
+        CB.trainer,
+        CB.digest,
+        CB.safety,
+        CB.howItWorks,
+      ]) {
+        h.sendCalls.length = 0;
+        h.sessionRow = {
+          telegram_user_id: baseId,
+          lang,
+          scenario: "none",
+          scenario_step: 0,
+          scenario_data: { chatScope: { chatId, chatType: "private" } },
+          updated_at: new Date().toISOString(),
+        };
+        const res = await handleTelegramWebhook(
+          webhookRequest(callbackUpdate({ userId: baseId, chatId, data: cb })),
+        );
+        expect(res.status).toBe(200);
+        expect(h.sendCalls.length).toBeGreaterThanOrEqual(1);
+        if (cb === CB.howItWorks) {
+          expect(h.sendCalls[0].text.replace(/\\/g, "")).toMatch(
+            lang === "ru"
+              ? /Помогу проверить/u
+              : lang === "uz"
+                ? /Tekshirishda yordam beraman/u
+                : /What I can check/u,
+          );
+        }
+      }
+    },
+  );
+
+  it("allows sending a message or screenshot immediately after /start without tapping Check first", async () => {
+    const userId = 1160;
+    const chatId = 5160;
+
+    // 1) /start opens the clean menu
+    await handleTelegramWebhook(webhookRequest(textUpdate({ userId, chatId, text: "/start" })));
+    loadLatestSessionUpsert(userId);
+    h.sendCalls.length = 0;
+
+    // 2) User immediately sends a suspicious message without clicking any button
+    const textRes = await handleTelegramWebhook(
+      webhookRequest(
+        textUpdate({
+          userId,
+          chatId,
+          text: "Служба безопасности банка: назовите код из SMS 482910 чтобы отменить перевод",
+        }),
+      ),
+    );
+    expect(textRes.status).toBe(200);
+    expect(h.sendCalls.length).toBeGreaterThanOrEqual(1);
+    expect(h.sendCalls[0].text).toContain(RISK_EMOJI.high_risk);
+    expect(h.inserts.some((entry) => entry.table === "checks")).toBe(true);
+
+    // 3) In webhook mode after /start, screenshot stays fail-closed (no OCR, no consent buttons)
+    //    and offers a working text-copy path instead.
+    await handleTelegramWebhook(webhookRequest(textUpdate({ userId, chatId, text: "/start" })));
+    loadLatestSessionUpsert(userId);
+    h.sendCalls.length = 0;
+    const webhookPhotoRes = await handleTelegramWebhook(
+      webhookRequest(photoUpdate({ userId, chatId, providerConsent: false })),
+    );
+    expect(webhookPhotoRes.status).toBe(200);
+    expect(h.getFileCalls).toHaveLength(0);
+    expect(h.ocrCalls).toHaveLength(0);
+    expect(h.sendCalls).toHaveLength(1);
+    expect(callbackData(h.sendCalls[0].keyboard)).toEqual([]);
+    const webhookPhotoText = h.sendCalls[0].text.replace(/\\/g, "");
+    expect(webhookPhotoText).toContain("безопасно сохранить разрешение");
+    expect(webhookPhotoText).toContain("без SMS-кодов, паролей и полного номера карты");
+
+    // 4) In polling mode after /start, a fresh user WITHOUT prior consent gets asked for
+    //    explicit consent first, approves it, then resends the screenshot for OCR + risk check.
+    const freshUserId = 1161;
+    const freshChatId = 5161;
+    await dispatchPollingRequest(
+      webhookRequest(textUpdate({ userId: freshUserId, chatId: freshChatId, text: "/start" })),
+    );
+    loadLatestSessionUpsert(freshUserId);
+    h.sendCalls.length = 0;
+    h.ocrText = "Посылка не доставлена, оплатите 27000 сум: uzpost-pay.top";
+
+    const firstPhoto = await dispatchPollingRequest(
+      webhookRequest(
+        photoUpdate({ userId: freshUserId, chatId: freshChatId, providerConsent: false }),
+      ),
+    );
+    expect(firstPhoto.status).toBe(200);
+    expect(h.ocrCalls).toHaveLength(0);
+    expect(h.sendCalls).toHaveLength(1);
+    const consentPromptId = h.sendCalls[0].messageId;
+    expect(callbackData(h.sendCalls[0].keyboard)).toContain("media_consent:image");
+
+    h.sendCalls.length = 0;
+    const approve = await dispatchPollingRequest(
+      webhookRequest(
+        callbackUpdate({
+          userId: freshUserId,
+          chatId: freshChatId,
+          data: "media_consent:image",
+          messageId: consentPromptId,
+        }),
+      ),
+    );
+    expect(approve.status).toBe(200);
+    expect(h.sendCalls).toHaveLength(1);
+
+    h.sendCalls.length = 0;
+    const secondPhoto = await dispatchPollingRequest(
+      webhookRequest(
+        photoUpdate({ userId: freshUserId, chatId: freshChatId, providerConsent: false }),
+      ),
+    );
+    expect(secondPhoto.status).toBe(200);
+    expect(h.ocrCalls).toHaveLength(1);
+    expect(h.sendCalls.length).toBeGreaterThanOrEqual(1);
+    expect(h.sendCalls[0].text).toContain(RISK_EMOJI.high_risk);
   });
 
   it("opens the scam-call trainer from /trainer without persisting a check", async () => {
@@ -1508,9 +3404,13 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     );
     expect(start.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
-    expect(h.sendCalls[0].text).toContain("Проверка переписки");
-    expect(callbackData(h.sendCalls[0].keyboard)).toContain(CB.conversationAnalyze);
-    expect(callbackData(h.sendCalls[0].keyboard)).toContain(CB.conversationCancel);
+    expect(h.sendCalls[0].text).toContain("Разбор переписки");
+    const cancel = callbackData(h.sendCalls[0].keyboard).find((data) =>
+      data.startsWith(CB.conversationCancel + ":"),
+    );
+    expect(cancel).toBeTruthy();
+    const analyzeAction = cancel!.replace(CB.conversationCancel, CB.conversationAnalyze);
+    expect(callbackData(h.sendCalls[0].keyboard)).not.toContain(analyzeAction);
 
     loadLatestSessionUpsert(userId);
     expect(h.sessionRow).toMatchObject({
@@ -1536,6 +3436,8 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
         }),
       ),
     );
+    expect(h.sendCalls.at(-1)?.text).toContain("Пришлите второе");
+    expect(callbackData(h.sendCalls.at(-1)?.keyboard)).not.toContain(analyzeAction);
     loadLatestSessionUpsert(userId);
 
     await handleTelegramWebhook(
@@ -1547,6 +3449,7 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
         }),
       ),
     );
+    expect(callbackData(h.sendCalls.at(-1)?.keyboard)).toContain(analyzeAction);
     loadLatestSessionUpsert(userId);
 
     const draftJson = JSON.stringify((h.sessionRow as { scenario_data?: unknown }).scenario_data);
@@ -1562,7 +3465,7 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     h.upserts.length = 0;
 
     const analyze = await handleTelegramWebhook(
-      webhookRequest(callbackUpdate({ userId, chatId, data: CB.conversationAnalyze })),
+      webhookRequest(callbackUpdate({ userId, chatId, data: analyzeAction })),
     );
     expect(analyze.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
@@ -1570,6 +3473,11 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.sendCalls[0].text).toContain("высокий риск");
     expect(h.sendCalls[0].text).toContain("назвать код");
     expect(h.sendCalls[0].text).toContain("Не называйте код");
+    expect(h.sendCalls[0].text).toMatch(/^\*Разговор: высокий риск\*/u);
+    expect(h.sendCalls[0].text).toMatch(/\n>[^\n]*Не называйте код/u);
+    expect(h.sendCalls[0].keyboard).toContainEqual([
+      { text: "Срочная помощь", callback_data: CB.emergency, style: "danger" },
+    ]);
     expect(callbackData(h.sendCalls[0].keyboard)).toContain(CB.report);
     expect(callbackData(h.sendCalls[0].keyboard)).toContain(CB.checkAnother);
     expect(h.inserts.some((entry) => entry.table === "checks")).toBe(false);
@@ -1668,7 +3576,8 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].text).toContain("Семейное кодовое слово");
     expect(h.sendCalls[0].text).toContain("Не пишите кодовое слово в бот");
-    expect(callbackData(h.sendCalls[0].keyboard)).toContain("family:codeword");
+    expect(callbackData(h.sendCalls[0].keyboard)).not.toContain("family:codeword");
+    expect(callbackData(h.sendCalls[0].keyboard)).toEqual(["family:menu"]);
     expect(h.inserts.some((entry) => entry.table === "checks")).toBe(false);
     expect(JSON.stringify(h.inserts)).not.toMatch(/кодовое слово|code word|Maxfiy/i);
   });
@@ -1699,14 +3608,16 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
 
     expect(response.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
-    expect(h.sendCalls[0].text).toContain("Похоже, звонок рискованный");
-    expect(h.sendCalls[0].text).toContain("Я перезвоню");
+    expect(h.sendCalls[0].text).toContain("Мне сейчас звонят");
+    expect(h.sendCalls[0].text).toContain("Я перезвоню по официальному номеру");
+    expect(h.sendCalls[0].text).toContain("Положите трубку");
     expect(callbackData(h.sendCalls[0].keyboard)).toEqual([
       "livecall:hangup",
-      "livecall:what_to_say",
       "livecall:sent_code",
       "livecall:tell_family",
+      CB.checkAnother,
     ]);
+    expect(callbackData(h.sendCalls[0].keyboard)).not.toContain("livecall:what_to_say");
     expect(callbackData(h.sendCalls[0].keyboard)).not.toContain("livecall:call_bank");
 
     loadLatestSessionUpsert(userId);
@@ -1858,7 +3769,6 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
       CB.checkAnother,
       CB.emergency,
       CB.report,
-      CB.mediaTips,
     ]);
   });
 
@@ -1945,7 +3855,7 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(response.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].text).toContain("не вижу, к какой именно проверке");
-    expect(h.sendCalls[0].text).toContain("сам QR не опасен");
+    expect(h.sendCalls[0].text).not.toContain("QR");
     expect(h.sendCalls[0].text).not.toContain("Недостаточно данных");
     expect(h.inserts.some((entry) => entry.table === "checks")).toBe(false);
   });
@@ -2368,6 +4278,93 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     );
   });
 
+  it.each(["ru", "uz", "en"] as const)(
+    "/report regression — reviews without sending and preserves the private choice after a group tap (%s)",
+    async (lang) => {
+      const userId = 1183,
+        chatId = 5183;
+      const { submitPreparedReportCore } = await import("@/lib/report.functions");
+      const submit = vi.mocked(submitPreparedReportCore);
+      for (const decision of ["report_cancel", "report_send"] as const) {
+        submit.mockClear();
+        h.sessionRow = {
+          telegram_user_id: userId,
+          lang,
+          scenario: "report_amount",
+          scenario_step: 4,
+          scenario_data: {
+            description: "QA description",
+            noValue: true,
+            chatScope: { chatId, chatType: "private" },
+          },
+          updated_at: new Date().toISOString(),
+        };
+        await handleTelegramWebhook(
+          webhookRequest(
+            textUpdate({ userId, chatId, text: { ru: "нет", uz: "yo‘q", en: "no" }[lang] }),
+          ),
+        );
+        expect(submit).not.toHaveBeenCalled();
+        const prompt = h.sendCalls.at(-1)!;
+        expect(prompt.text).toContain("QA description");
+        expect(prompt.text.split("\n\n")).toEqual([
+          "*" +
+            {
+              ru: "Проверьте сигнал перед отправкой",
+              uz: "Yuborishdan oldin xabarni tekshiring",
+              en: "Review your report",
+            }[lang] +
+            "*",
+          "*" + { ru: "Описание", uz: "Tavsif", en: "Description" }[lang] + "*\nQA description",
+          "*" + { ru: "Ущерб", uz: "Zarar", en: "Loss" }[lang] + "*\n0 UZS",
+          expect.stringContaining(
+            {
+              ru: "Сигнал ещё не отправлен",
+              uz: "Xabar hali yuborilmadi",
+              en: "Your report has not been sent",
+            }[lang],
+          ),
+        ]);
+        expect(callbackData(prompt.keyboard)).toEqual(["report_send", "report_cancel"]);
+        loadLatestSessionUpsert(userId);
+        const writesBeforeGroup = h.upserts.filter(
+          (row) => row.table === "telegram_sessions",
+        ).length;
+        await handleTelegramWebhook(
+          webhookRequest({
+            update_id: nextSyntheticUpdateId(),
+            callback_query: {
+              id: "old-group-" + decision,
+              from: { id: userId },
+              data: decision,
+              message: { chat: { id: -100777, type: "supergroup" }, message_id: prompt.messageId },
+            },
+          }),
+        );
+        expect(h.upserts.filter((row) => row.table === "telegram_sessions")).toHaveLength(
+          writesBeforeGroup,
+        );
+        expect(h.sendCalls.at(-1)?.text).not.toContain("QA description");
+        expect(submit).not.toHaveBeenCalled();
+        for (const id of [prompt.messageId + 1000, prompt.messageId]) {
+          await handleTelegramWebhook(
+            webhookRequest(callbackUpdate({ userId, chatId, messageId: id, data: decision })),
+          );
+          if (id !== prompt.messageId) expect(submit).not.toHaveBeenCalled();
+        }
+        expect(submit).toHaveBeenCalledTimes(decision === "report_send" ? 1 : 0);
+        loadLatestSessionUpsert(userId);
+        expect(h.sessionRow).toMatchObject({ scenario: "none", scenario_data: {} });
+        await handleTelegramWebhook(
+          webhookRequest(
+            callbackUpdate({ userId, chatId, messageId: prompt.messageId, data: "report_send" }),
+          ),
+        );
+        expect(submit).toHaveBeenCalledTimes(decision === "report_send" ? 1 : 0);
+      }
+    },
+  );
+
   it.each([
     "panic:1",
     "panic:2",
@@ -2409,14 +4406,13 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.answerCalls).toEqual(["cb-panic-6"]);
     expect(h.sendCalls).toHaveLength(1);
     const data = callbackData(h.sendCalls[0].keyboard);
-    expect(data).toEqual(
-      expect.arrayContaining([
-        "livecall:hangup",
-        "livecall:what_to_say",
-        "livecall:sent_code",
-        "livecall:tell_family",
-      ]),
-    );
+    expect(data).toEqual([
+      "livecall:hangup",
+      "livecall:sent_code",
+      "livecall:tell_family",
+      CB.checkAnother,
+    ]);
+    expect(data).not.toContain("livecall:what_to_say");
     expect(data).not.toContain("livecall:call_bank");
   });
 
@@ -2463,7 +4459,7 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.sendCalls[0].text).toContain("С другого телефона");
     expect(h.sendCalls[0].text).not.toContain("Недостаточно данных");
     expect(callbackData(h.sendCalls[0].keyboard)).toEqual(
-      expect.arrayContaining(["panicctx:2:more", "panicctx:2:contacts", "family:notify"]),
+      expect.arrayContaining(["panic:2", "panicctx:2:contacts", "family:notify"]),
     );
     expect(callbackData(h.sendCalls[0].keyboard)).not.toContain("voiceout:panic:2:more");
   });
@@ -2491,7 +4487,7 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(h.sendCalls[0].text).toContain("авиарежим");
     expect(h.sendCalls[0].text).not.toContain("Проверьте последние операции");
     expect(callbackData(h.sendCalls[0].keyboard)).toEqual(
-      expect.arrayContaining(["panicctx:2:more", "panicctx:2:contacts"]),
+      expect.arrayContaining(["panic:2", "panicctx:2:contacts"]),
     );
     expect(callbackData(h.sendCalls[0].keyboard)).not.toContain("voiceout:panic:2:more");
   });
@@ -2510,9 +4506,24 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
 
     expect(response.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
-    expect(h.sendCalls[0].text).toContain("Безопасный обратный звонок");
-    expect(h.sendCalls[0].text).toContain("Не звоните на входящий номер");
-    expect(h.sendCalls[0].text).toContain("1340");
+    const advice = h.sendCalls[0];
+    expect(advice.text).toContain("Где взять номер");
+    expect(advice.text).toContain("на обороте карты");
+    expect(advice.text).not.toContain("1340");
+    const [open] = callbackData(advice.keyboard);
+    expect(open).toBe("panicctx:4:numbers");
+    await handleTelegramWebhook(
+      webhookRequest(
+        callbackUpdate({ userId, chatId: 5121, data: open, id: "open-bank-directory" }),
+      ),
+    );
+    expect(h.sendCalls.at(-1)?.text).toContain("1340");
+    const [back] = callbackData(h.sendCalls.at(-1)?.keyboard);
+    expect(back).toBe("panicctx:4:contacts");
+    await handleTelegramWebhook(
+      webhookRequest(callbackUpdate({ userId, chatId: 5121, data: back, id: "back-to-bank" })),
+    );
+    expect(h.sendCalls.at(-1)?.text).toBe(advice.text);
     expect(h.sendCalls[0].text).not.toContain("Недостаточно данных");
   });
 
@@ -2531,7 +4542,7 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(response.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].text).toContain("Позовите человека");
-    expect(h.sendCalls[0].text).toContain("побудь со мной");
+    expect(h.sendCalls[0].text).toMatch(/побудь со мной/iu);
     expect(h.sendCalls[0].text).not.toContain("Недостаточно данных");
   });
 
@@ -2550,7 +4561,7 @@ describe("webhook end-to-end — start and quick button callbacks", () => {
     expect(response.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].text).toContain("Готовая фраза");
-    expect(h.sendCalls[0].text).toContain("Я перезвоню");
+    expect(h.sendCalls[0].text).toContain("ничего подтверждать не буду");
     expect(h.sendCalls[0].text).not.toContain("Недостаточно данных");
   });
 
@@ -3151,7 +5162,7 @@ describe("ordered polling dispatch — screenshot OCR flow without saving the im
     expect(h.downloadCalls).toHaveLength(2);
     expect(h.ocrCalls).toHaveLength(2);
     expect(h.sendCalls).toHaveLength(1);
-    expect(h.sendCalls[0].text).toContain("не смог");
+    expect(h.sendCalls[0].text).toContain("Не могу прочитать текст");
     expect(callbackData(h.sendCalls[0].keyboard)).toContain(imageTriageCallback("gift"));
     expect(callbackData(h.sendCalls[0].keyboard)).toContain(imageTriageCallback("casino"));
   });
@@ -3180,9 +5191,9 @@ describe("ordered polling dispatch — screenshot OCR flow without saving the im
     expect(h.downloadCalls).toHaveLength(2);
     expect(h.ocrCalls).toHaveLength(2);
     expect(h.sendCalls).toHaveLength(2);
-    expect(h.sendCalls[0].text).toContain("reliably read the text or QR");
-    expect(h.sendCalls[1].text).toContain("received another image");
-    expect(h.sendCalls[1].text).toContain("closer screenshot");
+    expect(h.sendCalls[0].text).toContain("can’t read the text or QR");
+    expect(h.sendCalls[1].text).toContain("still can’t read the text or QR");
+    expect(h.sendCalls[1].text).toContain("No need to send another photo");
     expect(h.sendCalls[1].text).not.toContain("open it only when you trust");
     expect(callbackData(h.sendCalls[0].keyboard)).toContain(imageTriageCallback("wallet"));
     expect(callbackData(h.sendCalls[1].keyboard)).toContain(imageTriageCallback("qr_menu"));
@@ -3225,8 +5236,8 @@ describe("ordered polling dispatch — screenshot OCR flow without saving the im
 
     expect(followUp.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
-    expect(h.sendCalls[0].text).toContain("cannot be sure from that image");
-    expect(h.sendCalls[0].text).toContain("will not invent a risk");
+    expect(h.sendCalls[0].text).toContain("can’t read the text or QR code");
+    expect(h.sendCalls[0].text).toContain("don’t need to open the QR link");
     expect(h.sendCalls[0].text).not.toContain("Insufficient data");
     expect(h.inserts.some((entry) => entry.table === "checks")).toBe(false);
     expect(h.upserts).toHaveLength(0);
@@ -3493,7 +5504,7 @@ describe("ordered polling dispatch — screenshot OCR flow without saving the im
 
     expect(checkAnother.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
-    expect(h.sendCalls[0].text).toContain("Пришлите");
+    expect(h.sendCalls[0].text).toContain("Отправьте сообщение");
     expect(h.sendCalls[0].text).not.toContain("Не могу гарантировать");
     expect(h.upserts.some((entry) => entry.table === "telegram_sessions")).toBe(true);
 
@@ -3507,9 +5518,9 @@ describe("ordered polling dispatch — screenshot OCR flow without saving the im
 
     expect(followUpAfterPrompt.status).toBe(200);
     expect(h.sendCalls).toHaveLength(1);
-    expect(h.sendCalls[0].text).toContain("Не могу гарантировать");
-    expect(h.sendCalls[0].text).toContain("QR");
-    expect(h.sendCalls[0].text).not.toContain("Недостаточно данных");
+    expect(h.sendCalls[0].text).toContain("Пришлите");
+    expect(h.sendCalls[0].text).not.toContain("Не могу гарантировать");
+    expect(h.sendCalls[0].text).not.toContain("QR");
     expect(h.inserts.some((entry) => entry.table === "checks")).toBe(false);
   });
 

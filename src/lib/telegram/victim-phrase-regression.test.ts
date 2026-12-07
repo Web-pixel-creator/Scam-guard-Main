@@ -168,7 +168,7 @@ interface CorpusCase {
 const MUST_NOT_BE_GENERIC: CorpusCase[] = [
   // A. Ультракороткие крики о помощи (RU)
   { text: "меня обманули", replyIncludes: "банк" },
-  { text: "помогите", replyIncludes: "Я рядом" },
+  { text: "помогите", replyIncludes: "Пока ничего не отправляйте" },
   { text: "я перевел деньги мошенникам" },
   { text: "у меня украли деньги с карты", replyIncludes: "банк" },
   { text: "что делать" },
@@ -180,7 +180,7 @@ const MUST_NOT_BE_GENERIC: CorpusCase[] = [
   { text: "деньги ушли", replyIncludes: "банк" },
   { text: "обманули помогите" },
   // B. Опечатки / транслит
-  { text: "памагите миня абманули", replyIncludes: "Я рядом" },
+  { text: "памагите миня абманули", replyIncludes: "Пока ничего не отправляйте" },
   { text: "мошеники сняли денги с карты", replyIncludes: "банк" },
   { text: "menya obmanuli chto delat" },
   { text: "kak vernut dengi" },
@@ -188,7 +188,7 @@ const MUST_NOT_BE_GENERIC: CorpusCase[] = [
   { text: "meni aldashdi", lang: "uz", replyIncludes: "avval bank" },
   { text: "pul o'tkazib yubordim", lang: "uz" },
   { text: "kod yubordim nima qilay", lang: "uz" },
-  { text: "yordam bering", lang: "uz", replyIncludes: "yoningizdaman" },
+  { text: "yordam bering", lang: "uz", replyIncludes: "Hozircha hech narsa yubormang" },
   { text: "kartamdan pul yechib olishdi", lang: "uz", replyIncludes: "bank" },
   // D. Узбекский (кириллица)
   { text: "мени алдашди", lang: "uz", replyIncludes: "avval bank" },
@@ -224,9 +224,9 @@ const MUST_NOT_BE_GENERIC: CorpusCase[] = [
   { text: "нужно ли идти в милицию", replyIncludes: "банк" },
   { text: "поможет ли банк вернуть перевод", replyIncludes: "банк" },
   // J. Крайние / эмоциональные
-  { text: "мне страшно", replyIncludes: "Я рядом" },
+  { text: "мне страшно", replyIncludes: "Пока ничего не отправляйте" },
   { text: "они опять звонят" },
-  { text: "не понимаю что происходит объясни", replyIncludes: "Я рядом" },
+  { text: "не понимаю что происходит объясни", replyIncludes: "Пока ничего не отправляйте" },
   { text: "my mom sent money to a scammer what now", lang: "en" },
   // K. Вторая волна (gap probe 2026-07-10): вывод средств, кредиты на имя,
   // списания, взлом соцсетей, угрозы, повторный контакт, приватность, близкие.
@@ -251,8 +251,8 @@ const MUST_NOT_BE_GENERIC: CorpusCase[] = [
   { text: "menya razveli na dengi", replyIncludes: "банк" },
   { text: "ya perevel dengi moshennikam" },
   { text: "vzlomali telegram" },
-  { text: "pomogite", replyIncludes: "Я рядом" },
-  { text: "памагитеееее", replyIncludes: "Я рядом" },
+  { text: "pomogite", replyIncludes: "Пока ничего не отправляйте" },
+  { text: "памагитеееее", replyIncludes: "Пока ничего не отправляйте" },
 ];
 
 beforeEach(() => {

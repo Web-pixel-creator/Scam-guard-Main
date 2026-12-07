@@ -49,6 +49,8 @@ import {
 import { truncateExplanation } from "@/lib/telegram/truncate";
 import { filterAdvice } from "@/lib/telegram/advice-filter";
 import { buildAskedContextKeyboardRows } from "@/lib/telegram/check-context-buttons";
+import { neutralLinkKind, neutralLinkReply } from "@/lib/telegram/neutral-link-dialogue";
+import { NEW_CHECK_CALLBACK } from "./new-check-button";
 
 /** Эмодзи-индикатор уровня риска (R4.5). */
 export const RISK_EMOJI: Record<RiskLevel, string> = {
@@ -83,7 +85,7 @@ const VERDICT_KEY: Record<RiskLevel, BotStringKey> = {
 /** Стабильные callback_data строки (см. контракт выше; используются роутером). */
 export const CB = {
   report: "report",
-  checkAnother: "check_another",
+  checkAnother: NEW_CHECK_CALLBACK,
   conversationStart: "conversation_start",
   conversationAnalyze: "conversation_analyze",
   conversationCancel: "conversation_cancel",
@@ -92,6 +94,8 @@ export const CB = {
   why: "why",
   explainSimple: "explain_simple",
   showLang: "show_lang",
+  moreMenu: "menu:more",
+  mainMenu: "menu:main",
   safety: "safety",
   howItWorks: "how_it_works",
   digest: "digest",
@@ -112,9 +116,6 @@ export interface FormattedResult {
 function bold(escaped: string): string {
   return `*${escaped}*`;
 }
-
-/** Thin separator between sections (MarkdownV2-escaped). */
-const THIN_SEPARATOR = escapeMarkdownV2("┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈");
 
 /** Telegram message character limit. */
 const TELEGRAM_MAX_CHARS = 4096;
@@ -254,34 +255,34 @@ function renderPhonePassportBrief(result: RunCheckResult, lang: Lang): string | 
     }
   > = {
     ru: {
-      passport: "📋 Паспорт номера",
-      region: "🌍 Страна и оператор",
-      directory: "🏛 Справочник",
-      reputation: "🛡 Репутация Ishonch",
-      meaning: "📌 Что это значит",
-      nextStep: "🧭 Следующий шаг",
-      foreignWarning: "🚩 Важно",
-      weakWarning: "⚠️ Формат",
+      passport: "Паспорт номера",
+      region: "Страна и оператор",
+      directory: "Справочник",
+      reputation: "Репутация Ishonch",
+      meaning: "Что это значит",
+      nextStep: "Следующий шаг",
+      foreignWarning: "Важно",
+      weakWarning: "Формат",
     },
     uz: {
-      passport: "📋 Raqam pasporti",
-      region: "🌍 Mamlakat va operator",
-      directory: "🏛 Ma'lumotnoma",
-      reputation: "🛡 Ishonch reputatsiyasi",
-      meaning: "📌 Bu nimani bildiradi",
-      nextStep: "🧭 Keyingi qadam",
-      foreignWarning: "🚩 Muhim",
-      weakWarning: "⚠️ Format",
+      passport: "Raqam pasporti",
+      region: "Mamlakat va operator",
+      directory: "Ma'lumotnoma",
+      reputation: "Ishonch reputatsiyasi",
+      meaning: "Bu nimani bildiradi",
+      nextStep: "Keyingi qadam",
+      foreignWarning: "Muhim",
+      weakWarning: "Format",
     },
     en: {
-      passport: "📋 Number passport",
-      region: "🌍 Country and operator",
-      directory: "🏛 Directory",
-      reputation: "🛡 Ishonch reputation",
-      meaning: "📌 What this means",
-      nextStep: "🧭 Next step",
-      foreignWarning: "🚩 Important",
-      weakWarning: "⚠️ Format",
+      passport: "Number passport",
+      region: "Country and operator",
+      directory: "Directory",
+      reputation: "Ishonch reputation",
+      meaning: "What this means",
+      nextStep: "Next step",
+      foreignWarning: "Important",
+      weakWarning: "Format",
     },
   };
   const l = labels[lang];
@@ -358,14 +359,14 @@ type RiskPassportKind = "phone" | "telegram";
 
 const RISK_PASSPORT_TITLE: Record<RiskPassportKind, Record<Lang, string>> = {
   phone: {
-    ru: "📋 Паспорт номера",
-    uz: "📋 Raqam pasporti",
-    en: "📋 Number passport",
+    ru: "Паспорт номера",
+    uz: "Raqam pasporti",
+    en: "Number passport",
   },
   telegram: {
-    ru: "📋 Telegram-паспорт",
-    uz: "📋 Telegram pasporti",
-    en: "📋 Telegram passport",
+    ru: "Telegram-паспорт",
+    uz: "Telegram pasporti",
+    en: "Telegram passport",
   },
 };
 
@@ -380,7 +381,7 @@ function detectRiskPassportKind(result: RunCheckResult): RiskPassportKind | null
 
 function renderRiskPassportHeader(kind: RiskPassportKind, lang: Lang): string {
   const title = RISK_PASSPORT_TITLE[kind][lang];
-  return `${bold(escapeMarkdownV2(title))}\n${escapeMarkdownV2("━━━━━━━━━━━━━━━━━━━━")}`;
+  return bold(escapeMarkdownV2(title));
 }
 
 function passportBodyAlreadyAsksForContext(body: string): boolean {
@@ -420,16 +421,12 @@ function renderRiskHeader(result: RunCheckResult, lang: Lang): string {
   const parts: string[] = [];
 
   if (isDecodedInformationalQr(result)) {
-    parts.push(
-      `🔎 ${bold(escapeMarkdownV2(bt("risk_qr_info", lang)))}\n${escapeMarkdownV2("━━━━━━━━━━━━━━━━━━━━")}`,
-    );
+    parts.push(bold(escapeMarkdownV2(bt("risk_qr_info", lang))));
     return parts.join("\n\n");
   }
 
   const levelLabel = t(RISK_LABEL_KEY[result.level], lang);
-  parts.push(
-    `${RISK_EMOJI[result.level]} ${bold(escapeMarkdownV2(levelLabel))}\n${escapeMarkdownV2("━━━━━━━━━━━━━━━━━━━━")}`,
-  );
+  parts.push(`${RISK_EMOJI[result.level]} ${bold(escapeMarkdownV2(levelLabel))}`);
 
   // Verified contact badge (D-011).
   if (result.verifiedContact) {
@@ -458,15 +455,15 @@ function renderRiskHeader(result: RunCheckResult, lang: Lang): string {
 }
 
 /**
- * Renders the verdict line from bot_dict.
+ * Renders the verdict line from bot_dict inside a single calm blockquote.
  */
 function renderVerdict(result: RunCheckResult, lang: Lang): string {
   if (isDecodedInformationalQr(result)) {
-    return escapeMarkdownV2(bt("verdict_qr_info", lang));
+    return `>${escapeMarkdownV2(bt("verdict_qr_info", lang))}`;
   }
 
   const verdictText = bt(VERDICT_KEY[result.level], lang);
-  return escapeMarkdownV2(verdictText);
+  return `>${escapeMarkdownV2(verdictText)}`;
 }
 
 /**
@@ -876,13 +873,13 @@ function applyOverflowProtection(header: string, sections: string[]): string {
 }
 
 /**
- * Joins risk header + rendered section blocks with thin separators.
+ * Joins risk header + rendered section blocks with clean breathing room.
  */
 function joinSections(header: string, sections: string[]): string {
   const nonEmpty = sections.filter((s) => s.length > 0);
   if (nonEmpty.length === 0) return header;
 
-  const sectionBlock = nonEmpty.join(`\n${THIN_SEPARATOR}\n`);
+  const sectionBlock = nonEmpty.join("\n\n");
   return `${header}\n\n${sectionBlock}`;
 }
 
@@ -907,6 +904,16 @@ export function formatCheckResult(
   lang: Lang,
   options?: FormatCheckResultOptions,
 ): FormattedResult {
+  const link = neutralLinkKind(result);
+  if (link && detectNeutralContext(result) === "url") {
+    return {
+      text:
+        renderRiskHeader(result, lang) +
+        "\n\n" +
+        escapeMarkdownV2(neutralLinkReply(link, lang, "card")),
+      keyboard: buildResultKeyboard(result, lang, options),
+    };
+  }
   const passportText = renderRiskPassport(result, lang);
   if (passportText) {
     return {
@@ -947,6 +954,17 @@ function buildResultKeyboard(
     { text: bt("btn_check_another", lang), callback_data: CB.checkAnother },
   ];
   const keyboard: InlineKeyboard = [];
+  if (neutralLinkKind(result)) {
+    const labels = {
+      ru: ["Просто посмотреть", "Меня попросили…"],
+      uz: ["Faqat ko‘rish uchun", "Mendan so‘rashdi…"],
+      en: ["Just to look", "They asked me to…"],
+    }[lang];
+    keyboard.push([
+      { text: labels[0], callback_data: "link:watch" },
+      { text: labels[1], callback_data: "link:asked" },
+    ]);
+  }
   if (shouldAskWhatTheyRequested(result)) {
     keyboard.push(...buildAskedContextKeyboardRows(lang));
   }
@@ -987,63 +1005,460 @@ export function formatEmergencyChecklist(lang: Lang): string {
   return escapeMarkdownV2(buildEmergencyText(lang));
 }
 
+export interface StructuredCardInput {
+  title: string;
+  /** Optional single focused blockquote (verbatim phrase, golden rule, or #1 urgent step). */
+  quote?: {
+    boldFirstLine?: string;
+    lines?: string[];
+  };
+  /** Normal-size body sections with optional bold section headings. */
+  sections?: Array<{
+    heading?: string;
+    lines: string[];
+  }>;
+  /** Optional closing privacy/hint line. */
+  footer?: string;
+}
+
+/**
+ * Unified calm MarkdownV2 card builder (works on all Telegram clients since Bot API 7.0).
+ * Enforces a single focused blockquote per card, bold title/section headings, and
+ * airy blank lines between blocks with zero ASCII dividers or shouting ALL CAPS.
+ */
+export function formatStructuredCard(input: StructuredCardInput): string {
+  const parts: string[] = [`*${escapeMarkdownV2(input.title)}*`];
+
+  if (input.quote) {
+    const qLines: string[] = [];
+    if (input.quote.boldFirstLine) {
+      qLines.push(`>*${escapeMarkdownV2(input.quote.boldFirstLine)}*`);
+    }
+    for (const line of input.quote.lines ?? []) {
+      qLines.push(`>${escapeMarkdownV2(line)}`);
+    }
+    if (qLines.length > 0) {
+      parts.push(qLines.join("\n"));
+    }
+  }
+
+  for (const section of input.sections ?? []) {
+    const sLines: string[] = [];
+    if (section.heading) {
+      sLines.push(`*${escapeMarkdownV2(section.heading)}*`);
+    }
+    for (const line of section.lines) {
+      sLines.push(escapeMarkdownV2(line));
+    }
+    if (sLines.length > 0) {
+      parts.push(sLines.join("\n"));
+    }
+  }
+
+  if (input.footer) {
+    parts.push(escapeMarkdownV2(input.footer));
+  }
+
+  return parts.join("\n\n");
+}
+
+/** Render a redacted draft without interpreting user input as Telegram markup. */
+export function formatReportReview(lang: Lang, redactedSummary: string, amount?: number): string {
+  const chars = Array.from(redactedSummary);
+  return formatStructuredCard({
+    title: bt("report_review_title", lang),
+    sections: [
+      {
+        heading: bt("report_review_description", lang),
+        lines: [chars.length > 300 ? chars.slice(0, 299).join("") + "…" : redactedSummary],
+      },
+      {
+        heading: bt("report_review_loss", lang),
+        lines: [
+          amount === undefined
+            ? bt("report_amount_unspecified", lang)
+            : `${new Intl.NumberFormat(lang).format(amount)} UZS`,
+        ],
+      },
+    ],
+    footer: bt("report_review_pending", lang),
+  });
+}
+
 /** Текст команды /help (R3.1). MarkdownV2-экранирован. */
 export function formatHelp(lang: Lang): string {
-  return escapeMarkdownV2(bt("help", lang));
+  const copy: Record<Lang, StructuredCardInput> = {
+    ru: {
+      title: "Как пользоваться ботом",
+      quote: {
+        boldFirstLine: "Чтобы проверить сообщение, просто отправьте его сюда.",
+        lines: ["Команда не нужна — подойдёт текст, ссылка, номер, @username или скриншот."],
+      },
+      sections: [
+        {
+          heading: "Срочно",
+          lines: [
+            "/call — если подозрительно звонят прямо сейчас",
+            "/panic или /emergency — если уже назвали код, установили APK или перевели деньги",
+          ],
+        },
+        {
+          heading: "Проверки и помощь",
+          lines: [
+            "/check — проверить одно сообщение",
+            "/conversation — разобрать несколько сообщений из одной переписки",
+            "/family — подключить близкого человека",
+            "/report — сообщить о случае",
+            "/appeal — попросить исправить запись",
+          ],
+        },
+        {
+          heading: "Практика и настройки",
+          lines: [
+            "/trainer — тренажёр звонков, /digest — схемы недели, /safety — правила",
+            "/start или /menu — главное меню, /lang — сменить язык",
+          ],
+        },
+      ],
+    },
+    uz: {
+      title: "Botdan qanday foydalanish kerak",
+      quote: {
+        boldFirstLine: "Xabarni tekshirish uchun uni shunchaki shu yerga yuboring.",
+        lines: ["Buyruq shart emas — matn, havola, raqam, @username yoki skrinshot mos keladi."],
+      },
+      sections: [
+        {
+          heading: "Shoshilinch",
+          lines: [
+            "/call — hozir shubhali qo‘ng‘iroq qilishayotgan bo‘lsa",
+            "/panic yoki /emergency — kod aytgan, ilova o‘rnatgan yoki pul yuborgan bo‘lsangiz",
+          ],
+        },
+        {
+          heading: "Tekshirish va yordam",
+          lines: [
+            "/check — bitta xabarni tekshirish",
+            "/conversation — bitta yozishmadan bir nechta xabarni tekshirish",
+            "/family — yaqin kishini ulash",
+            "/report — hodisa haqida xabar berish",
+            "/appeal — xato yozuvni tuzatishni so‘rash",
+          ],
+        },
+        {
+          heading: "Mashq va sozlamalar",
+          lines: [
+            "/trainer — qo‘ng‘iroq treneri, /digest — haftalik sxemalar, /safety — qoidalar",
+            "/start yoki /menu — asosiy menyu, /lang — tilni almashtirish",
+          ],
+        },
+      ],
+    },
+    en: {
+      title: "How to use the bot",
+      quote: {
+        boldFirstLine: "To check a message, just send it here.",
+        lines: ["No command needed — text, link, number, @username, or screenshot all work."],
+      },
+      sections: [
+        {
+          heading: "Urgent",
+          lines: [
+            "/call — if someone is pressuring you on a call right now",
+            "/panic or /emergency — if you already shared a code, installed an app, or sent money",
+          ],
+        },
+        {
+          heading: "Checks and help",
+          lines: [
+            "/check — check a single message",
+            "/conversation — review several messages from one chat",
+            "/family — connect a trusted helper",
+            "/report — report a case",
+            "/appeal — request a record correction",
+          ],
+        },
+        {
+          heading: "Practice and settings",
+          lines: [
+            "/trainer — call trainer, /digest — weekly scams, /safety — safety rules",
+            "/start or /menu — main menu, /lang — change language",
+          ],
+        },
+      ],
+    },
+  };
+  return formatStructuredCard(copy[lang]);
 }
 
 /** Текст команды /safety (R3.2, R3.3). MarkdownV2-экранирован. */
 export function formatSafety(lang: Lang): string {
-  return escapeMarkdownV2(bt("safety", lang));
+  const copy: Record<Lang, StructuredCardInput> = {
+    ru: {
+      title: "Правила безопасности",
+      quote: {
+        boldFirstLine: "Сомневаетесь — положите трубку.",
+        lines: ["Позвоните в банк сами по номеру с оборота карты или из приложения."],
+      },
+      sections: [
+        {
+          heading: "Никогда не делайте",
+          lines: [
+            "• Не сообщайте SMS-код, PIN, CVV или пароль.",
+            "• Не устанавливайте APK по ссылкам из сообщений.",
+            "• Не переводите деньги на «безопасный счёт».",
+            "• Не сканируйте чужие QR-коды для входа.",
+          ],
+        },
+        {
+          heading: "Всегда безопасно",
+          lines: [
+            "• Завершить разговор, если вас торопят или пугают.",
+            "• Проверить номер, ссылку или текст через этого бота.",
+          ],
+        },
+      ],
+      footer: "Я анализирую только то, что вы сами присылаете. Я не читаю ваши чаты.",
+    },
+    uz: {
+      title: "Xavfsizlik qoidalari",
+      quote: {
+        boldFirstLine: "Shubhalansangiz — go‘shakni qo‘ying.",
+        lines: [
+          "Kartaning orqa tomonidagi yoki ilovadagi raqam orqali bankka o‘zingiz qo‘ng‘iroq qiling.",
+        ],
+      },
+      sections: [
+        {
+          heading: "Hech qachon qilmang",
+          lines: [
+            "• SMS-kod, PIN, CVV yoki parolni aytmang.",
+            "• Xabardagi havolalar orqali APK o‘rnatmang.",
+            "• «Xavfsiz hisob»ga pul o‘tkazmang.",
+            "• Kirish uchun begona QR-kodlarni skanerlamang.",
+          ],
+        },
+        {
+          heading: "Har doim xavfsiz",
+          lines: [
+            "• Shoshirishsa yoki qo‘rqitishsa, suhbatni tugating.",
+            "• Raqam, havola yoki matnni shu bot orqali tekshiring.",
+          ],
+        },
+      ],
+      footer: "Men faqat o‘zingiz yuborgan ma’lumotni tahlil qilaman. Chatlaringizni o‘qimayman.",
+    },
+    en: {
+      title: "Safety rules",
+      quote: {
+        boldFirstLine: "When in doubt — hang up.",
+        lines: ["Call your bank yourself using the number on the back of your card or in the app."],
+      },
+      sections: [
+        {
+          heading: "Never do",
+          lines: [
+            "• Never share an SMS code, PIN, CVV, or password.",
+            "• Never install APKs from message links.",
+            "• Never transfer money to a “safe account”.",
+            "• Never scan someone else’s QR codes to log in.",
+          ],
+        },
+        {
+          heading: "Always safe",
+          lines: [
+            "• End the call if anyone rushes or pressures you.",
+            "• Check a number, link, or message with this bot.",
+          ],
+        },
+      ],
+      footer: "I only analyze what you send me. I don’t read your chats.",
+    },
+  };
+  return formatStructuredCard(copy[lang]);
+}
+
+/** Экран «Что умеет бот» (из подменю «Ещё разделы»). */
+export function formatWhatBotCanDo(lang: Lang): { text: string; keyboard: InlineKeyboard } {
+  const copy: Record<Lang, StructuredCardInput> = {
+    ru: {
+      title: "Что умеет бот",
+      quote: {
+        boldFirstLine: "Я не читаю ваши чаты сам.",
+        lines: [
+          "Анализирую только то, что вы прислали, и не называю людей мошенниками без признаков.",
+        ],
+      },
+      sections: [
+        {
+          heading: "Помогу проверить",
+          lines: [
+            "• подозрительные номера, @username и ссылки;",
+            "• текст SMS, переписки и скриншоты;",
+            "• описание ситуации своими словами.",
+          ],
+        },
+        {
+          heading: "Помогу в срочной ситуации",
+          lines: [
+            "• подскажу фразу во время подозрительного звонка;",
+            "• дам пошаговый план, если уже назвали код, перевели деньги или установили APK;",
+            "• помогу одной кнопкой позвать близкого человека.",
+          ],
+        },
+      ],
+    },
+    uz: {
+      title: "Bot nimalar qila oladi",
+      quote: {
+        boldFirstLine: "Men chatlaringizni o‘zim o‘qimayman.",
+        lines: [
+          "Faqat siz yuborgan narsani tahlil qilaman va asossiz hech kimni firibgar demayman.",
+        ],
+      },
+      sections: [
+        {
+          heading: "Tekshirishda yordam beraman",
+          lines: [
+            "• shubhali raqamlar, @username va havolalar;",
+            "• SMS matni, yozishmalar va skrinshotlar;",
+            "• vaziyatni o‘z so‘zlaringiz bilan tushuntirish.",
+          ],
+        },
+        {
+          heading: "Shoshilinch holatda yordam beraman",
+          lines: [
+            "• shubhali qo‘ng‘iroq paytida aytish uchun tayyor jumla beraman;",
+            "• kod aytgan, pul o‘tkazgan yoki APK o‘rnatgan bo‘lsangiz, qadam-baqadam reja beraman;",
+            "• yaqin insoningizni bitta tugma bilan chaqirishga yordam beraman.",
+          ],
+        },
+      ],
+    },
+    en: {
+      title: "What the bot can do",
+      quote: {
+        boldFirstLine: "I never read your chats on my own.",
+        lines: [
+          "I only analyze what you send and never call anyone a scammer without concrete signals.",
+        ],
+      },
+      sections: [
+        {
+          heading: "What I can check",
+          lines: [
+            "• suspicious numbers, @usernames, and links;",
+            "• SMS texts, chat messages, and screenshots;",
+            "• a situation described in your own words.",
+          ],
+        },
+        {
+          heading: "Urgent help",
+          lines: [
+            "• a ready phrase during a suspicious phone call;",
+            "• step-by-step actions if you shared a code, sent money, or installed an APK;",
+            "• a one-tap alert for a trusted family member.",
+          ],
+        },
+      ],
+    },
+  };
+  return {
+    text: formatStructuredCard(copy[lang]),
+    keyboard: [
+      [
+        {
+          text: bt("btn_quick_check", lang),
+          callback_data: CB.checkAnother,
+          style: "primary",
+        },
+      ],
+      [{ text: bt("btn_menu_back", lang), callback_data: CB.mainMenu }],
+    ],
+  };
+}
+
+/** Static guide copy only. Leave user evidence and result templates to their own formatters. */
+export function formatGuideText(raw: string): string {
+  const [title, ...lines] = raw.split("\n");
+  const body = lines
+    .filter((line) => !/^[━─┈]{3,}$/u.test(line.trim()))
+    .join("\n")
+    .trim();
+  return body
+    ? `*${escapeMarkdownV2(title)}*\n\n${escapeMarkdownV2(body)}`
+    : escapeMarkdownV2(title);
 }
 
 /**
- * Приветствие /start: текст + кнопки выбора языка (R1.1, R1.5).
- * callback_data — "lang:ru" / "lang:uz" / "lang:en" (см. CB.lang).
+ * Главный экран /start и /menu: одно действие на ряд.
+ * - Ряд 1: «Проверить сообщение» (единственная синяя `primary`)
+ * - Ряд 2: «Мне сейчас звонят» (обычная, на всю ширину, без капслока)
+ * - Ряд 3: «Срочная помощь» (единственная красная `danger`, на всю ширину)
+ * - Ряды 4 и 5: «Все разделы» и «Язык / Til»
  */
 export function formatWelcome(lang: Lang): { text: string; keyboard: InlineKeyboard } {
+  const [title, firstAction, ...notes] = bt("welcome", lang).split("\n\n");
   const keyboard: InlineKeyboard = [
     [
       {
-        text: "\u{1F4DE} " + bt("btn_live_call_now", lang),
-        callback_data: CB.liveCall,
-        style: "danger",
-      },
-    ],
-    [
-      {
-        text: "\u{1F50D} " + bt("btn_quick_check", lang),
+        text: bt("btn_quick_check", lang),
         callback_data: CB.checkAnother,
         style: "primary",
       },
+    ],
+    [
       {
-        text: "\u{1F9F5} " + bt("btn_quick_conversation", lang),
-        callback_data: CB.conversationStart,
+        text: bt("btn_live_call_now", lang),
+        callback_data: CB.liveCall,
       },
     ],
     [
       {
-        text: "\u{1F198} " + bt("btn_quick_panic", lang),
+        text: bt("btn_quick_panic", lang),
         callback_data: CB.emergency,
         style: "danger",
       },
-      { text: "\u{1F4E2} " + bt("btn_quick_report", lang), callback_data: CB.report },
     ],
-    [
-      { text: "\u{1F46A} " + bt("btn_quick_family", lang), callback_data: CB.familyMenu },
-      { text: "\u{1F3A7} " + bt("btn_quick_trainer", lang), callback_data: CB.trainer },
-    ],
-    [
-      { text: "\u{1F4F0} " + bt("btn_quick_digest", lang), callback_data: CB.digest },
-      { text: "\u{1F6E1} " + bt("btn_quick_safety", lang), callback_data: CB.safety },
-    ],
-    [
-      { text: "\u{2753} " + bt("btn_quick_how", lang), callback_data: CB.howItWorks },
-      { text: "\u{1F310} " + bt("btn_quick_lang", lang), callback_data: CB.showLang },
-    ],
+    [{ text: bt("btn_more_sections", lang), callback_data: CB.moreMenu }],
+    [{ text: bt("btn_quick_lang", lang), callback_data: CB.showLang }],
   ];
   return {
-    text: escapeMarkdownV2(bt("welcome", lang)),
+    text: formatStructuredCard({
+      title,
+      quote: { lines: [firstAction] },
+      sections: notes.map((note) => ({ lines: note.split("\n") })),
+    }),
+    keyboard,
+  };
+}
+
+/**
+ * Подменю «Ещё разделы»: 7 второстепенных разделов, подсказка про inline
+ * (`@scamguard_bot`) и кнопка возврата `← Назад` (`CB.mainMenu`).
+ */
+export function formatMoreMenu(
+  lang: Lang,
+  botUsername = "scamguard_bot",
+): { text: string; keyboard: InlineKeyboard } {
+  const keyboard: InlineKeyboard = [
+    [
+      { text: bt("btn_quick_conversation", lang), callback_data: CB.conversationStart },
+      { text: bt("btn_quick_report", lang), callback_data: CB.report },
+    ],
+    [
+      { text: bt("btn_quick_family", lang), callback_data: CB.familyMenu },
+      { text: bt("btn_quick_trainer", lang), callback_data: CB.trainer },
+    ],
+    [
+      { text: bt("btn_quick_digest", lang), callback_data: CB.digest },
+      { text: bt("btn_quick_safety", lang), callback_data: CB.safety },
+    ],
+    [{ text: bt("btn_quick_how", lang), callback_data: CB.howItWorks }],
+    [{ text: bt("btn_menu_back", lang), callback_data: CB.mainMenu }],
+  ];
+  return {
+    text: formatGuideText(bt("more_menu", lang, { bot: botUsername })),
     keyboard,
   };
 }

@@ -10,6 +10,7 @@ import {
 import { UrgentPlans } from "@/components/home/blocks";
 import { Callout, PageHero, Pill, RowHead } from "@/components/viper/kit";
 import { useLang } from "@/lib/lang-context";
+import { apkBankCallGuide } from "@/lib/telegram/apk-bank-call";
 
 export const Route = createFileRoute("/emergency")({
   component: EmergencyPage,
@@ -19,11 +20,10 @@ const GUIDES = {
   ru: [
     {
       icon: Key,
-      title: "Отправили SMS-код / OTP",
+      title: "Назвали код из банковского SMS",
       steps: [
         "Срочно позвоните в банк по номеру с обратной стороны карты.",
-        "Заблокируйте карту и онлайн-банк, смените пароль.",
-        "Проверьте активные сессии в Telegram (Настройки → Устройства) и завершите чужие.",
+        "Скажите: «Я назвал код из SMS постороннему. Помогите защитить карту и проверить операции».",
         "Сохраните скриншоты переписки и номер.",
         "Сообщите о случае в Ishonch Guard.",
       ],
@@ -32,12 +32,9 @@ const GUIDES = {
       icon: DeviceMobile,
       title: "Установили APK / приложение",
       steps: [
-        "Отключите интернет (Wi-Fi и мобильный) на устройстве.",
-        "Удалите подозрительное приложение и связанные с ним.",
-        "С другого устройства смените пароли банка, почты и Telegram.",
-        "Включите двухфакторку, где её ещё нет.",
-        "Лучше сделать сброс к заводским настройкам и восстановить чистый бэкап.",
-        "Позвоните в банк и сообщите о возможной компрометации.",
+        "Включите авиарежим и убедитесь, что Wi-Fi выключен.",
+        apkBankCallGuide("ru").step,
+        apkBankCallGuide("ru").detail,
       ],
     },
     {
@@ -54,11 +51,10 @@ const GUIDES = {
   uz: [
     {
       icon: Key,
-      title: "SMS-kod / OTP yubordingiz",
+      title: "Bankdan kelgan SMS-kodni aytdingiz",
       steps: [
         "Karta orqa tomonidagi raqam bo‘yicha bankka darhol qo‘ng‘iroq qiling.",
-        "Karta va onlayn-bankni bloklang, parolni o‘zgartiring.",
-        "Telegram → Sozlamalar → Qurilmalar bo‘limida begona seanslarni yopib qo‘ying.",
+        "«SMS-kodni boshqa odamga aytdim. Kartamni himoya qilish va operatsiyalarni tekshirishga yordam bering», deb ayting.",
         "Yozishmalar skrinshotini va raqamni saqlang.",
         "Ishonch Guard’ga xabar bering.",
       ],
@@ -67,12 +63,9 @@ const GUIDES = {
       icon: DeviceMobile,
       title: "APK / ilova o‘rnatdingiz",
       steps: [
-        "Wi-Fi va mobil internetni o‘chirib qo‘ying.",
-        "Shubhali ilova va u bilan bog‘liq narsalarni o‘chiring.",
-        "Boshqa qurilmadan bank, pochta va Telegram parollarini almashtiring.",
-        "Ikki bosqichli himoyani yoqing.",
-        "Eng yaxshisi — qurilmani zavod sozlamalariga qaytaring.",
-        "Bankka qo‘ng‘iroq qilib, xavf haqida xabar bering.",
+        "Parvoz rejimini yoqing. Wi-Fi ham o‘chiq ekanini tekshiring.",
+        apkBankCallGuide("uz").step,
+        apkBankCallGuide("uz").detail,
       ],
     },
     {
@@ -89,11 +82,10 @@ const GUIDES = {
   en: [
     {
       icon: Key,
-      title: "I sent an SMS / OTP code",
+      title: "I shared a code from my bank",
       steps: [
         "Call the bank now using the number on the back of your card.",
-        "Block the card and online banking, change your password.",
-        "Open Telegram → Settings → Devices and terminate any unknown sessions.",
+        "Say: “I gave someone a code from my bank. Please help me secure my card and check my transactions.”",
         "Save screenshots of the chat and the phone number.",
         "Report the case to Ishonch Guard.",
       ],
@@ -102,12 +94,9 @@ const GUIDES = {
       icon: DeviceMobile,
       title: "I installed an APK / app",
       steps: [
-        "Turn off Wi-Fi and mobile data on the device.",
-        "Uninstall the suspicious app and anything related.",
-        "From a different device, change bank, email and Telegram passwords.",
-        "Enable two-factor where it isn't on yet.",
-        "A factory reset and restoring a clean backup is the safest path.",
-        "Call your bank to report a possible compromise.",
+        "Turn on airplane mode and make sure Wi-Fi is off.",
+        apkBankCallGuide("en").step,
+        apkBankCallGuide("en").detail,
       ],
     },
     {
@@ -127,11 +116,11 @@ const PAGE = {
   ru: {
     eyebrow: "Срочно · каждая минута важна",
     title: ["Уже отправили код или деньги?", "Действуйте по порядку."],
-    lead: "Сначала **заблокируйте карту** и **позвоните в банк**. Чем раньше вы это сделаете, тем выше шанс защитить деньги и аккаунты.",
+    lead: "Уже назвали банковский код или перевели деньги? **Позвоните в свой банк**. Если установили приложение по чужой просьбе, звоните с другого телефона.",
     asideTitle: "Перезванивайте только сами",
     asideText:
-      "По номеру с обратной стороны карты или из списка ниже. Не перезванивайте на номер, с которого вам звонили.",
-    callLabel: "Куда звонить",
+      "Номер своего банка возьмите с оборота карты. Не набирайте номер из SMS или входящего звонка.",
+    callLabel: "Другие службы",
     callNote: "Проверенные номера из справочника",
     guidesLabel: "Что делать — по ситуации",
     guidesNote: "Делайте шаги по порядку",
@@ -143,11 +132,11 @@ const PAGE = {
   uz: {
     eyebrow: "Shoshilinch · har bir daqiqa muhim",
     title: ["Kod yoki pulni yuborib qo‘ydingizmi?", "Tartib bilan harakat qiling."],
-    lead: "Avval **kartani bloklang** va **bankka qo‘ng‘iroq qiling**. Qancha tez qilsangiz, pul va hisoblarni saqlab qolish imkoni shuncha yuqori.",
+    lead: "Bank kodini aytdingizmi yoki pul o‘tkazdingizmi? **O‘z bankingizga qo‘ng‘iroq qiling**. Birovning iltimosi bilan ilova o‘rnatgan bo‘lsangiz, boshqa telefondan qo‘ng‘iroq qiling.",
     asideTitle: "Faqat o‘zingiz qayta qo‘ng‘iroq qiling",
     asideText:
-      "Karta orqasidagi yoki quyidagi ro‘yxatdagi raqamga. Sizga qo‘ng‘iroq qilgan raqamga qayta qo‘ng‘iroq qilmang.",
-    callLabel: "Qayerga qo‘ng‘iroq qilish",
+      "Bank raqamini kartangizning orqa tomonidan oling. SMS yoki kiruvchi qo‘ng‘iroqdagi raqamni termang.",
+    callLabel: "Boshqa xizmatlar",
     callNote: "Ma’lumotnomadagi tasdiqlangan raqamlar",
     guidesLabel: "Nima qilish kerak — holatga qarab",
     guidesNote: "Qadamlarni tartib bilan bajaring",
@@ -160,11 +149,11 @@ const PAGE = {
   en: {
     eyebrow: "Urgent · every minute counts",
     title: ["Already sent a code or money?", "Act in this order."],
-    lead: "First **block your card** and **call your bank**. The sooner you do it, the better your chance to protect your money and accounts.",
+    lead: "Shared a bank code or sent money? **Call your own bank**. If someone had you install an app, call from a different phone.",
     asideTitle: "Only call back yourself",
     asideText:
-      "Use the number on the back of your card or from the list below. Never call back the number that called you.",
-    callLabel: "Who to call",
+      "Use the number on the back of your card, not the number from the message or incoming call.",
+    callLabel: "Other services",
     callNote: "Verified numbers from the directory",
     guidesLabel: "What to do — by situation",
     guidesNote: "Follow the steps in order",

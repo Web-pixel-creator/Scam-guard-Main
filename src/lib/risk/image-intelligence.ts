@@ -115,7 +115,8 @@ const DELIVERY_RE =
   /(buyurtma|заказ|доставк|посылк|pickup|delivery|parcel|topshirish|punkt|olib keting|кутмоқ|kutmoqda|курьер|kuryer)/i;
 const MENU_RE =
   /(ресторан|menu|меню|taom|стол|брон|booking|loyalty|лояльност|скидк|cashback|кешбэк|бонус|акци|filial|chenson|гости|кухн)/i;
-const QR_RE = /\b(qr|qr-код|qr.?kod)\b/i;
+const QR_RE =
+  /(?<![\p{L}\p{N}_])(?:qr(?:[\s-]*(?:код|code|kod))?|(?:код|code|kod)[\s-]*qr)(?![\p{L}\p{N}_])/iu;
 const SECRET_RE =
   /(sms.?код|код из sms|код из смс|otp|verification code|tasdiq.{0,10}kod|pin|cvv|cvc|парол|password)/i;
 const APK_RE =

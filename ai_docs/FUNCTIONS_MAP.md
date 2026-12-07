@@ -1,5 +1,37 @@
 # Functions Map
 
+`reopenJobQuestion` handles `job:back` mis-tap recovery in place; `buildExpiredQuestionButtonText` handles expired clarification buttons. `CARD_DATA_ASK_RE` (`src/lib/risk/rules.ts`) scores card-entry prompts across RU/UZ-Lat/UZ-Cyr/EN while excluding protective advice, and `guardian-angel.ts` prioritizes card-disclosure reasons over generic payment-call copy. `resolveTelegramTextLanguage` (`inline-query-language.ts`) recognizes short Uzbek inflected action disclosures even when session fallback is `ru`.
+
+`classifyEmergencyFollowUp` accepts button labels and explicit requests, not narrative keywords. `openJobQuestion` starts a separate job case; `answerJobQuestion` accepts a current, bound answer. Only an explicit payment answer starts transfer aftercare.
+
+`isMinorMediaThreat` looks for a first-person age under 18 and either an explicit report of being blackmailed or a threat to distribute the speaker's photos or messages. A threat quoted as addressed to the speaker can also qualify. `handleIncidentDialogue` opens existing SOS 10; family notification remains a separate click. `sendTrustedNotificationOrSetup` reports a throttled/duplicate attempt without claiming delivery and offers a way to reach out directly.
+
+`readBankingFacts` recognizes explicit card disclosure on a site; `nonIncidentStage` separates downloads, an open installer and a closed installer. `buyerPaymentQrAdvice` supplies seller guidance without creating a completed incident.
+
+`askAboutCode` binds the clarification to one urgent card; `showCodeBankGuide` reveals safe contact instructions without resolving it. `answerCodeQuestion` replaces that same message with the resolved case (or an invitation to describe the separate case). `reconcileActions` removes explicitly denied facts, preserving unrelated ones.
+
+`startCheckScenario` opens an empty, chat-scoped case for both `/check` and `check_another`. Ordinary messages in the same case continue to accumulate independent incident facts.
+
+`handleIncidentDialogue` handles confirmed actions, reported non-installation and installer questions. `closeCall` retires only the call; `showCurrentIncident` preserves other known actions in the card. `currentLinkChoice` binds follow-up advice to the current link.
+
+`prepareWebReport` distinguishes an absent amount, zero and invalid input. `readBankingFacts` and `firstIncident` resolve confirmed versus denied actions by topic. `nonIncidentStage` distinguishes receipt, download, opening the installer and hanging up without inferring installation.
+
+`neutralLinkKind` selects only evidence-free, unknown URLs; `neutralLinkClarification` closes a fresh link check without masking a new request or disclosure.
+
+`buildLastCheckFollowUpText` handles questions about the last result. For unreadable images it asks for a description or closer picture, without asking the user to open a QR link.
+
+`helperRequest` supplies spoken words, not a screen title, to the urgent-help script and family guidance. Put instructions to the reader outside the quotation.
+
+`familyMenuCard` reads guardian-scoped state without creating, sharing, or replacing an invitation. `handleReportDecision` also accepts cancellation from the bound first prompt.
+
+`askReportReview` previews a sanitized draft; `handleReportDecision` checks the current bound message before sending or cancelling. `withTypingIndicator` gives slow text checks feedback without a persistent reply.
+
+`parseReportAmount` returns exact whole UZS or asks for clarification via the caller. `isBoundReportCallback` prevents stale report buttons from resetting a different chat’s session.
+
+`formatWelcome` highlights direct submission. `guidedCallbackDirectory` renders the contextual first action; `contactDirectory` lists registry numbers separately for post-call or bank incidents. `formatReportReview` formats the redacted draft without granting submission authority.
+
+Telegram: `apkBankCallGuide` keeps the safe-device instruction in both contact entry points; `buildEmergencyDetailKeyboard` handles the post-hangup choice and safe return; `formatConversationResult` renders the safe step above supporting evidence. [User flows](TELEGRAM_USER_FLOW_REVIEW.md).
+
 Signatures and intent only. See file paths for source.
 
 ## Approved UI integration
@@ -32,7 +64,7 @@ Signatures and intent only. See file paths for source.
 | ---------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `checkInput({ input, type?, lang, embed? })`                                                         | `src/lib/check.functions.ts`             | public       | Web wrapper around `runCheck`; shared rate-limited 10/min/IP. Meta-intents claim the same shared bucket before optional privacy-safe embed analytics, so denied requests create no telemetry row.                    |
 | `issueOcrTicket({ imageDigest, lang, externalProviderConsent })`                                     | `src/lib/check.functions.ts`             | public       | Issues a signed 10-minute single-use Web OCR ticket bound to `imageDigest` without calling external AI providers.                                                                                                    |
-| `ocrExtract({ image, lang, externalProviderConsent, operationTicket })`                              | `src/lib/check.functions.ts`             | public       | Web wrapper around `ocrExtractCore`; validates png/jpeg/webp base64 data URLs and atomically consumes `operationTicket` before screenshot OCR + deterministic redaction.                                            |
+| `ocrExtract({ image, lang, externalProviderConsent, operationTicket })`                              | `src/lib/check.functions.ts`             | public       | Web wrapper around `ocrExtractCore`; validates png/jpeg/webp base64 data URLs and atomically consumes `operationTicket` before screenshot OCR + deterministic redaction.                                             |
 | `getPublicStats()`                                                                                   | `src/lib/check.functions.ts`             | public       | Cached server-side stats wrapper; calls service-role-only `get_check_stats()` instead of browser RPC, de-duplicates aggregate work, and keeps report/loss impact confirmed-only.                                     |
 | `submitReport({ value, type?, description, scamType?, city?, amountLostUzs?, incidentOnly?, lang })` | `src/lib/report.functions.ts`            | public       | Prepares a target hash/masked display, inserts a redacted report, stores same-day duplicates as private `duplicate` evidence without public entity side effects, and can trigger an opt-in private moderation alert. |
 | `submitReputationAppeal({ target, reason, contact?, lang })`                                         | `src/lib/reputation-appeal.functions.ts` | public       | Creates a privacy-safe appeal/removal request for reputation targets; can trigger an opt-in private moderation alert.                                                                                                |

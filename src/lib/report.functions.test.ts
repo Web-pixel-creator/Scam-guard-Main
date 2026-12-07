@@ -135,6 +135,61 @@ beforeEach(() => {
 });
 
 describe("submitReport privacy", () => {
+  it("masks a synthetic alphabetic password after a Russian copula before storing the report", async () => {
+    await submitReportCore(
+      { value: "@example", description: "Мой пароль это qwerty", lang: "ru" },
+      "web-copula-redaction",
+    );
+    expect(hoisted.reportRows).toHaveLength(1);
+    expect(JSON.stringify([...hoisted.reportRows, ...hoisted.moderationNotices])).not.toContain(
+      "qwerty",
+    );
+  });
+  it.each([
+    ["ru", "12 500,00", 12500],
+    ["uz", "150 ming", 150000],
+    ["uz", "150 минг сўм", 150000],
+    ["uz", "йўқ", 0],
+    ["en", "12,500.00", 12500],
+    ["ru", "150 тысяч", 150000],
+    ["ru", "0", 0],
+    ["uz", "", null],
+  ] as const)("web form → moderation: %s / %s", async (lang, amount, expected) => {
+    const { prepareWebReport } = await import("./web-report-input");
+    const prepared = prepareWebReport({ value: "", description: "Example incident", amount, lang });
+    if (!prepared.ok) throw new Error("Unexpected form error");
+    const result = await submitReportCore(prepared.data, "web-form:" + lang + amount);
+    expect(result.ok).toBe(true);
+    expect(hoisted.reportRows[0]).toMatchObject({
+      amount_lost_uzs: expected,
+      redacted_value: INCIDENT_ONLY_REDACTED_VALUE,
+    });
+    expect(hoisted.moderationNotices[0]).toMatchObject({
+      amountLostUzs: expected,
+      incidentOnly: true,
+    });
+    expect(hoisted.entityInserts).toHaveLength(0);
+  });
+
+  it("keeps a real contact and rejects ambiguous amounts or a whitespace-only description before submit", async () => {
+    const { prepareWebReport } = await import("./web-report-input");
+    const form = {
+      lang: "ru" as const,
+      amount: "",
+      description: "Example report",
+      value: "@example",
+    };
+    expect(prepareWebReport(form)).toMatchObject({
+      ok: true,
+      data: { value: "@example", incidentOnly: false },
+    });
+    for (const amount of ["100 или 500", "-5", "12,50", "10 000 000 001"])
+      expect(prepareWebReport({ ...form, amount })).toEqual({ ok: false, field: "amount" });
+    expect(prepareWebReport({ ...form, description: "  abc  " })).toEqual({
+      ok: false,
+      field: "description",
+    });
+  });
   it("deduplicates against the previous pepper and preserves the established canonical hash", async () => {
     vi.stubEnv("HASH_PEPPER_SECRET", "old-report-test-pepper");
     vi.stubEnv("HASH_PEPPER_ACTIVE_VERSION", "v2");

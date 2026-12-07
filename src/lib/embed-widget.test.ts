@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildEmbedIframeSnippet,
+  buildEmbedWidgetPath,
   buildEmbedWidgetUrl,
   normalizeEmbedLang,
   sanitizePartner,
@@ -30,7 +31,11 @@ describe("embed widget helpers", () => {
     );
   });
 
-  it("builds a deterministic widget URL", () => {
+  it("builds a deterministic relative path and full widget URL", () => {
+    expect(buildEmbedWidgetPath({ lang: "ru", partner: "Trusted partner" })).toBe(
+      "/embed/check?lang=ru&partner=Trusted+partner",
+    );
+
     const url = buildEmbedWidgetUrl("https://example.com/path?q=1", {
       lang: "uz",
       partner: "Mahalla News",

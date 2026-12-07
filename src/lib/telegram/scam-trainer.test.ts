@@ -59,11 +59,11 @@ describe("Scam-call trainer mini-quiz", () => {
     const correct = buildTrainerAnswer(1, 0, "ru", 0);
     const wrong = buildTrainerAnswer(1, 1, "ru", 0);
 
-    expect(correct.text).toContain("✅ Верно");
+    expect(correct.text).toContain("Верно");
     expect(correct.text).toContain("Счёт: 1/5");
     expect(callbacks(correct.keyboard)).toEqual([trainerQuestionCallback(2, 1)]);
 
-    expect(wrong.text).toContain("⚠️ Небезопасно");
+    expect(wrong.text).toContain("Небезопасно");
     expect(wrong.text).toContain("Счёт: 0/5");
     expect(callbacks(wrong.keyboard)).toEqual([trainerQuestionCallback(2, 0)]);
   });

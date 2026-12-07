@@ -164,17 +164,17 @@ describe("filterAdvice", () => {
     it.each([
       {
         lang: "ru",
-        expected: /не переводите.*проверите.*получателя/iu,
+        expected: /не переводите.*номеру.*кому и за что/iu,
         forbidden: /безопасн.*сч[её]т/iu,
       },
       {
         lang: "uz",
-        expected: /pul o'tkazmang.*oluvchi.*mustaqil/iu,
+        expected: /pul o‘tkazmang.*raqam.*kimga va nima uchun/iu,
         forbidden: /xavfsiz hisob/iu,
       },
       {
         lang: "en",
-        expected: /do not transfer.*independently verify.*recipient/iu,
+        expected: /don’t send money.*number you already had.*who.*and why/iu,
         forbidden: /safe account/iu,
       },
     ] as const)(
@@ -245,7 +245,7 @@ describe("filterAdvice", () => {
 
       expect(result).toHaveLength(1);
       expect(result[0]).toContain("delivery");
-      expect(result[0]).toContain("official");
+      expect(result[0]).toContain("delivery company’s app");
       expect(result[0]).not.toContain("prediction");
       expect(result[0]).not.toContain("closed-channel");
       expect(result[0]).not.toContain("safe account");
@@ -264,8 +264,8 @@ describe("filterAdvice", () => {
       const result = filterAdvice("suspicious", ["suspicious_invite_link"], "ru");
 
       expect(result).toHaveLength(1);
-      expect(result[0]).toContain("invite-ссылке");
-      expect(result[0]).toContain("Telegram-код");
+      expect(result[0]).toContain("ссылке-приглашению");
+      expect(result[0]).toContain("код входа в Telegram");
       expect(result[0]).not.toContain("APK");
     });
   });

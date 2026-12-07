@@ -23,9 +23,9 @@ describe("check context buttons", () => {
     const keyboard = buildAskedContextKeyboardRows("ru");
 
     expect(keyboard).toHaveLength(3);
-    expect(keyboard[0][0]).toMatchObject({ text: "🔐 Просят код", callback_data: "asked:code" });
+    expect(keyboard[0][0]).toMatchObject({ text: "Просят код", callback_data: "asked:code" });
     expect(keyboard[2][1]).toMatchObject({
-      text: "📞 Звонят сейчас",
+      text: "Звонят сейчас",
       callback_data: "asked:call",
     });
   });
@@ -38,4 +38,15 @@ describe("check context buttons", () => {
     expect(text).toContain("Перезвоните");
     expect(text).not.toContain("Недостаточно данных");
   });
+});
+import { it as routeTest, expect as check } from "vitest";
+import {
+  buildAskedContextText as askedText,
+  buildAskedContextFollowUpKeyboard as askedKeys,
+} from "./check-context-buttons";
+routeTest.each(["ru", "uz", "en"] as const)("live call names the visible SOS key: %s", (lang) => {
+  const label = askedKeys(lang)
+    .flat()
+    .find((b) => b.callback_data === "emergency")!.text;
+  check(askedText("call", lang)).toContain(label);
 });

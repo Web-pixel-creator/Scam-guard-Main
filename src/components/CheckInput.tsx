@@ -248,6 +248,7 @@ export function CheckInput({
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [checkRevision] = useState(() => ({ value: 0 }));
   const [ocrLifecycle] = useState(() => createWebOcrLifecycle());
@@ -275,6 +276,8 @@ export function CheckInput({
   }, [checkRevision, ocrLifecycle]);
 
   useEffect(() => {
+    setSpeaking(false);
+    setSpeechNotice(null);
     return () => {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -423,11 +426,13 @@ export function CheckInput({
     onResult?.(null);
     const checkedImageSelection = ocrPreviewOpen ? imageSelection : null;
     try {
-      const input = ocrPreviewOpen
-        ? value.trim()
-          ? value.trim() + "\n\n" + ocrText.trim()
-          : ocrText.trim()
-        : value.trim().slice(0, MAX_INPUT_CHARS);
+      const input = (
+        ocrPreviewOpen
+          ? value.trim()
+            ? value.trim() + "\n\n" + ocrText.trim()
+            : ocrText.trim()
+          : value.trim()
+      ).slice(0, MAX_INPUT_CHARS);
       const r = await checkFn({ data: { input, lang } });
       if (checkedImageSelection && !ocrLifecycle.isCurrentSelection(checkedImageSelection)) {
         return;
@@ -522,11 +527,25 @@ export function CheckInput({
     setTouched(false);
   };
   const toggleSpeak = () => {
-    if (!result || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (!result) return;
+    const unavailableMsg = {
+      ru: "Озвучивание недоступно в этом браузере.",
+      uz: "Bu brauzerda ovoz chiqarib o‘qish ishlamaydi.",
+      en: "Read aloud is unavailable in this browser.",
+    }[lang];
+    if (
+      typeof window === "undefined" ||
+      !("speechSynthesis" in window) ||
+      typeof SpeechSynthesisUtterance === "undefined"
+    ) {
+      setSpeechNotice(unavailableMsg);
+      return;
+    }
     if (speaking) {
       stopSpeaking();
       return;
     }
+    setSpeechNotice(null);
     const parts = [
       levelLabel,
       scoreText ?? "",
@@ -537,7 +556,12 @@ export function CheckInput({
     utter.lang = { ru: "ru-RU", uz: "uz-UZ", en: "en-US" }[lang];
     utter.rate = 0.92;
     utter.onend = () => setSpeaking(false);
-    utter.onerror = () => setSpeaking(false);
+    utter.onerror = (event) => {
+      setSpeaking(false);
+      if (event.error !== "canceled" && event.error !== "interrupted") {
+        setSpeechNotice(unavailableMsg);
+      }
+    };
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utter);
     setSpeaking(true);
@@ -774,6 +798,11 @@ export function CheckInput({
                 </Link>
               )}
             </div>
+            {speechNotice && (
+              <p className="vp-report-speak-note" role="status" aria-live="polite">
+                {speechNotice}
+              </p>
+            )}
           </>
         ) : error ? (
           <div className="idle-state signal-error-state">

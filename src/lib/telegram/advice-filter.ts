@@ -164,9 +164,9 @@ const REASON_ADVICE_MAP: AdviceCategory[] = [
   {
     id: "avoid_requested_transfer",
     advice: {
-      ru: "Не переводите деньги по просьбе из сообщения, пока не проверите получателя и причину платежа независимо",
-      uz: "Xabardagi so'rov bo'yicha pul o'tkazmang — oluvchi va to'lov sababini mustaqil tekshiring",
-      en: "Do not transfer money because of a message request until you independently verify the recipient and payment reason",
+      ru: "Не переводите деньги по просьбе из сообщения. Сначала позвоните тому, кто просит деньги, по номеру, который у вас уже был. Уточните, кому и за что платить",
+      uz: "Xabarga qarab pul o‘tkazmang. Avval pul so‘ragan odamga o‘zingizda avvaldan bor raqamdan qo‘ng‘iroq qiling. Pul kimga va nima uchun kerakligini so‘rang",
+      en: "Don’t send money just because someone messaged you. Call the person on a number you already had and ask who the money is for and why",
     },
   },
   // Literal "safe account" and other transfer-scheme reasons.
@@ -211,9 +211,9 @@ const REASON_ADVICE_MAP: AdviceCategory[] = [
   {
     id: "verify_official_channel",
     advice: {
-      ru: "Перезвоните в организацию по официальному номеру",
-      uz: "Tashkilotga rasmiy raqami orqali qo'ng'iroq qiling",
-      en: "Call the organization back on the official number",
+      ru: "Найдите номер на сайте самой организации и позвоните туда. Не набирайте номер из сообщения",
+      uz: "Tashkilotning telefon raqamini uning o‘z saytidan topib, o‘sha raqamga qo‘ng‘iroq qiling. Xabardagi raqamga qo‘ng‘iroq qilmang",
+      en: "Find the number on the organization’s own website and call that number, not the one in the message",
     },
   },
   // Telegram account takeover phishing -> check sessions, don't press "cancel"
@@ -238,18 +238,18 @@ const REASON_ADVICE_MAP: AdviceCategory[] = [
   {
     id: "verify_voice_video_identity",
     advice: {
-      ru: "Перезвоните человеку по обычной мобильной связи на сохранённый номер и проверьте личность кодовым словом",
-      uz: "Odamga saqlangan oddiy telefon raqami orqali qayta qo'ng'iroq qiling va oilaviy kod so'z bilan tekshiring",
-      en: "Call the person back on their saved regular mobile number and verify with a family code word",
+      ru: "Даже если голос знакомый, позвоните близкому по номеру из своих контактов. Если у вас есть семейное кодовое слово, попросите его назвать",
+      uz: "Ovoz tanish bo‘lsa ham, yaqiningizga telefoningizda saqlangan raqamdan qo‘ng‘iroq qiling. Oldindan kelishilgan so‘zingiz bo‘lsa, uni aytishini so‘rang",
+      en: "Even if you recognize the voice, call the person on the number in your contacts. If you agreed on a family code word, ask them to say it",
     },
   },
   // Dropper recruitment -> never hand over financial/identity access
   {
     id: "protect_identity_access",
     advice: {
-      ru: "Не передавайте карту, SIM, аккаунт или OneID третьим лицам",
-      uz: "Karta, SIM, akkaunt yoki OneID'ni boshqa odamga bermang",
-      en: "Do not hand over your card, SIM, account, or OneID to anyone else",
+      ru: "Не отдавайте никому карту или SIM-карту. Не давайте другим входить в ваш аккаунт или OneID",
+      uz: "Kartangizni yoki SIM-kartangizni hech kimga bermang. Akkauntingizga yoki OneID hisobingizga boshqalarni kiritmang",
+      en: "Don’t give anyone your bank card or SIM card. Don’t let anyone sign in to your account or OneID",
     },
   },
   // Casino/free-spins promos -> avoid deposit and payment funnels.
@@ -318,18 +318,18 @@ const REASON_ADVICE_MAP: AdviceCategory[] = [
   {
     id: "avoid_invite_credentials",
     advice: {
-      ru: "Не вводите данные карты или Telegram-код после перехода по invite-ссылке",
-      uz: "Invite havolasidan keyin karta ma'lumotlari yoki Telegram kodini kiritmang",
-      en: "Do not enter card details or a Telegram code after following an invite link",
+      ru: "Если по ссылке-приглашению просят ввести данные карты или код входа в Telegram, закройте страницу. Ничего не вводите",
+      uz: "Taklif havolasini ochganda karta ma’lumotlari yoki Telegramga kirish kodini so‘rashsa, sahifani yoping. Hech narsa kiritmang",
+      en: "If an invite link asks for your card details or Telegram login code, close the page without entering anything",
     },
   },
   // Fake delivery/payment links -> verify through the official service first.
   {
     id: "verify_delivery_payment",
     advice: {
-      ru: "Не оплачивайте доставку по ссылке из чата — откройте сервис вручную через официальное приложение или сайт",
-      uz: "Yetkazib berishni chat havolasi orqali to'lamang — xizmatni rasmiy ilova yoki sayt orqali qo'lda oching",
-      en: "Do not pay for delivery through a chat link — open the service manually in the official app or website",
+      ru: "Не оплачивайте доставку по ссылке из чата. Откройте заказ в приложении или на сайте службы доставки и посмотрите, нужна ли оплата",
+      uz: "Chatdagi havola orqali yetkazib berish haqini to‘lamang. Buyurtmani yetkazib berish xizmatining ilovasi yoki saytida ochib, to‘lov kerakligini tekshiring",
+      en: "Don’t pay for delivery through the chat link. Open your order in the delivery company’s app or on its website and check whether you owe anything",
     },
   },
   // QR login/payment traps -> do not scan codes sent by another person.
@@ -345,9 +345,9 @@ const REASON_ADVICE_MAP: AdviceCategory[] = [
   {
     id: "stop_reported_contact",
     advice: {
-      ru: "Прекратите контакт: не платите и не сообщайте коды; проверьте организацию через официальный канал",
-      uz: "Muloqotni to'xtating: pul yoki kod bermang; tashkilotni rasmiy kanal orqali tekshiring",
-      en: "Stop the interaction: do not pay or share codes; verify the organization through an official channel",
+      ru: "Не отвечайте, не платите и не сообщайте коды. Если вам пишут от имени организации, найдите её телефон на её сайте и позвоните туда",
+      uz: "Javob bermang, pul yubormang va kodlarni aytmang. Tashkilot nomidan yozishsa, uning o‘z saytidan raqamini topib, o‘sha yerga qo‘ng‘iroq qiling",
+      en: "Stop replying. Don’t pay or share any codes. If they say they’re from a company, find its number on its own website and call there",
     },
   },
   // Personal data requests -> do not send identity documents or details.

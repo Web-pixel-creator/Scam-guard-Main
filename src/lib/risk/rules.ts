@@ -383,11 +383,11 @@ function shouldFlagTelegramAccountTakeoverPhishing(text: string): boolean {
 const TELEGRAM_MINI_APP_SURFACE_RE =
   /(?:(?:t\.me|telegram\.me)\/[a-z0-9_]{3,}(?:\/[a-z0-9_]{2,}|\?startapp=)|\b(?:mini[\s-]?app|miniapp|web[\s-]?app)\b|мини[\s-]?приложени|мини[\s-]?апп|mini[\s-]?ilova|telegram[\s-]?ilova)/iu;
 const TELEGRAM_MINI_APP_BAIT_RE =
-  /(?:подключ\w*\s+кошел|connect\s+(?:your\s+)?wallet|hamyon\w*\s+ula|введ\w*\s+(?:номер|код|парол|смс|телефон)|enter\s+(?:your\s+)?(?:phone|number|code|password|passkey)|(?:raqam|kod|parol)\w*\s+kirit|облачн\w*\s+парол|cloud\s+password|bulutli\s+parol|двухэтапн|2fa|airdrop|аирдроп|субсиди|выплат|компенсац|пособи|subsidiy|розыгрыш|подар\w*\s+telegram|stars|зв[её]зд|проголос|подтверд\w*\s+(?:аккаунт|вход|личность)|verify\s+(?:account|login|identity)|akkaunt\w*\s+tasdiq|passkey|ключ\s+доступа)/iu;
+  /(?:подключ\p{L}*\s+кошел|connect\s+(?:your\s+)?wallet|hamyon\w*\s+ula|введ\p{L}*\s+(?:номер|код|парол|смс|телефон)|enter\s+(?:your\s+)?(?:phone|number|code|password|passkey)|(?:raqam|kod|parol)\w*\s+kirit|облачн\p{L}*\s+парол|cloud\s+password|bulutli\s+parol|двухэтапн|2fa|airdrop|аирдроп|субсиди|выплат|компенсац|пособи|subsidiy|розыгрыш|подар\p{L}*\s+telegram|stars|зв[её]зд|проголос|подтверд\p{L}*\s+(?:аккаунт|вход|личность)|verify\s+(?:account|login|identity)|akkaunt\w*\s+tasdiq|passkey|ключ\s+доступа)/iu;
 const FAKE_TELEGRAM_SUPPORT_RE =
-  /(?:telegram\s+(?:support|security|moderation|official|service)|поддержк\w*\s+(?:telegram|телеграм)|служба\s+безопасности\s+(?:telegram|телеграм)|telegram\s+(?:xavfsizlik|qo['’]?llab-quvvatlash))/iu;
+  /(?:telegram\s+(?:support|security|moderation|official|service)|поддержк\p{L}*\s+(?:telegram|телеграм)|служба\s+безопасности\s+(?:telegram|телеграм)|telegram\s+(?:xavfsizlik|qo['’]?llab-quvvatlash))/iu;
 const FAKE_TELEGRAM_SUPPORT_BAIT_RE =
-  /(?:галочк|эмодзи|badge|verified|check\s*mark|belgi|tasdiqlangan|введ\w*\s+(?:код|парол|номер)|enter\s+(?:code|password|phone)|kod\w*\s+kirit|mini[\s-]?app|мини[\s-]?приложени|startapp|ограничен|блокиров|удал\w*\s+аккаунт)/iu;
+  /(?:галочк|эмодзи|badge|verified|check\s*mark|belgi|tasdiqlangan|введ\p{L}*\s+(?:код|парол|номер)|enter\s+(?:code|password|phone)|kod\w*\s+kirit|mini[\s-]?app|мини[\s-]?приложени|startapp|ограничен|блокиров|удал\p{L}*\s+аккаунт)/iu;
 const MINI_APP_SAFETY_OR_EDU_RE =
   /(?:не\s+(?:вводи|подключа|открыва|переход|нажима)|никогда\s+не|never\s+(?:enter|connect|share|open)|do\s+not\s+(?:enter|connect|share)|don['’]?t\s+(?:enter|connect|share)|kiritmang|ulamang|ochmang|bosmang|что\s+такое\s+мини|what\s+is\s+(?:a\s+)?mini[\s-]?app|как\s+распознать)/iu;
 
@@ -418,9 +418,9 @@ function shouldFlagTelegramMiniAppPhishing(text: string): boolean {
 }
 
 const DEEPFAKE_EXPLICIT_RE =
-  /(?:дипфейк|deepfake|dipfeyk|поддел\w*\s+(?:голос|видео|круж)|клон\w*\s+голос|нейросет\w*.{0,25}(?:голос|видео|круж)|(?:^|[^\p{L}])(?:ai|ии)[\s-]*(?:голос|видео|клон)|voice\s+clon|fake\s+(?:voice|video)\s*(?:note|message|circle)?|soxta\s+(?:ovoz|video)|sun['’]?iy\s+intellekt.{0,25}(?:ovoz|video))/iu;
+  /(?:дипфейк|deepfake|dipfeyk|поддел\p{L}*\s+(?:голос|видео|круж)|клон\p{L}*\s+голос|нейросет\p{L}*.{0,25}(?:голос|видео|круж)|(?:^|[^\p{L}])(?:ai|ии)[\s-]*(?:голос|видео|клон)|voice\s+clon|fake\s+(?:voice|video)\s*(?:note|message|circle)?|soxta\s+(?:ovoz|video)|sun['’]?iy\s+intellekt.{0,25}(?:ovoz|video))/iu;
 const VOICE_VIDEO_NOTE_RE =
-  /(?:видеокруж\w*|видео[\s-]*круж\w*|кружоч\w*|кружок|голосово\w*|голосов\w+\s+сообщени|голосовух|voice\s*(?:note|message)|video\s*(?:note|circle|message)|ovozli\s+xabar|video\s*(?:xabar|doira|aylana)|dumaloq\s+video)/iu;
+  /(?:видеокруж\p{L}*|видео[\s-]*круж\p{L}*|кружоч\p{L}*|кружок|голосово\p{L}*|голосов\p{L}+\s+сообщени|голосовух|voice\s*(?:note|message)|video\s*(?:note|circle|message)|ovozli\s+xabar|video\s*(?:xabar|doira|aylana)|dumaloq\s+video)/iu;
 const DEEPFAKE_IMPERSONATED_PERSON_RE =
   /(?:мама|мамы|маме|маму|папа|папы|сын|дочь|дочка|брат|сестр|бабушк|дедушк|родствен|близк|друг|подруг|начальник|директор|руководител|хоким|министр|депутат|шеф|коллег|\bmom\b|\bmum\b|\bmother\b|\bdad\b|\bfather\b|\bson\b|\bdaughter\b|\bbrother\b|\bsister\b|\brelative\b|\bfriend\b|\bboss\b|\bdirector\b|\bceo\b|\bmanager\b|\bofficial\b|hokim|rahbar|direktor|boshliq|qarindosh|yaqin|ona|onam|ota|otam|aka|akam|uka|ukam|opa|opam|singil|singlim|do['’]?st)/iu;
 const DEEPFAKE_URGENT_DEMAND_RE =
@@ -1697,15 +1697,15 @@ function shouldFlagPersonalDataRequest(text: string): boolean {
 }
 
 const CARD_DATA_ASK_RE =
-  /(?:отправь|пришли|скажи|назови|сообщи|передай|покажи|продиктуй|предоставь|укажи|просят|просит|требуют|требует|\b(?:send|tell|give|share|show|provide|submit|read\s+out|ask(?:ed|s|ing)?|request(?:ed|s|ing)?|requir(?:e|ed|es|ing)?|demand(?:ed|s|ing)?)\b|(?<![\p{L}\p{N}_])(?:yubor(?:ing)?|ayt(?:ing)?|ko['’]?rsat(?:ing)?|so['’]?ra(?:di|shdi|shyapti|shmoqda|yapti)?|talab)(?![\p{L}\p{N}_]))/iu;
+  /(?:отправь|пришли|скажи|назови|сообщи|передай|покажи|продиктуй|предоставь|укажи|введ(?:и|ите)(?![а-яёa-z])|ввести(?![а-яёa-z])|впиш(?:и|ите)(?![а-яёa-z])|просят|просит|требуют|требует|\b(?:send|tell|give|share|show|provide|submit|enter|type|read\s+out|ask(?:ed|s|ing)?|request(?:ed|s|ing)?|requir(?:e|ed|es|ing)?|demand(?:ed|s|ing)?)\b|(?<![\p{L}\p{N}_])(?:yubor(?:ing)?|ayt(?:ing)?|kiriting|kiritish(?:ni)?|ko['’]?rsat(?:ing)?|so['’]?ra(?:di|shdi|shyapti|shmoqda|yapti)?|talab)(?![\p{L}\p{N}_]))/iu;
 const CARD_DATA_OBJECT_RE =
   /(?:данн(?:ые|ых)?\s+карт|номер.{0,20}карт|реквизит(?:ы|ов)?\s+карт|фото\s+(?:банковской\s+)?карт|card\s+(?:number|details|data)|(?:last|final)\s+(?:four|4)\s+digits.{0,24}(?:bank\s+)?card|photo\s+of\s+(?:the\s+|your\s+)?card|karta(?:ning|ngiz(?:ning|ni)?|si(?:ning|ni)?|m(?:ning|ni)?)?\s*(?:raqam|ma['’]?lumot|rekvizit|rasm))/iu;
 const CARD_DATA_SAFETY_RE =
-  /(?:(?:не\s+(?:отправля|сообща|говори|передава|показыва)|do\s+not|don['’]?t|never|not\s+to|yubormang|aytmang|bermang).{0,45}(?:данн(?:ые|ых)?\s+карт|номер\s+карт|фото\s+(?:банковской\s+)?карт|card\s+(?:number|details|data)|photo\s+of\s+(?:the\s+|your\s+)?card|karta(?:ning|ngiz(?:ning|ni)?|si(?:ning|ni)?|m(?:ning|ni)?)?\s*(?:raqam|ma['’]?lumot|rasm))|(?:karta(?:ning|ngiz(?:ning|ni)?|si(?:ning|ni)?|m(?:ning|ni)?)?\s*(?:raqam|ma['’]?lumot|rasm)).{0,45}(?:yubormang|aytmang|bermang))/iu;
+  /(?:(?:не\s+(?:отправля|сообща|говори|передава|показыва|вводи|вписыва)|do\s+not|don['’]?t|never|not\s+to|yubormang|aytmang|bermang|kiritmang).{0,45}(?:данн(?:ые|ых)?\s+карт|номер\s+карт|фото\s+(?:банковской\s+)?карт|card\s+(?:number|details|data)|photo\s+of\s+(?:the\s+|your\s+)?card|karta(?:ning|ngiz(?:ning|ni)?|si(?:ning|ni)?|m(?:ning|ni)?)?\s*(?:raqam|ma['’]?lumot|rasm))|(?:karta(?:ning|ngiz(?:ning|ni)?|si(?:ning|ni)?|m(?:ning|ni)?)?\s*(?:raqam|ma['’]?lumot|rasm)).{0,45}(?:yubormang|aytmang|bermang|kiritmang))/iu;
 const CARD_DATA_NEUTRAL_RE =
-  /(?:\b(?:ask(?:ed|s|ing)?|inquir(?:ed|es|ing))\s+about\b.{0,30}\bcard\s+(?:details|data|number)\b|card\s+(?:details|data)\s+(?:security|policy|validation))/iu;
+  /(?:\b(?:ask(?:ed|s|ing)?|inquir(?:ed|es|ing))\s+about\b.{0,30}\bcard\s+(?:details|data|number)\b|card\s+(?:details|data)\s+(?:security|policy|validation)|(?:официальн\p{L}*\s+приложени|official\s+(?:bank\s+)?app|rasmiy\s+(?:bank\s+)?ilova))/iu;
 
-function shouldFlagCardDataRequest(text: string): boolean {
+function matchesCardDataRequestInVariant(text: string): boolean {
   const clauses = splitRiskClauses(text);
   return clauses.some((clause, index) => {
     const previous = clauses[index - 1] ?? "";
@@ -1721,6 +1721,12 @@ function shouldFlagCardDataRequest(text: string): boolean {
       !CARD_DATA_NEUTRAL_RE.test(candidate)
     );
   });
+}
+
+function shouldFlagCardDataRequest(text: string): boolean {
+  if (matchesCardDataRequestInVariant(text)) return true;
+  const uzLatin = uzbekLatinMatchingVariant(text);
+  return uzLatin !== null && matchesCardDataRequestInVariant(uzLatin);
 }
 
 // Real-world attackers often avoid the literal word "code/SMS" and instead ask
@@ -1815,7 +1821,7 @@ function shouldFlagProxyCodeRequest(text: string): boolean {
       const next = clauses[index + 1] ?? "";
       return (
         (PROXY_CODE_STRONG_SOURCE_RE.test(previous) && PRONOUN_REQUEST_RE.test(clause)) ||
-        (/(?:\bто\b|\bwhat\b)/iu.test(clause) &&
+        (/(?:(?<![\p{L}\p{N}_])то(?![\p{L}\p{N}_])|\bwhat\b)/iu.test(clause) &&
           PROXY_CODE_STRONG_SOURCE_RE.test(`${clause}, ${next}`) &&
           PROXY_CODE_CONTEXT_SOURCE_RE.test(next))
       );
@@ -1833,7 +1839,7 @@ function shouldFlagGenericCodeRequest(text: string): boolean {
   return clauses.some((clause, index) => {
     const previous = clauses[index - 1] ?? "";
     const previousIsTypedNonOtpCode =
-      /(?:qr.?code|qr.?код|qr.?kod|cvv|cvc|security\s+code|код\s+безопасности|xavfsizlik\s+kodi|\bpin\b|\bпин\b|pin.?код)/iu.test(
+      /(?:qr.?code|qr.?код|qr.?kod|cvv|cvc|security\s+code|код\s+безопасности|xavfsizlik\s+kodi|\bpin\b|(?<![\p{L}\p{N}_])пин(?![\p{L}\p{N}_])|pin.?код)/iu.test(
         previous,
       );
     const carriesCode =

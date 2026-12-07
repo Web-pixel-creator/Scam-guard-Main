@@ -27,6 +27,8 @@
 import { z } from "zod";
 import { getTelegramBotUsername } from "@/lib/config.server";
 import { classifyMetaIntent, type MetaIntent } from "@/lib/meta-intent";
+import { CB } from "@/lib/telegram/format";
+import { isBoundReportCallback } from "@/lib/telegram/report-flow";
 import { classifyLastCheckFollowUp } from "@/lib/telegram/check-followup";
 import type { GuardianAngelSnapshot } from "@/lib/telegram/guardian-angel";
 import {
@@ -177,6 +179,7 @@ const messageSchema = z.object({
   audio: audioSchema.optional(),
   video: videoSchema.optional(),
   sticker: z.unknown().optional(),
+  pinned_message: z.unknown().optional(),
   reply_markup: z
     .object({
       inline_keyboard: z.array(z.array(inlineKeyboardButtonSchema)).optional(),
@@ -308,10 +311,16 @@ export type OutOfScopeKind =
   | "sticker"
   | "document"
   | "empty"
+  | "private_only"
   | "unknown_command";
 
 /** Context handed to every handler — Session is already loaded by the router. */
 export interface HandlerCtx {
+  /** The speaker of forwarded text is not the tester/user. Never retain sender details. */
+  isForwarded?: boolean;
+  /** A draft exists in another chat. Never write that user's active flow from this callback. */
+  foreignDraft?: boolean;
+  documentIsApk?: boolean;
   chatId: number;
   userId: number;
   chatType?: TelegramChatType;
@@ -620,6 +629,9 @@ export function decideRoute(update: TelegramUpdate, session: Session): RouteActi
 
   const m = update.message;
   if (!m) return { kind: "ignore" };
+  // Service notifications (such as Telegram's `pinned_message` notice) carry no
+  // user intent and must never advance an active scenario or trigger a fallback.
+  if (m.pinned_message !== undefined) return { kind: "ignore" };
   const source = forwardSourceFromMessage(m);
 
   // 2) Commands (text starting with "/") — beat an active scenario (R15.4).
@@ -821,6 +833,38 @@ export type Dispatch = (update: TelegramUpdate) => Promise<void>;
  * dispatch in try/catch, logs without Sensitive_Data and returns 200 so
  * Telegram does not retry (R12.5).
  */
+const PASSIVE_REFERENCE_CALLBACKS: ReadonlySet<string> = new Set([
+  CB.moreMenu,
+  CB.mainMenu,
+  CB.showLang,
+  CB.safety,
+  CB.howItWorks,
+  CB.digest,
+  CB.lang("ru"),
+  CB.lang("uz"),
+  CB.lang("en"),
+  // These bank reference pages and their Back buttons never change a scenario.
+  "panicctx:3:contacts",
+  "panicctx:4:contacts",
+  "panicctx:3:numbers",
+  "panicctx:4:numbers",
+]);
+
+/**
+ * True for purely informational menu/reference actions (`/menu`, «Ещё разделы»,
+ * `← Назад`, language picker/switch, safety rules, how-it-works, weekly digest)
+ * that should never abort an active private-chat scenario.
+ */
+function isPassiveReferenceAction(update: TelegramUpdate): boolean {
+  if (update.callback_query) {
+    return PASSIVE_REFERENCE_CALLBACKS.has(update.callback_query.data);
+  }
+  const text = update.message?.text;
+  if (!text) return false;
+  const cmd = parseCommand(text)?.command;
+  return cmd === "/menu" || cmd === "/help" || (text.trimStart().startsWith("/") && !cmd);
+}
+
 export async function dispatchUpdate(
   update: TelegramUpdate,
   deps?: Partial<DispatchDeps>,
@@ -844,28 +888,86 @@ export async function dispatchUpdate(
   const target = extractTarget(update);
   if (!target) return; // nothing/no-one to respond to
 
+  // Ignore Telegram service notices (e.g. `pinned_message`) BEFORE touching
+  // session state or chat-scoping so pinning never aborts or advances a dialog.
+  if (update.message?.pinned_message !== undefined) return;
+
   const { userId, chatId, chatType, displayName } = target;
   // First contact before /start language pick: fall back to the Telegram
   // client language so an Uzbek speaker is not answered in Russian.
   const langHint =
     update.message?.from?.language_code ?? update.callback_query?.from?.language_code;
   let session = await loadSession(userId, langHint);
+  const passiveReference = isPassiveReferenceAction(update);
+  let foreignDraft = false;
   if (!isSessionStateScopedToChat(session, chatId, chatType)) {
-    await resetScenario(userId);
+    if (
+      update.message &&
+      !passiveReference &&
+      session.scenarioData.chatScope?.chatType === "private" &&
+      chatType !== "private" &&
+      (session.scenario.startsWith("report_") ||
+        session.scenario === "conversation_check" ||
+        session.scenarioData.lastPanicId ||
+        session.scenarioData.lastVictimIntent?.jobOfferMessageId ||
+        session.scenarioData.fileQuestion ||
+        session.scenarioData.codeQuestion ||
+        session.scenarioData.bankQuestion ||
+        session.scenarioData.linkChoice)
+    ) {
+      // A single per-user session cannot serve a second stateful conversation.
+      // Never let the other chat clear, read, or write the private record.
+      if (update.message.text?.startsWith("/") || update.message.reply_to_message?.from?.is_bot) {
+        await handlers.handleOutOfScope("private_only", {
+          userId,
+          chatId,
+          chatType,
+          session: { ...session, scenario: "none", scenarioStep: 0, scenarioData: {} },
+        });
+      }
+      return;
+    }
+    // Viewing reference menus/help (`/menu`, `menu:more`, `menu:main`,
+    // `show_lang`, `lang:*`, `safety`, `how_it_works`, `digest`) in another
+    // chat must neither abort active private-chat help nor leak private
+    // scenarioData into that other chat.
+    // An old report button is only meaningful in its originating chat. Give
+    // its handler empty state so it can acknowledge and reject the tap,
+    // without deleting the user's active draft in another chat.
+    foreignDraft = Boolean(
+      update.callback_query &&
+      (session.scenario.startsWith("report_") ||
+        session.scenario === "conversation_check" ||
+        session.scenarioData.lastPanicId ||
+        session.scenarioData.lastVictimIntent?.jobOfferMessageId ||
+        session.scenarioData.bankQuestion ||
+        session.scenarioData.codeQuestion ||
+        session.scenarioData.fileQuestion ||
+        session.scenarioData.linkChoice),
+    );
+    if (!foreignDraft && !passiveReference && !isBoundReportCallback(update.callback_query?.data)) {
+      await resetScenario(userId);
+    }
     session = { ...session, scenario: "none", scenarioStep: 0, scenarioData: {} };
   }
   const action = decideRoute(update, session);
 
-  // R15.4 — a command aborts any active scenario before being handled.
-  if (
-    (action.kind === "command" || action.kind === "unknownCommand") &&
-    session.scenario !== "none"
-  ) {
+  // R15.4 — a command aborts any active scenario before being handled,
+  // except passive `/menu` which only shows the menu without interrupting help.
+  if (action.kind === "command" && !passiveReference && session.scenario !== "none") {
     await resetScenario(userId);
     session = { ...session, scenario: "none", scenarioStep: 0, scenarioData: {} };
   }
 
   const ctx: HandlerCtx = { chatId, userId, chatType, session };
+  if (update.message?.forward_origin || update.message?.sender_chat) ctx.isForwarded = true;
+  if (
+    action.kind === "outOfScope" &&
+    action.reason === "document" &&
+    /\.apk$/iu.test(update.message?.document?.file_name ?? "")
+  )
+    ctx.documentIsApk = true;
+  if (foreignDraft) ctx.foreignDraft = true;
   if (displayName) ctx.displayName = displayName;
 
   const repliedMessage = update.message?.reply_to_message;

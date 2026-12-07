@@ -4,7 +4,7 @@
 // level (no real network / DB):
 //
 //     startReport → report_value → report_desc → report_scamType?
-//                 → report_city? → report_amount? → submitReport
+//                 → report_city? → report_amount? → review → explicit submit/cancel
 //
 // What we verify:
 //   - State is persisted to `telegram_sessions` ON EVERY STEP via `saveSession`
@@ -138,6 +138,7 @@ const h = vi.hoisted(() => ({
     },
   },
   nextMessageId: { current: undefined as number | undefined },
+  reviewBindingFailures: { remaining: 0 },
   consentResult: { current: "consumed" as "consumed" | "missing" | "storage" | "stale" },
   transferLeaseCurrent: { current: true },
   saveResult: {
@@ -148,6 +149,13 @@ const h = vi.hoisted(() => ({
 // Session store — capture the persisted patches, never hit Supabase.
 vi.mock("@/lib/telegram/session.server", () => ({
   saveSession: (userId: number, patch: SavePatch) => {
+    if (
+      patch.scenarioData?.reportCallbackBinding?.action === "report_send" &&
+      h.reviewBindingFailures.remaining > 0
+    ) {
+      h.reviewBindingFailures.remaining--;
+      return Promise.resolve({ ok: false, reason: "storage" });
+    }
     h.saveCalls.push({ userId, patch });
     return Promise.resolve(h.saveResult.current);
   },
@@ -266,6 +274,7 @@ import {
   handleReportSkip,
   handleReportNoValue,
   handleReportRetry,
+  handleReportDecision,
   REPORT_NO_VALUE_CALLBACK,
   REPORT_RETRY_CALLBACK,
   REPORT_SKIP_CALLBACK,
@@ -346,6 +355,16 @@ function sentKeyboardData(index = h.sendCalls.length - 1): string[] {
   return keyboard?.flatMap((row) => row.map((button) => button.callback_data ?? "")) ?? [];
 }
 
+async function reviewThenSend(ctx: HandlerCtx, amount: string) {
+  h.nextMessageId.current ??= 8000;
+  await runStep(ctx, amount);
+  expect(h.submitCalls).toHaveLength(0);
+  expect(sentKeyboardData()).toEqual(["report_send", "report_cancel"]);
+  ctx.messageId = ctx.session.scenarioData.reportCallbackBinding?.messageId;
+  expect(ctx.messageId).toBeDefined();
+  await handleReportDecision(ctx, "report_send");
+}
+
 function bindReportCallback(
   ctx: HandlerCtx,
   messageId: number,
@@ -382,6 +401,7 @@ beforeEach(() => {
   h.mediaAdmissionCalls.length = 0;
   h.mediaAdmissionResult.current = { ok: true, remaining: 9, retryAfterSec: 0 };
   h.nextMessageId.current = undefined;
+  h.reviewBindingFailures.remaining = 0;
   h.consentResult.current = "consumed";
   h.transferLeaseCurrent.current = true;
   h.saveResult.current = { ok: true };
@@ -414,7 +434,7 @@ describe("/report — persists telegram_sessions on every step (R15.2)", () => {
       },
     });
     // Asks for the value on the current language.
-    expect(sentTexts()).toContain(bt("report_ask_value", "ru"));
+    expect(sentTexts().at(-1)).toContain(bt("report_ask_value", "ru"));
     expect(sentKeyboardData()).toContain(REPORT_NO_VALUE_CALLBACK);
   });
 
@@ -441,7 +461,7 @@ describe("/report — persists telegram_sessions on every step (R15.2)", () => {
     const sDesc = await runStep(ctx, "Звонили из банка и просили код из СМС"); // → report_scamType
     const sScam = await runStep(ctx, "фейковый банк"); // → report_city
     const sCity = await runStep(ctx, "Ташкент"); // → report_amount
-    const sAmount = await runStep(ctx, "500000"); // → submit (no save)
+    const sAmount = await runStep(ctx, "500000"); // → review (no submission)
 
     // One save per step transition (start + value + desc + scamType + city).
     expect(sValue[0]).toEqual({
@@ -486,11 +506,13 @@ describe("/report — persists telegram_sessions on every step (R15.2)", () => {
         city: "Ташкент",
       },
     });
-    // The final (amount) step finalizes — it submits and resets, no extra save.
-    expect(sAmount).toHaveLength(0);
-
-    // Total saves: start + 4 transitions = 5.
-    expect(h.saveCalls).toHaveLength(5);
+    expect(sAmount[0]).toMatchObject({
+      scenario: "report_review",
+      scenarioStep: 5,
+      scenarioData: { amountLostUzs: 500000 },
+    });
+    expect(h.submitCalls).toHaveLength(0);
+    expect(h.saveCalls).toHaveLength(6);
   });
 
   it("persists only prepared target and redacted narrative fields in report drafts", async () => {
@@ -526,6 +548,23 @@ describe("/report — persists telegram_sessions on every step (R15.2)", () => {
 // ===========================================================================
 
 describe("/report — successful submit delegates to Report_Pipeline (R6.4, R9.1, R6.7)", () => {
+  it.each(["ru", "uz", "en"] as const)(
+    "QA review: skipping the amount never submits (%s)",
+    async (lang) => {
+      const ctx = makeCtx({
+        lang,
+        scenario: "report_amount",
+        scenarioStep: 4,
+        scenarioData: { noValue: true, description: "Учебное описание ситуации" },
+      });
+      bindReportCallback(ctx, 301, REPORT_SKIP_CALLBACK, "report_amount");
+      h.nextMessageId.current = 302;
+      await handleReportSkip(ctx);
+      expect(h.submitCalls).toHaveLength(0);
+      expect(sentKeyboardData()).toEqual(["report_send", "report_cancel"]);
+      expect(sentTexts().at(-1)).toContain("Учебное описание ситуации");
+    },
+  );
   it("calls submitReport with the full payload and confirms 'public only after moderation'", async () => {
     const ctx = makeCtx({ scenario: "none" });
     await startReport(ctx);
@@ -535,7 +574,7 @@ describe("/report — successful submit delegates to Report_Pipeline (R6.4, R9.1
     await runStep(ctx, "Просили подтвердить последние 4 цифры карты");
     await runStep(ctx, "OTP-кража");
     await runStep(ctx, "Самарканд");
-    await runStep(ctx, "1 200 000 сум");
+    await reviewThenSend(ctx, "1 200 000 сум");
 
     // R6.4 — handed the accumulated draft to the existing Report_Pipeline.
     expect(h.submitCalls).toHaveLength(1);
@@ -564,7 +603,7 @@ describe("/report — successful submit delegates to Report_Pipeline (R6.4, R9.1
     await runStep(ctx, "Сайт просит ввести логин и пароль от банка");
     await runStep(ctx, "-"); // skip scam type
     await runStep(ctx, "-"); // skip city
-    await runStep(ctx, "-"); // skip amount
+    await reviewThenSend(ctx, "-"); // skip amount, then explicitly submit
 
     expect(h.submitCalls).toHaveLength(1);
     expect(h.submitCalls[0].data).toEqual({
@@ -590,7 +629,7 @@ describe("/report — successful submit delegates to Report_Pipeline (R6.4, R9.1
     await runStep(ctx, "Пытались украсть аккаунт, просили прислать код из Telegram");
     await runStep(ctx, "-");
     await runStep(ctx, "-");
-    await runStep(ctx, "-");
+    await reviewThenSend(ctx, "-");
 
     expect(REPORT_NO_VALUE_CALLBACK).toBe("report_no_value");
     expect(h.submitCalls).toHaveLength(1);
@@ -628,7 +667,164 @@ describe("/report — successful submit delegates to Report_Pipeline (R6.4, R9.1
   });
 });
 
+describe("/report regression — loss and review recovery", () => {
+  function amountCtx(lang: Session["lang"]) {
+    return makeCtx({
+      lang,
+      scenario: "report_amount",
+      scenarioStep: 4,
+      scenarioData: { noValue: true, description: "Local QA report" },
+    });
+  }
+  it.each([
+    ["ru", "12 500,00 сум", 12500],
+    ["uz", "12 500,00 so‘m", 12500],
+    ["en", "12,500.00 UZS", 12500],
+    ["ru", "150 тысяч", 150000],
+    ["uz", "1,5 mln so'm", 1500000],
+    ["en", "1.25 million UZS", 1250000],
+    ["ru", "10 000 000 000", 10000000000],
+    ["ru", "нет", 0],
+    ["uz", "yo‘q", 0],
+    ["en", "no", 0],
+  ] as const)(
+    "reviews and submits the exact whole UZS amount: %s %s",
+    async (lang, input, amount) => {
+      const ctx = amountCtx(lang);
+      h.nextMessageId.current = 490;
+      await runStep(ctx, input);
+      expect(ctx.session.scenarioData.amountLostUzs).toBe(amount);
+      const review = sentTexts()
+        .at(-1)!
+        .replace(/[ ,\u00a0\u202f](?=\d{3}\b)/g, "");
+      expect(review).toMatch(new RegExp("\\b" + amount + "\\b"));
+      expect(h.submitCalls).toHaveLength(0);
+      ctx.messageId = 490;
+      await handleReportDecision(ctx, "report_send");
+      expect(h.submitCalls.map((c) => c.data.amountLostUzs)).toEqual([amount]);
+    },
+  );
+  it.each([
+    ["ru", "12 500,50 сум"],
+    ["uz", "100 yoki 200 so‘m"],
+    ["en", "12,50,000"],
+    ["en", "-400"],
+    ["ru", "10 000 000 001"],
+    ["en", "500 USD"],
+  ] as const)("asks again instead of guessing or clamping: %s %s", async (lang, input) => {
+    const ctx = amountCtx(lang);
+    await runStep(ctx, input);
+    expect(sentTexts()).toHaveLength(1);
+    expect(ctx.session.scenario).toBe("report_amount");
+    expect(sentKeyboardData()).not.toContain("report_send");
+    expect(h.submitCalls).toHaveLength(0);
+  });
+  it.each(["ru", "uz", "en"] as const)("keeps Skip distinct from zero (%s)", async (lang) => {
+    const ctx = amountCtx(lang);
+    ctx.session.scenarioData.amountLostUzs = 45;
+    await reviewThenSend(ctx, "-");
+    expect(sentTexts()[0]).toContain(bt("report_amount_unspecified", lang));
+    expect(h.submitCalls[0].data.amountLostUzs).toBeUndefined();
+  });
+  it.each(["report_send", "report_cancel"] as const)(
+    "a transient binding failure does not break the displayed %s",
+    async (decision) => {
+      const ctx = amountCtx("ru");
+      h.nextMessageId.current = 590;
+      h.reviewBindingFailures.remaining = 1;
+      await runStep(ctx, "12 500");
+      expect(sentTexts()).toHaveLength(1);
+      expect(ctx.session.scenarioData.reportCallbackBinding?.messageId).toBe(590);
+      expect(h.submitCalls).toHaveLength(0);
+      ctx.messageId = 590;
+      await handleReportDecision(ctx, decision);
+      expect(h.submitCalls).toHaveLength(decision === "report_send" ? 1 : 0);
+      expect(sentTexts().at(-1)).toBe(
+        bt(decision === "report_send" ? "report_confirm" : "report_cancelled", "ru"),
+      );
+    },
+  );
+  it.each(["ru", "uz", "en"] as const)(
+    "can reopen a saved review without sending after a lasting storage failure (%s)",
+    async (lang) => {
+      const ctx = amountCtx(lang);
+      h.nextMessageId.current = 620;
+      h.reviewBindingFailures.remaining = 10;
+      await runStep(ctx, "12 500");
+      expect(ctx.session.scenario).toBe("report_review");
+      expect(ctx.session.scenarioData.reportCallbackBinding).toBeUndefined();
+      expect(sentTexts().at(-1)).toContain("+");
+      ctx.messageId = 620;
+      await handleReportDecision(ctx, "report_cancel");
+      expect(h.resetCalls).toHaveLength(0);
+      h.reviewBindingFailures.remaining = 0;
+      await runStep(ctx, "+");
+      expect(sentTexts().at(-1)).toContain("Local QA report");
+      expect(sentKeyboardData()).toEqual(["report_send", "report_cancel"]);
+      await handleReportDecision(ctx, "report_send"); // original unbound button stays inert
+      expect(h.submitCalls).toHaveLength(0);
+      ctx.messageId = ctx.session.scenarioData.reportCallbackBinding?.messageId;
+      await handleReportDecision(ctx, "report_send");
+      expect(h.submitCalls.map((c) => c.data.amountLostUzs)).toEqual([12500]);
+    },
+  );
+});
+
 describe("/report — callback prompt integrity", () => {
+  it.each(["ru", "uz", "en"] as const)(
+    "cancels only the current first prompt; sends no report (%s)",
+    async (lang) => {
+      const ctx = makeCtx({ lang });
+      h.nextMessageId.current = 702;
+      await startReport(ctx);
+      applyPatch(ctx, h.saveCalls.at(-1)!.patch);
+      expect(sentTexts().at(-1)).toContain("*" + bt("btn_quick_report", lang) + "*");
+      expect(sentKeyboardData()).toEqual(["report_no_value", "report_cancel"]);
+      const before = h.saveCalls.length;
+      ctx.messageId = 701;
+      await handleReportDecision(ctx, "report_cancel");
+      ctx.messageId = 702;
+      await handleReportDecision(ctx, "report_send");
+      expect(h.saveCalls).toHaveLength(before);
+      await handleReportDecision(ctx, "report_cancel");
+      expect(h.saveCalls.at(-1)?.patch).toMatchObject({ scenario: "none", scenarioData: {} });
+      expect(sentTexts().at(-1)).toContain(bt("report_cancelled", lang));
+      expect(sentKeyboardData()).toContain("menu:main");
+      expect(h.submitCalls).toHaveLength(0);
+    },
+  );
+  it("fails closed when the review decision cannot consume its current binding", async () => {
+    const ctx = makeCtx({
+      scenario: "report_amount",
+      scenarioData: { noValue: true, description: "QA description" },
+    });
+    h.nextMessageId.current = 810;
+    await runStep(ctx, "нет");
+    ctx.messageId = 810;
+    h.saveResult.current = { ok: false, reason: "storage" };
+    await handleReportDecision(ctx, "report_send");
+    await handleReportDecision(ctx, "report_cancel");
+    expect(h.submitCalls).toHaveLength(0);
+    expect(h.resetCalls).toHaveLength(0);
+    expect(sentTexts()).not.toContain(bt("report_cancelled", "ru"));
+  });
+
+  it("never includes complete identifiers in the displayed review", async () => {
+    h.nextMessageId.current = 811;
+    const ctx = makeCtx({
+      scenario: "report_amount",
+      scenarioData: {
+        target: expectedTarget("+998900000000"),
+        description:
+          "Email victim@example.com at https://evil.example/reset?token=abcd or @PrivateContact",
+      },
+    });
+    await runStep(ctx, "нет");
+    expect(sentKeyboardData()).toContain("report_send");
+    expect(sentTexts().at(-1)).not.toMatch(
+      /victim@example|evil\.example|PrivateContact|998900000000/,
+    );
+  });
   it("binds the current no-value button to the exact prompt and accepts that callback", async () => {
     h.nextMessageId.current = 700;
     const ctx = makeCtx({ scenario: "none" });
@@ -691,16 +887,15 @@ describe("/report — callback prompt integrity", () => {
       },
     });
 
-    await handleScenarioStep("-", ctx);
+    await reviewThenSend(ctx, "-");
 
     expect(h.submitCalls).toHaveLength(1);
-    expect(h.saveCalls).toHaveLength(2);
-    expect(h.saveCalls[1].patch).toMatchObject({
+    expect(h.saveCalls.at(-1)?.patch).toMatchObject({
       scenario: "report_amount",
       scenarioStep: 4,
       scenarioData: {
         reportCallbackBinding: {
-          messageId: 720,
+          messageId: 721,
           action: REPORT_RETRY_CALLBACK,
           scenario: "report_amount",
         },
@@ -1018,13 +1213,13 @@ describe("/report — submit failure handling (R6.8, R15.5)", () => {
       scenarioStep: 4,
       scenarioData: { value: "+998900000000", description: "Достаточно длинное описание" },
     });
-    await handleScenarioStep("-", ctx); // skip amount → finalize
+    await reviewThenSend(ctx, "-");
 
     expect(h.submitCalls).toHaveLength(1);
     expect(sentTexts()).toContain(bt("report_error", "ru"));
     expect(sentTexts()).not.toContain(bt("report_confirm", "ru"));
     expect(sentKeyboardData()).toContain(REPORT_RETRY_CALLBACK);
-    expect(h.saveCalls).toEqual([
+    expect(h.saveCalls.slice(-2, -1)).toEqual([
       {
         userId: USER_ID,
         patch: {
@@ -1051,14 +1246,14 @@ describe("/report — submit failure handling (R6.8, R15.5)", () => {
       scenarioData: { value: "+998900000000", description: "Достаточно длинное описание" },
     });
 
-    await expect(handleScenarioStep("-", ctx)).resolves.toBeUndefined();
+    await expect(reviewThenSend(ctx, "-")).resolves.toBeUndefined();
     expect(h.submitCalls).toHaveLength(1);
     expect(sentTexts()).toContain(bt("report_error", "ru"));
     expect(sentKeyboardData()).toContain(REPORT_RETRY_CALLBACK);
-    expect(h.saveCalls).toHaveLength(1);
-    expect(h.saveCalls[0].patch.scenario).toBe("report_amount");
-    expect(JSON.stringify(h.saveCalls[0].patch.scenarioData)).not.toContain("+998900000000");
-    expect(h.saveCalls[0].patch.scenarioData?.target).toEqual(expectedTarget("+998900000000"));
+    const retryDraft = h.saveCalls.at(-1)?.patch;
+    expect(retryDraft?.scenario).toBe("report_amount");
+    expect(JSON.stringify(retryDraft?.scenarioData)).not.toContain("+998900000000");
+    expect(retryDraft?.scenarioData?.target).toEqual(expectedTarget("+998900000000"));
     expect(h.resetCalls).toEqual([]);
   });
 
@@ -1161,7 +1356,7 @@ describe("/report — validation keeps the step in place (R6.5, R6.6)", () => {
     const ctx = makeCtx({ scenario: "report_value", scenarioStep: 0, scenarioData: {} });
     await handleScenarioStep("   ", ctx);
 
-    expect(sentTexts()).toContain(bt("report_ask_value", "ru"));
+    expect(sentTexts().at(-1)).toContain(bt("report_ask_value", "ru"));
     expect(h.saveCalls).toHaveLength(0);
     expect(ctx.session.scenario).toBe("report_value");
   });

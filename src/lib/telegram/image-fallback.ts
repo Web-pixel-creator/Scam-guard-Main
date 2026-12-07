@@ -75,7 +75,7 @@ export function buildImageTriageKeyboard(lang: Lang): InlineKeyboard {
     [{ text: bt("btn_media_tips", lang), callback_data: CB.mediaTips }],
     [
       { text: bt("btn_check_another", lang), callback_data: CB.checkAnother },
-      { text: bt("btn_emergency", lang), callback_data: CB.emergency },
+      { text: bt("btn_emergency", lang), callback_data: CB.emergency, style: "danger" },
     ],
   ];
 }
@@ -86,7 +86,7 @@ export function buildImageTriageFollowUpKeyboard(lang: Lang): InlineKeyboard {
       { text: bt("btn_check_another", lang), callback_data: CB.checkAnother },
       { text: bt("btn_media_tips", lang), callback_data: CB.mediaTips },
     ],
-    [{ text: bt("btn_emergency", lang), callback_data: CB.emergency }],
+    [{ text: bt("btn_emergency", lang), callback_data: CB.emergency, style: "danger" }],
   ];
 }
 

@@ -130,6 +130,21 @@ describe("telegram Voice-out / TTS", () => {
     expect(buildPanicVoiceOutText(2, "ru")).not.toContain("Национальный банк");
   });
 
+  it.each([
+    ["ru", "Сейчас позвоните в свой банк", "на обороте карты", "Скажите:"],
+    ["uz", "Hozir o‘z bankingizga", "kartaning orqa tomonida", "Shunday deng:"],
+    ["en", "Call your own bank now", "back of your card", "Say:"],
+  ] as const)(
+    "has the same bank-first spoken step in %s if no recording is available",
+    (lang, call, source, script) => {
+      const text = buildPanicVoiceOutText(1, lang);
+      expect(text.startsWith(call)).toBe(true);
+      expect(text).toContain(source);
+      expect(text).toContain(script);
+      expect(text).not.toMatch(/Telegram|HUMO|UZCARD|102/iu);
+    },
+  );
+
   it("builds contextual Guardian voice guidance from safe metadata only", () => {
     const text = buildGuardianVoiceOutText(
       {
@@ -183,6 +198,60 @@ describe("telegram Voice-out / TTS", () => {
     expect(text).not.toMatch(/замороз|оспор|уже перев/iu);
   });
 
+  it.each([
+    ["ru", /не платите/iu],
+    ["uz", /to.lamang/iu],
+    ["en", /don.t pay/iu],
+  ] as const)(
+    "field audit: a payment request alone does not prove a transfer in audio (%s)",
+    (lang, expected) => {
+      const text = buildGuardianVoiceOutText(
+        {
+          level: "high_risk",
+          type: "payment",
+          reasons: ["fake_delivery_payment"],
+          at: "2026-08-23T12:00:00.000Z",
+        },
+        lang,
+      );
+      expect(text).toMatch(expected);
+    },
+  );
+
+  it.each([
+    ["ru", /не вводите данные карты/iu, /завершите разговор/iu],
+    ["uz", /karta ma’lumotlarini/iu, /suhbatni tugating/iu],
+    ["en", /don’t enter card details/iu, /end the conversation/iu],
+  ] as const)(
+    "BOT-06: SMS asking for government payout card + code never invents a phone call in audio (%s)",
+    (lang, expected, forbidden) => {
+      const text = buildGuardianVoiceOutText(
+        {
+          level: "high_risk",
+          type: "text",
+          reasons: ["asks_for_card_cvv", "asks_for_sms_code", "oneid_government_phishing"],
+          at: "2026-12-06T12:00:00.000Z",
+        },
+        lang,
+      );
+      expect(text).toMatch(expected);
+      expect(text).not.toMatch(forbidden);
+    },
+  );
+
+  it("BOT-06: keeps 'end the conversation' in audio when an active-call signal is present", () => {
+    const text = buildGuardianVoiceOutText(
+      {
+        level: "high_risk",
+        type: "text",
+        reasons: ["asks_for_sms_code", "asks_not_to_hang_up"],
+        at: "2026-12-06T12:00:00.000Z",
+      },
+      "ru",
+    );
+    expect(text).toContain("Завершите разговор");
+  });
+
   it("sends prerecorded panic audio before TTS budget or provider calls", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "voice-out-"));
     try {
@@ -219,6 +288,21 @@ describe("telegram Voice-out / TTS", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+  it("does not play the superseded bank code recording or buy a replacement", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await sendVoiceOutResponse({
+      chatId: 4442,
+      userId: 4442,
+      lang: "ru",
+      text: buildPanicVoiceOutText(1, "ru"),
+      prerecorded: { kind: "panic", panicId: 1 },
+    });
+    expect(hoisted.sentAudio).toHaveLength(0);
+    expect(checkSharedRateLimit).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(hoisted.sentMessages).toHaveLength(1);
   });
 
   it("prefers prerecorded OGG panic audio over WAV fallback", async () => {
