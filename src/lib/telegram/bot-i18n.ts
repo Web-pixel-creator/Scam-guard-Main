@@ -937,9 +937,9 @@ export const bot_dict: BotDict = {
     en: "Could not unpin the card. You can unpin it manually from the top bar.",
   },
   family_btn_codeword: {
-    ru: "Семейное кодовое слово",
-    uz: "Oilaviy maxfiy so'z",
-    en: "Family code word",
+    ru: "Памятка: кодовое слово",
+    uz: "Eslatma: maxfiy so'z",
+    en: "Guide: family code word",
   },
   family_btn_revoke: {
     ru: "Отключить связь",
@@ -947,9 +947,9 @@ export const bot_dict: BotDict = {
     en: "Disable link",
   },
   family_btn_guardian_auto_enable: {
-    ru: "Авто-сигнал при опасной проверке",
-    uz: "Xavfli tekshiruvda avto-signal",
-    en: "Auto-alert on high-risk checks",
+    ru: "Авто-сигнал при опасности",
+    uz: "Xavf bo'lganda avto-signal",
+    en: "Auto-alert on high risk",
   },
   family_btn_guardian_auto_disable: {
     ru: "Только когда я позову сам",
@@ -957,9 +957,9 @@ export const bot_dict: BotDict = {
     en: "Only when I ask for help",
   },
   family_btn_trusted_auto_enable: {
-    ru: "Авто-сигнал при опасной проверке",
-    uz: "Xavfli tekshiruvda avto-signal",
-    en: "Auto-alert on high-risk checks",
+    ru: "Авто-сигнал при опасности",
+    uz: "Xavf bo'lganda avto-signal",
+    en: "Auto-alert on high risk",
   },
   family_btn_trusted_auto_disable: {
     ru: "Только когда близкий позовёт сам",
@@ -997,9 +997,9 @@ export const bot_dict: BotDict = {
     en: "Trusted helper connected\n\nIf you need help, notify your trusted person. They will get a short message asking them to contact you.",
   },
   family_privacy_note: {
-    ru: "Текст проверок, коды и скриншоты остаются в этом чате. Авто-сигналы (автоматическая просьба позвонить при проверке с высоким риском обмана) включаются только с согласия вас обоих.",
-    uz: "Tekshiruv matni, kodlar va skrinshotlar yaqin kishingizga yuborilmaydi. Avto-signallar (yuqori firibgarlik xavfi chiqqanda qo'ng'iroq qilish haqida avtomatik xabar) faqat ikkalangiz rozi bo'lsangiz yoqiladi.",
-    en: "Your helper never receives the text you check, codes, or screenshots. Automatic alerts (an automatic request to call when a check shows high scam risk) require consent from both of you.",
+    ru: "Текст проверок, коды и скриншоты остаются в этом чате. Авто-сигналы (автоматическая просьба позвонить при опасной проверке или срочной ситуации) включаются только с согласия вас обоих.",
+    uz: "Tekshiruv matni, kodlar va skrinshotlar yaqin kishingizga yuborilmaydi. Avto-signallar (xavfli tekshiruv yoki shoshilinch holatda qo'ng'iroq qilish haqida avtomatik xabar) faqat ikkalangiz rozi bo'lsangiz yoqiladi.",
+    en: "Your helper never receives the text you check, codes, or screenshots. Automatic alerts (an automatic request to call on a high-risk check or urgent situation) require consent from both of you.",
   },
   family_codeword_guide: {
     ru: "Семейное кодовое слово\n\nЗащита от звонков и голосовых, где мошенник говорит голосом вашего близкого.\n\nКак договориться:\n1. Выберите короткую фразу, которую нельзя угадать из соцсетей.\n2. Обсудите её лично или по сохранённому номеру.\n3. Не пишите кодовое слово в бот, чат, заметки или SMS.\n4. Если просят деньги или код — завершите разговор, перезвоните по сохранённому номеру и спросите кодовое слово или личный вопрос.\n\nЕсли человек злится, торопит или запрещает перезванивать — это явный признак обмана. Не отправляйте деньги и коды, пока сами не убедитесь, что это ваш близкий.",
@@ -1022,14 +1022,14 @@ export const bot_dict: BotDict = {
     en: "Family Shield can be set up only in a private chat with the bot, so the invite is not exposed in a group. Open the bot privately and tap /family.",
   },
   family_accept_ok: {
-    ru: "Вы стали доверенным контактом Ishonch Guard\n\nСейчас включены только сигналы по кнопке близкого — бот напишет вам, когда он сам нажмёт «Позвать близкого».\n\nАвтоматические сигналы выключены. Если вы оба разрешите их отдельно, бот сможет сам прислать вам просьбу позвонить близкому, когда тот проверит опасное сообщение с высоким риском обмана — даже если он не нажал кнопку.\n\nТекст проверок, личные данные, коды, ссылки, номера и скриншоты никогда не пересылаются.",
-    uz: "Siz Ishonch Guard ishonchli kontakti bo'ldingiz\n\nHozir faqat yaqin inson tugmani bosganda signal keladi — u «Yaqinni chaqirish»ni bossa, bot sizga yozadi.\n\nAvtomatik signallar o'chirilgan. Ikkalangiz alohida ruxsat bersangiz, yaqiningiz botda yuqori firibgarlik xavfi bor xabarni tekshirganda bot sizga o'zi qo'ng'iroq qilishni so'rab yozadi — u tugmani bosmasa ham.\n\nTekshiruv matni, shaxsiy ma'lumotlar, kodlar, havolalar, raqamlar va skrinshotlar hech qachon yuborilmaydi.",
-    en: "You are now an Ishonch Guard trusted contact\n\nOnly alerts requested with your trusted person's button are enabled now — the bot messages you when they tap “Notify trusted person”.\n\nAutomatic high-risk alerts are off. If both of you allow them separately, the bot can automatically ask you to call when they check a high-risk scam message — even if they did not tap the button.\n\nChecked text, personal data, codes, links, phone numbers, and screenshots are never forwarded.",
+    ru: "Вы стали доверенным контактом Ishonch Guard\n\nСейчас включены только сигналы по кнопке близкого — бот напишет вам, когда он сам нажмёт «Позвать близкого».\n\nАвтоматические сигналы выключены. Если вы оба разрешите их отдельно, бот сможет сам прислать вам просьбу позвонить близкому при проверке с высоким риском обмана или срочной финансовой ситуации (код, карта, перевод, подозрительный звонок) — даже если он не нажал кнопку.\n\nТекст проверок, личные данные, коды, ссылки, номера и скриншоты никогда не пересылаются.",
+    uz: "Siz Ishonch Guard ishonchli kontakti bo'ldingiz\n\nHozir faqat yaqin inson tugmani bosganda signal keladi — u «Yaqinni chaqirish»ni bossa, bot sizga yozadi.\n\nAvtomatik signallar o'chirilgan. Ikkalangiz alohida ruxsat bersangiz, yaqiningiz yuqori firibgarlik xavfi bor xabarni tekshirganda yoki shoshilinch moliyaviy holatda (kod, karta, o'tkazma, shubhali qo'ng'iroq) bot sizga o'zi qo'ng'iroq qilishni so'rab yozadi — u tugmani bosmasa ham.\n\nTekshiruv matni, shaxsiy ma'lumotlar, kodlar, havolalar, raqamlar va skrinshotlar hech qachon yuborilmaydi.",
+    en: "You are now an Ishonch Guard trusted contact\n\nOnly alerts requested with your trusted person's button are enabled now — the bot messages you when they tap “Notify trusted person”.\n\nAutomatic high-risk alerts are off. If both of you allow them separately, the bot can automatically ask you to call on a high-risk check or urgent financial situation (code, card, transfer, suspicious call) — even if they did not tap the button.\n\nChecked text, personal data, codes, links, phone numbers, and screenshots are never forwarded.",
   },
   family_guardian_linked: {
-    ru: "Близкий подключён\n\nТеперь в срочной ситуации вы сможете позвать его одной кнопкой «Позвать близкого».\n\nАвтоматические сигналы при опасной проверке пока выключены — они включатся только после отдельного согласия вас обоих.",
-    uz: "Yaqin inson ulandi\n\nEndi shoshilinch holatda uni «Yaqinni chaqirish» tugmasi bilan darhol chaqira olasiz.\n\nXavfli tekshiruvda avtomatik signallar hozircha o'chirilgan — ular faqat ikkalangiz alohida rozilik berganingizdan keyin yoqiladi.",
-    en: "Trusted person connected\n\nIn an emergency, you can now notify them with one tap using “Notify trusted person”.\n\nAutomatic alerts on high-risk checks are still off — they activate only after both of you consent separately.",
+    ru: "Близкий подключён\n\nТеперь в срочной ситуации вы сможете позвать его одной кнопкой «Позвать близкого».\n\nАвтоматические сигналы при опасной проверке или срочной ситуации пока выключены — они включатся только после отдельного согласия вас обоих.",
+    uz: "Yaqin inson ulandi\n\nEndi shoshilinch holatda uni «Yaqinni chaqirish» tugmasi bilan darhol chaqira olasiz.\n\nXavfli tekshiruv yoki shoshilinch holatda avtomatik signallar hozircha o'chirilgan — ular faqat ikkalangiz alohida rozilik berganingizdan keyin yoqiladi.",
+    en: "Trusted person connected\n\nIn an emergency, you can now notify them with one tap using “Notify trusted person”.\n\nAutomatic alerts on high-risk checks or urgent situations are still off — they activate only after both of you consent separately.",
   },
   family_accept_invalid: {
     ru: "Ссылка приглашения недействительна или уже использована. Попросите создать новое приглашение через /family.",
@@ -1087,9 +1087,9 @@ export const bot_dict: BotDict = {
     en: "Your consent is saved. Automatic alerts are not active yet: your trusted person must also allow them separately. Their one-tap alerts already work.",
   },
   family_auto_on: {
-    ru: "🔔 Автоматические сигналы включены по согласию вас обоих. При результате высокого риска близкому придёт только короткая просьба помочь — без текста проверки, кодов, ссылок, номеров и скриншотов.",
-    uz: "🔔 Avtomatik signallar ikkalangizning roziligingiz bilan yoqildi. Yuqori xavf natijasida yaqin insonga faqat qisqa yordam so'rovi boradi — tekshiruv matni, kodlar, havolalar, raqamlar va skrinshotlarsiz.",
-    en: "🔔 Automatic alerts are on with consent from both of you. A high-risk result sends only a short request for help — never checked text, codes, links, numbers, or screenshots.",
+    ru: "Автоматические сигналы включены по согласию вас обоих. При результате высокого риска или срочной финансовой ситуации (код, карта, перевод, подозрительный звонок) близкому придёт только короткая просьба помочь — без текста проверки, кодов, ссылок, номеров и скриншотов.",
+    uz: "Avtomatik signallar ikkalangizning roziligingiz bilan yoqildi. Yuqori xavf natijasida yoki shoshilinch moliyaviy holatda (kod, karta, o'tkazma, shubhali qo'ng'iroq) yaqin insonga faqat qisqa yordam so'rovi boradi — tekshiruv matni, kodlar, havolalar, raqamlar va skrinshotlarsiz.",
+    en: "Automatic alerts are on with consent from both of you. On a high-risk result or urgent financial situation (code, card, transfer, suspicious call), your trusted person receives only a short request for help — never checked text, codes, links, numbers, or screenshots.",
   },
   family_auto_off: {
     ru: "Автоматические сигналы выключены. Кнопка «Позвать близкого» продолжает работать. Включить авто-сигналы снова можно только с отдельного согласия вас обоих.",

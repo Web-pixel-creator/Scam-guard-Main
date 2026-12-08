@@ -42,6 +42,37 @@ import {
   type CodeAnswer,
 } from "./code-clarification";
 import { newCheckRow } from "./new-check-button";
+import { notifyTrustedContact } from "./family-shield.server";
+
+const PROACTIVE_TRUSTED_NOTIFY_COOLDOWN_MS = 30 * 60 * 1000;
+// Only acute financial, account-takeover, and live-call emergencies trigger
+// automatic Family Shield alerts (when both sides explicitly opted in).
+// Blackmail, publication threats, romance, minor-safety (7..10, BOT-02), and
+// educational playbooks (11..15) stay strictly manual-tap only.
+const AUTO_NOTIFY_PANIC_IDS = new Set<PanicScenarioId>([1, 2, 3, 4, 5, 6]);
+
+export async function maybeAutoNotifyTrustedContactForPanic(
+  ctx: HandlerCtx,
+  panicId: PanicScenarioId,
+): Promise<void> {
+  if (ctx.chatType !== "private" || !AUTO_NOTIFY_PANIC_IDS.has(panicId)) return;
+  const result = await notifyTrustedContact({
+    guardianTelegramUserId: ctx.userId,
+    lang: ctx.session.lang,
+    guardianDisplayName: ctx.displayName,
+    cooldownMs: PROACTIVE_TRUSTED_NOTIFY_COOLDOWN_MS,
+    mode: "automatic",
+  });
+  if (
+    result.ok ||
+    result.reason === "not_linked" ||
+    result.reason === "auto_alerts_disabled" ||
+    result.reason === "cooldown"
+  ) {
+    return;
+  }
+  console.error("family shield proactive panic notify failed", result.reason);
+}
 export function recentActions(ctx: HandlerCtx): IncidentAction[] {
   const s = ctx.session.scenarioData,
     age = Date.now() - Date.parse(s.lastPanicAt ?? "");
@@ -177,7 +208,10 @@ export async function sendPanicRoute(
     scenarioStep: 0,
     scenarioData: withSessionChatScope(nextScenarioData, ctx.chatId, ctx.chatType),
   });
-  await renderIncident(ctx, panicId, actions, liveCallContext);
+  const delivery = await renderIncident(ctx, panicId, actions, liveCallContext);
+  if (delivery?.ok !== false) {
+    await maybeAutoNotifyTrustedContactForPanic(ctx, panicId);
+  }
 }
 function incidentCard(
   ctx: HandlerCtx,

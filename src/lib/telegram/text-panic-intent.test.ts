@@ -275,4 +275,33 @@ describe("pure Telegram text panic intent", () => {
       expect(classifyTextPanicIntent(text)).toBe(expected);
     },
   );
+
+  it.each([
+    "Мне пишут что бы я передал кож из смс",
+    "Мне пишут, чтобы я передал код из смс",
+    "Просят чтобы я перевёл деньги на карту",
+    "Требуют, что бы я ввёл данные карты",
+    "Сказали, чтобы я установил приложение",
+    "Говорят что бы я отправил 4 цифры из смс",
+    "mne pishut chto by ya peredal kod iz sms",
+  ])(
+    "does not treat Russian subjunctive requests (чтобы/что бы) as completed panic: %s",
+    (text) => {
+      expect(classifyTextPanicIntent(text)).toBeNull();
+    },
+  );
+
+  it.each<[string, number]>([
+    ["Я передал код из смс, чтобы отменить перевод", 1],
+    ["Я перевёл деньги, чтобы разблокировать счёт", 3],
+    ["Чтобы получить приз, я ввёл данные карты", 4],
+    ["Мне пишут, чтобы я передал код из смс, но я уже передал код", 1],
+    ["Мне сейчас звонят из банка и просят, чтобы я передал код из смс", 6],
+    ["я передал кож из смс", 1],
+  ])(
+    "preserves completed panic or live-call routing outside Russian subjunctive clauses: %s",
+    (text, expected) => {
+      expect(classifyTextPanicIntent(text)).toBe(expected);
+    },
+  );
 });

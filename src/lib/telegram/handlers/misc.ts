@@ -47,6 +47,7 @@ import {
   answerCodeQuestion,
   showCodeBankGuide,
   closeCall,
+  maybeAutoNotifyTrustedContactForPanic,
   showCurrentIncident,
   sendPanicRoute,
   recentActions,
@@ -1385,19 +1386,21 @@ export async function handleCallback(
     await rememberPanicContext(ctx, panicId);
     // Scenario 6 ("on a call") → show interactive live-call copilot with buttons
     if (panicId === 6) {
-      await sendMessage({
+      const delivery = await sendMessage({
         chatId: ctx.chatId,
         text: formatLiveCallActiveCard(lang),
         keyboard: buildLiveCallActiveKeyboard(lang),
       });
+      if (delivery?.ok !== false) await maybeAutoNotifyTrustedContactForPanic(ctx, panicId);
       return;
     }
     // Send scenario text as a NEW message (not edit) to preserve the menu for further interaction.
-    await sendMessage({
+    const delivery = await sendMessage({
       chatId: ctx.chatId,
       text: formatPanicScenarioCard(panicId, lang),
       keyboard: buildEmergencyFollowUpKeyboard(lang, panicId),
     });
+    if (delivery?.ok !== false) await maybeAutoNotifyTrustedContactForPanic(ctx, panicId);
     return;
   }
 

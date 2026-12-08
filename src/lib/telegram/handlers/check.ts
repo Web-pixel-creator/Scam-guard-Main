@@ -117,6 +117,7 @@ import {
   classifyVictimIntent,
   classifyVictimContextualFollowUp,
   classifyVictimContextualPanicIntent,
+  type VictimIntentKind,
   type VictimIntentMatch,
 } from "@/lib/telegram/victim-intent";
 import { notifyTrustedContact } from "@/lib/telegram/family-shield.server";
@@ -171,6 +172,15 @@ const MAX_VOICE_DURATION_SEC = 60;
 const VOICE_STT_DAILY_LIMIT = 5;
 const VOICE_STT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PROACTIVE_TRUSTED_NOTIFY_COOLDOWN_MS = 30 * 60 * 1000;
+// Active financial/account scam requests routed directly to victim guidance
+// instead of `runCheck` still qualify for bilateral opt-in automatic alerts.
+// Personal-data disclosures, blackmail/threats, and general questions stay excluded.
+const AUTO_NOTIFY_VICTIM_INTENTS = new Set<VictimIntentKind>([
+  "code_request",
+  "card_request",
+  "transfer_request",
+  "apk_request",
+]);
 const EMBEDDED_PHONE_CANDIDATE_RE = /\+?\d[\d\s().-]{6,18}\d/gu;
 const EMBEDDED_VERIFIED_SHORT_CODE_RE = /(?<!\d)(?:1344|1340|1296|1290|1257)(?!\d)/gu;
 const EMBEDDED_CHECK_URL_RE =
@@ -674,6 +684,9 @@ async function sendVictimIntentGuidance(
   if (!delivery?.ok) return;
 
   await rememberVictimGuidance(ctx, match, preserveEmergencyContext);
+  if (AUTO_NOTIFY_VICTIM_INTENTS.has(match.kind)) {
+    await maybeAutoNotifyTrustedContact(ctx);
+  }
 }
 
 function handleIncidentDialogue(text: string, ctx: HandlerCtx): Promise<boolean> {
@@ -981,11 +994,8 @@ function isLowSignalVoiceTranscript(transcript: string): boolean {
   return meaningfulWords.length < VOICE_LOW_SIGNAL_MIN_MEANINGFUL_WORDS;
 }
 
-async function maybeAutoNotifyTrustedContact(
-  ctx: HandlerCtx,
-  guardian: ReturnType<typeof buildGuardianAngelSnapshot>,
-): Promise<void> {
-  if (!guardian || ctx.chatType !== "private") return;
+async function maybeAutoNotifyTrustedContact(ctx: HandlerCtx): Promise<void> {
+  if (ctx.chatType !== "private") return;
 
   const result = await notifyTrustedContact({
     guardianTelegramUserId: ctx.userId,
@@ -1175,7 +1185,9 @@ async function sendCheckResult(ctx: HandlerCtx, result: RunCheckResult): Promise
     );
   }
 
-  await maybeAutoNotifyTrustedContact(ctx, guardian);
+  if (guardian) {
+    await maybeAutoNotifyTrustedContact(ctx);
+  }
 }
 
 function addImageMediaContextToExplanation(

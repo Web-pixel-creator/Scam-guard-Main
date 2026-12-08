@@ -1909,4 +1909,29 @@ describe("new real-world scam wave routing", () => {
     });
     expect(kb[0]?.[0]?.style).toBe("danger");
   });
+
+  it("classifies Russian subjunctive scam requests and bounded SMS typo 'кож из смс'", () => {
+    expect(classifyVictimIntent("Мне пишут что бы я передал кож из смс")).toEqual({
+      kind: "code_request",
+      askedContext: "code",
+    });
+    expect(classifyVictimIntent("Мне пишут, чтобы я передал код из смс")).toEqual({
+      kind: "code_request",
+      askedContext: "code",
+    });
+    expect(classifyVictimIntent("Мне пишут что бы я перевёл деньги на карту")).toEqual({
+      kind: "transfer_request",
+      askedContext: "transfer",
+    });
+    expect(classifyVictimIntent("Мне написали, чтобы я ввёл данные карты")).toEqual({
+      kind: "card_request",
+      askedContext: "card",
+    });
+    expect(classifyVictimIntent("Мне пишут, чтобы я установил приложение")).toEqual({
+      kind: "apk_request",
+      askedContext: "apk",
+    });
+    // Bounded typo guard must not touch ordinary words like "кож" outside SMS context.
+    expect(classifyVictimIntent("Продажа кож и меха в Ташкенте")).toBeNull();
+  });
 });
