@@ -41,6 +41,10 @@ import { bt } from "@/lib/telegram/bot-i18n";
 import { neutralLinkReply } from "@/lib/telegram/neutral-link-dialogue";
 import { currentLinkChoice, linkAdvice } from "../link-choice";
 import { answerJobQuestion, reopenJobQuestion } from "../job-offer-question.server";
+import {
+  answerMeetingMoneyQuestion,
+  reopenMeetingMoneyQuestion,
+} from "../meeting-money-question.server";
 import { newCheckRow } from "../new-check-button";
 import {
   answerInstaller,
@@ -776,6 +780,27 @@ export async function handleCallback(
   if (data === "job:only" || data === "job:fee" || data === "job:paid") {
     const answer = data === "job:only" ? "only" : data === "job:paid" ? "paid" : "fee";
     if (!(await answerJobQuestion(ctx, answer, true))) {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(buildExpiredQuestionButtonText(lang)),
+        keyboard: [newCheckRow(lang)],
+      });
+    }
+    return;
+  }
+  if (data === "mm:back") {
+    if (!(await reopenMeetingMoneyQuestion(ctx))) {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(buildExpiredQuestionButtonText(lang)),
+        keyboard: [newCheckRow(lang)],
+      });
+    }
+    return;
+  }
+  if (data === "mm:ask" || data === "mm:expenses" || data === "mm:sent") {
+    const answer = data === "mm:ask" ? "ask" : data === "mm:sent" ? "sent" : "expenses";
+    if (!(await answerMeetingMoneyQuestion(ctx, answer, true))) {
       await sendMessage({
         chatId: ctx.chatId,
         text: escapeMarkdownV2(buildExpiredQuestionButtonText(lang)),

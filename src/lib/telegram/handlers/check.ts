@@ -156,6 +156,11 @@ import {
 import { buyerPaymentQrAdvice } from "../buyer-payment-qr";
 import { classifyJobOfferPrompt, jobAnswerFromText } from "../job-offer-dialogue";
 import { answerJobQuestion, openJobQuestion } from "../job-offer-question.server";
+import { classifyMeetingMoneyPrompt, meetingMoneyAnswerFromText } from "../meeting-money-dialogue";
+import {
+  answerMeetingMoneyQuestion,
+  openMeetingMoneyQuestion,
+} from "../meeting-money-question.server";
 import { currentLinkChoice, linkAdvice } from "../link-choice";
 import { isJustShared } from "../neutral-link-dialogue";
 
@@ -1356,6 +1361,14 @@ export async function handleCheck(
     const answer = jobAnswerFromText(trimmed);
     if (answer && (await answerJobQuestion(ctx, answer, false))) return;
   }
+  if (
+    ownTurn &&
+    !sensitiveSecret &&
+    ctx.session.scenarioData.lastVictimIntent?.meetingMoneyMessageId !== undefined
+  ) {
+    const answer = meetingMoneyAnswerFromText(trimmed);
+    if (answer && (await answerMeetingMoneyQuestion(ctx, answer, false))) return;
+  }
   if (ownTurn && !sensitiveSecret && (await handleIncidentDialogue(trimmed, ctx))) return;
   const completedPanicId = ownTurn ? classifyTextPanicIntent(trimmed) : null;
   if (
@@ -1521,6 +1534,23 @@ export async function handleCheck(
     classifyJobOfferPrompt(trimmed)
   ) {
     await openJobQuestion(ctx);
+    return;
+  }
+
+  if (
+    ownTurn &&
+    !ctx.foreignDraft &&
+    !ctx.replyToOwnBotMessage &&
+    !ctx.replyToMessageId &&
+    ctx.session.scenario === "none" &&
+    !questionedPhone &&
+    (!directVictimIntent ||
+      directVictimIntent.kind === "romance_money" ||
+      directVictimIntent.kind === "transfer_request" ||
+      directVictimIntent.kind === "general_scam_concern") &&
+    classifyMeetingMoneyPrompt(trimmed)
+  ) {
+    await openMeetingMoneyQuestion(ctx);
     return;
   }
 

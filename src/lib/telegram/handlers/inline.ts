@@ -11,7 +11,7 @@ import { evaluateText, type RiskLevel } from "@/lib/risk/rules";
 import { redactSensitiveSecrets, type SensitiveSecretClass } from "@/lib/risk/sensitive-text";
 import { findVerifiedContact } from "@/lib/risk/verified-contacts";
 import { uzbekLatinMatchingVariant } from "@/lib/risk/uz-cyrillic-translit";
-import { filterAdvice } from "@/lib/telegram/advice-filter";
+import { filterAdvice, hasActiveCallContext } from "@/lib/telegram/advice-filter";
 import {
   answerInlineQuery,
   escapeMarkdownV2,
@@ -2076,7 +2076,9 @@ function inlineSafeAction(result: RunCheckResult, lang: Lang, copy: Copy): strin
   const reasons = collectResultReasonCodesForPresentation(result);
   const primaryReason = presentInlineReason(reasons, lang)?.reason;
   const reasonBoundAction = primaryReason
-    ? filterAdvice(result.level, [primaryReason], lang)[0]
+    ? filterAdvice(result.level, [primaryReason], lang, {
+        activeCall: hasActiveCallContext(result.display),
+      })[0]
     : undefined;
   return ensureSentenceEnding(reasonBoundAction ?? copy.levels[result.level].step);
 }
