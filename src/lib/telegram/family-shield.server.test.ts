@@ -332,9 +332,9 @@ describe("Family Shield v1", () => {
   });
 
   it.each([
-    ["ru", "Семейное кодовое слово", "Как договориться"],
-    ["uz", "Oilaviy maxfiy so'z", "Qanday kelishish kerak"],
-    ["en", "Family code word", "How to agree on it"],
+    ["ru", "Памятка: кодовое слово", "Как договориться"],
+    ["uz", "Eslatma: maxfiy so'z", "Qanday kelishish kerak"],
+    ["en", "Guide: family code word", "How to agree on it"],
   ] as const)(
     "renders modern blockquote Family Shield cards with plain wording (%s)",
     (lang, buttonLabel, stepsHeading) => {

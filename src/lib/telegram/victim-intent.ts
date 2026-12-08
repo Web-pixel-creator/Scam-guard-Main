@@ -446,7 +446,7 @@ function hasVictimFrame(text: string): boolean {
 }
 
 function hasAskVerb(text: string): boolean {
-  return /(?:просят|просит|попросил[аи]?|спрашива(?:ет|ют)|спросил[аи]?|сказал[аи]?|говорит|требу(?:ет|ют)|нужно|надо|хочет|хотят|asked|asks|asking|told|wants?|needs?|so['’]?ra|sorashyap|ayt|deyap|kerak)/iu.test(
+  return /(?:просят|просит|попросил[аи]?|спрашива(?:ет|ют)|спросил[аи]?|сказал[аи]?|говорит|требу(?:ет|ют)|нужно|надо|хочет|хотят|(?:пиш(?:ет|ут)|написал[аи]?|говорят|велел[аи]?|велят)\s*,?\s*(?:чтобы|что\s+бы)|asked|asks|asking|told|wants?|needs?|so['’]?ra|sorashyap|ayt|deyap|kerak)/iu.test(
     text,
   );
 }
@@ -2851,7 +2851,7 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   if (
     hasVictimRequestFrame(normalized) &&
     hasAskVerb(normalized) &&
-    !/(?:сделать\s+перевод|перевод|перевести|оплат|transfer|payment|pay\b|to['’]?lov|to['’]?la|o['’]?tkaz)/iu.test(
+    !/(?:сделать\s+перевод|перевод|перевести|перевел[аи]?|оплат|transfer|payment|pay\b|to['’]?lov|to['’]?la|o['’]?tkaz)/iu.test(
       normalized,
     ) &&
     /(?:последн.{0,20}цифр.{0,30}карт|карт[ауые]|фото\s+карт|номер\s+карты|реквизит|cvv|cvc|(?:pin|пин)(?=$|[\s,.;:!?]))/iu.test(
@@ -2916,7 +2916,7 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   if (
     hasVictimRequestFrame(normalized) &&
     hasAskVerb(normalized) &&
-    /(?:сделать\s+перевод|перевод\s+на\s+карт|перевести.{0,40}на\s+карт|transfer.{0,40}(?:card|account)|o['’]?tkaz.{0,40}karta)/iu.test(
+    /(?:сделать\s+перевод|перевод\s+на\s+карт|перев(?:ести|ел[аи]?).{0,40}на\s+карт|transfer.{0,40}(?:card|account)|o['’]?tkaz.{0,40}karta)/iu.test(
       normalized,
     )
   ) {
@@ -2927,7 +2927,7 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
     hasVictimRequestFrame(normalized) &&
     hasAskVerb(normalized) &&
     /(?:карт[ауые]|cvv|cvc|pin|пин|номер\s+карты|реквизит|card|karta|plastik)/iu.test(normalized) &&
-    !/(?:перев(?:ести|од).{0,50}(?:на\s+)?карт|(?:на\s+)?карт\p{L}{0,8}.{0,50}перев|kartaga.{0,60}(?:pul|o['’]?tkaz)|(?:pul|o['’]?tkaz).{0,60}kartaga|transfer.{0,50}(?:to\s+)?(?:a\s+)?card)/iu.test(
+    !/(?:перев(?:ести|ел[аи]?|од).{0,50}(?:на\s+)?карт|(?:на\s+)?карт\p{L}{0,8}.{0,50}перев|kartaga.{0,60}(?:pul|o['’]?tkaz)|(?:pul|o['’]?tkaz).{0,60}kartaga|transfer.{0,50}(?:to\s+)?(?:a\s+)?card)/iu.test(
       normalized,
     )
   ) {
@@ -2955,7 +2955,7 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   if (
     hasVictimRequestFrame(normalized) &&
     hasAskVerb(normalized) &&
-    /(?:перевод|перевести|деньг|оплат|платеж|комисс|transfer|money|pay|payment|(?<!\p{L})pul\p{L}{0,8}(?!\p{L})|to['’]?lov|o['’]?tkaz)/iu.test(
+    /(?:перевод|перевести|перевел[аи]?|деньг|оплат|платеж|комисс|transfer|money|pay|payment|(?<!\p{L})pul\p{L}{0,8}(?!\p{L})|to['’]?lov|o['’]?tkaz)/iu.test(
       normalized,
     )
   ) {

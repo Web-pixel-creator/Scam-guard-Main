@@ -181,33 +181,51 @@ const EN_WIRED_TRANSFER_DONE_RE =
 const EN_COMPLETED_TRANSFER_STATE_RE =
   /^(?:(?:the|my|our)\s+)?money\s+(?:has|have)\s+already\s+(?:gone|reached|arrived)\s+(?:to|in|with)\s+(?:them|him|her|their\s+account|his\s+account|her\s+account)(?!\s+(?:as\s+planned|for|because|to\s+pay))(?:[.!?,;:]|\s|$)/iu;
 
+// Russian subjunctive clauses ("чтобы / что бы я передал / перевёл / ввёл / установил")
+// use past-tense verb forms to express a requested or hypothetical action rather than a
+// completed incident. Strip only the subjunctive clause up to a sentence boundary, contrast
+// turn, or a new comma-separated first-person/completed clause so genuine disclosures outside
+// the clause ("Я передал код, чтобы отменить перевод"; "Чтобы получить приз, я ввёл карту";
+// "Просят чтобы я передал код, но я уже передал код") still trigger urgent aftercare.
+const RU_SUBJUNCTIVE_CLAUSE_RE =
+  /(?:^|[\s,;:—–-]+)(?:чтобы|что\s+бы)(?=\s)(?:(?![.!?;—–\n]|(?:,\s*|\s+)(?:но|однако|потом|затем|в\s+итоге|поэтому)(?=\s)|(?:,\s*|\s+)(?:а|и)\s+(?:я|мы)(?=\s)|,\s*(?:я|мы|уже|(?:перев[её]л|отправил|передал|назвал|сказал|сообщил|продиктовал|скинул|перекинул|вв[её]л|вбил|установил|поставил|скачал|отсканировал)[аи]?)(?=\s)).)*/gu;
+
+function stripRussianSubjunctiveClauses(text: string): string {
+  if (!/(?:^|[\s,;:—–-])(?:чтобы|что\s+бы)(?=\s)/u.test(text)) return text;
+  return text.replace(RU_SUBJUNCTIVE_CLAUSE_RE, " ").replace(/\s+/g, " ").trim();
+}
+
 export function classifyVoicePanicIntent(transcript: string): PanicScenarioId | null {
   const banking = readBankingFacts(transcript);
   if (banking) return firstIncident(banking);
-  const text = normalizeVoiceIntentText(transcript);
-  if (!text) return null;
-  if (isNegatedVoiceDoneIntent(text)) return null;
-  if (isRoutineConfirmedTransferIntent(text)) return null;
-  if (isAccidentalOutgoingTransferIntent(text)) return null;
-  if (UZ_BENIGN_CODE_DISCUSSION_RE.test(text)) return null;
-  const hasNegatedCallAction = UZ_NEGATED_CALL_ACTION_RE.test(text);
-  const requestedAction = isRequestedActionVoiceText(text);
+  const rawText = normalizeVoiceIntentText(transcript);
+  if (!rawText) return null;
+  if (isNegatedVoiceDoneIntent(rawText)) return null;
+  if (isRoutineConfirmedTransferIntent(rawText)) return null;
+  if (isAccidentalOutgoingTransferIntent(rawText)) return null;
+  if (UZ_BENIGN_CODE_DISCUSSION_RE.test(rawText)) return null;
+  const hasNegatedCallAction = UZ_NEGATED_CALL_ACTION_RE.test(rawText);
+  const requestedAction = isRequestedActionVoiceText(rawText);
   if (requestedAction) {
     if (
       (!hasNegatedCallAction &&
-        /(?:hozir|xozir).{0,80}(qo'ng'iroq|qongiroq|telefon|zvon|call)/.test(text)) ||
+        /(?:hozir|xozir).{0,80}(qo'ng'iroq|qongiroq|telefon|zvon|call)/.test(rawText)) ||
       /(?:menga|bizga).{0,80}(qo'ng'iroq|qongiroq|telefon|zvon|call).{0,80}(qilyap|qilish(?:yapti|moqda)|qilmoqda|kel(?:yapti|moqda))/u.test(
-        text,
+        rawText,
       ) ||
-      (!hasNegatedCallAction && /(?:хозир|xozir).{0,80}(кунгирок|телефон|звон|call)/.test(text)) ||
+      (!hasNegatedCallAction &&
+        /(?:хозир|xozir).{0,80}(кунгирок|телефон|звон|call)/.test(rawText)) ||
       /(?:менга|бизга).{0,80}(кунгирок|телефон|звон|call).{0,80}(киляп|килиш(?:япти|мокда)|килмокда|кел(?:япти|мокда))/u.test(
-        text,
+        rawText,
       )
     ) {
       return 6;
     }
     return null;
   }
+
+  const text = stripRussianSubjunctiveClauses(rawText);
+  if (!text) return null;
 
   if (
     !PHYSICAL_ACCESS_CODE_RE.test(text) &&
@@ -581,11 +599,13 @@ export function classifyTextPanicIntent(
 
 function classifyGatedTextPanicIntent(text: string): PanicScenarioId | null {
   if (isQuotedOrThirdPartyDoneIntent(text)) return null;
-  const normalized = normalizeVoiceIntentText(text);
-  if (isAccidentalOutgoingTransferIntent(normalized)) return null;
+  const rawNormalized = normalizeVoiceIntentText(text);
+  if (isAccidentalOutgoingTransferIntent(rawNormalized)) return null;
   const panicId = classifyVoicePanicIntent(text);
   if (panicId === null) return null;
   if (panicId === 6) return panicId;
+  const normalized = stripRussianSubjunctiveClauses(rawNormalized);
+  if (!normalized) return null;
   if (
     panicId === 5 &&
     /(?:потерял[аи]?|украли|взломали|угнали|забрали|не\s+могу|не\s+получается).{0,80}(?:telegram|телеграм|аккаунт)/.test(

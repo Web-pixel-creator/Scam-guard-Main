@@ -1354,6 +1354,82 @@ describe("handleCheck follow-up routing", () => {
     expect(hoisted.familyNotifyCalls).toHaveLength(0);
   });
 
+  it("auto-notifies a linked trusted contact on acute urgent panic text (e.g. 'я передал код') in private chat only", async () => {
+    hoisted.familyNotifyResult = { ok: true, trustedChatId: 700 };
+
+    await handleCheck("я передал код", {
+      chatId: 100,
+      userId: 42,
+      chatType: "private",
+      displayName: "Akmal",
+      session: sessionWith(),
+    });
+
+    expect(hoisted.sentMessages).toHaveLength(1);
+    expect(hoisted.sentMessages[0].text).toContain("Передал код банка");
+    expect(hoisted.familyNotifyCalls).toEqual([
+      {
+        guardianTelegramUserId: 42,
+        lang: "ru",
+        guardianDisplayName: "Akmal",
+        cooldownMs: 30 * 60 * 1000,
+        mode: "automatic",
+      },
+    ]);
+    expect(JSON.stringify(hoisted.familyNotifyCalls[0])).not.toContain("я передал код");
+
+    hoisted.familyNotifyCalls.length = 0;
+    await handleCheck("я передал код", {
+      chatId: -100,
+      userId: 42,
+      chatType: "group",
+      displayName: "Akmal",
+      session: sessionWith(),
+    });
+    expect(hoisted.familyNotifyCalls).toHaveLength(0);
+  });
+
+  it("routes 'Мне пишут что бы я передал кож из смс' to code-request guidance (not panic) and auto-notifies in private chat", async () => {
+    hoisted.familyNotifyResult = { ok: true, trustedChatId: 700 };
+
+    await handleCheck("Мне пишут что бы я передал кож из смс", {
+      chatId: 100,
+      userId: 42,
+      chatType: "private",
+      displayName: "Akmal",
+      session: sessionWith(),
+    });
+
+    expect(hoisted.sentMessages).toHaveLength(1);
+    expect(hoisted.sentMessages[0].text).not.toContain("Передал код банка");
+    expect(hoisted.sentMessages[0].text).toMatch(/код/iu);
+    expect(hoisted.familyNotifyCalls).toEqual([
+      {
+        guardianTelegramUserId: 42,
+        lang: "ru",
+        guardianDisplayName: "Akmal",
+        cooldownMs: 30 * 60 * 1000,
+        mode: "automatic",
+      },
+    ]);
+    expect(JSON.stringify(hoisted.familyNotifyCalls[0])).not.toContain("кож");
+  });
+
+  it("never auto-notifies on minor/blackmail emergency cards (BOT-02 stays manual tap only)", async () => {
+    hoisted.familyNotifyResult = { ok: true, trustedChatId: 700 };
+
+    await handleCheck("Мне 15 лет, угрожают слить мои фото, если не заплачу", {
+      chatId: 100,
+      userId: 42,
+      chatType: "private",
+      displayName: "Akmal",
+      session: sessionWith(),
+    });
+
+    expect(hoisted.sentMessages).toHaveLength(1);
+    expect(hoisted.familyNotifyCalls).toHaveLength(0);
+  });
+
   it("answers orphan helper phrases without a fake insufficient-data card", async () => {
     await handleCheck("дай номер банка", {
       chatId: 100,

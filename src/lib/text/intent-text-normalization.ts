@@ -121,6 +121,14 @@ const BOUNDED_ZERO_LEET_REPAIRS = [
   [/(?<![\p{L}\p{N}_'-])0tp(?![\p{L}\p{N}_'-])/giu, "otp"],
 ] as const;
 
+// Adjacent-key Russian keyboard typo ("д" ↔ "ж" on ЙЦУКЕН): repair "кож" → "код"
+// ONLY when tightly bound to "смс"/"sms" so ordinary words ("кожа", "продажа кож")
+// remain untouched.
+const BOUNDED_RU_SMS_CODE_TYPO_REPAIRS = [
+  [/(?<![\p{L}\p{N}_'-])кож(?=\s+из\s+(?:смс|sms)(?![\p{L}\p{N}_'-]))/giu, "код"],
+  [/(?<![\p{L}\p{N}_'-])((?:смс|sms)[-\s]+)кож(?![\p{L}\p{N}_'-])/giu, "$1код"],
+] as const;
+
 function repairBoundedSecurityObfuscation(text: string): string {
   let repaired = text;
   for (const [pattern, replacement] of SPACED_SECURITY_TERM_PATTERNS) {
@@ -139,6 +147,9 @@ function repairBoundedSecurityObfuscation(text: string): string {
     return EN_SECRET_ACTION_BEFORE_RE.test(boundedPrefix) ? "code" : match;
   });
   for (const [pattern, replacement] of BOUNDED_ZERO_LEET_REPAIRS) {
+    repaired = repaired.replace(pattern, replacement);
+  }
+  for (const [pattern, replacement] of BOUNDED_RU_SMS_CODE_TYPO_REPAIRS) {
     repaired = repaired.replace(pattern, replacement);
   }
   return repaired;
