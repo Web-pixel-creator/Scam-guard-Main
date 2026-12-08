@@ -1046,7 +1046,14 @@ export async function handleCallback(
   }
 
   if (data === CB.safety) {
-    await sendMessage({ chatId: ctx.chatId, text: formatSafety(lang) });
+    await sendMessage({
+      chatId: ctx.chatId,
+      text: formatSafety(lang),
+      keyboard: [
+        [{ text: bt("btn_check_another", lang), callback_data: CB.checkAnother }],
+        [{ text: bt("btn_more_back", lang), callback_data: CB.moreMenu }],
+      ],
+    });
     return;
   }
 
@@ -1321,34 +1328,31 @@ export async function handleCallback(
     return;
   }
 
-  // 5) Panic menu pagination — "panic:more" / "panic:back".
-  // Send a fresh card instead of editing an old one: in live Telegram chats users
-  // often tap an older SOS menu, and editing it looks like the bot stayed silent.
-  if (data === "panic:more") {
+  // 5) Panic menu pagination — "panic:more" / "panic:more2" / "panic:back" / "panic:back2".
+  // Edit the menu message in-place when messageId is present so browsing pages
+  // does not clutter the chat, falling back to sendMessage if edit fails.
+  const panicPageKeyboard =
+    data === "panic:more"
+      ? buildPanicKeyboardPage2(lang)
+      : data === "panic:more2"
+        ? buildPanicKeyboardPage3(lang)
+        : data === "panic:back"
+          ? buildPanicKeyboardPage1(lang)
+          : data === "panic:back2"
+            ? buildPanicKeyboardPage2(lang)
+            : null;
+  if (panicPageKeyboard !== null) {
     const pageText = formatGuideText(buildPanicMenuText(lang));
-    const keyboard = buildPanicKeyboardPage2(lang);
-    await sendMessage({ chatId: ctx.chatId, text: pageText, keyboard });
-    return;
-  }
-
-  if (data === "panic:more2") {
-    const pageText = formatGuideText(buildPanicMenuText(lang));
-    const keyboard = buildPanicKeyboardPage3(lang);
-    await sendMessage({ chatId: ctx.chatId, text: pageText, keyboard });
-    return;
-  }
-
-  if (data === "panic:back") {
-    const pageText = formatGuideText(buildPanicMenuText(lang));
-    const keyboard = buildPanicKeyboardPage1(lang);
-    await sendMessage({ chatId: ctx.chatId, text: pageText, keyboard });
-    return;
-  }
-
-  if (data === "panic:back2") {
-    const pageText = formatGuideText(buildPanicMenuText(lang));
-    const keyboard = buildPanicKeyboardPage2(lang);
-    await sendMessage({ chatId: ctx.chatId, text: pageText, keyboard });
+    if (ctx.messageId !== undefined) {
+      const edited = await editMessageText({
+        chatId: ctx.chatId,
+        messageId: ctx.messageId,
+        text: pageText,
+        keyboard: panicPageKeyboard,
+      });
+      if (edited.ok) return;
+    }
+    await sendMessage({ chatId: ctx.chatId, text: pageText, keyboard: panicPageKeyboard });
     return;
   }
 

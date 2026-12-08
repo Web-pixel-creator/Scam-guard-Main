@@ -472,7 +472,10 @@ export async function sendChatAction(
 export async function answerCallbackQuery(callbackQueryId: string, text?: string): Promise<void> {
   const body: Record<string, unknown> = { callback_query_id: callbackQueryId };
   if (text !== undefined) body.text = text;
-  await callBotApi("answerCallbackQuery", body);
+  const first = await callBotApiDetailed("answerCallbackQuery", body);
+  if (first.kind === "ambiguous") {
+    await callBotApiDetailed("answerCallbackQuery", body);
+  }
 }
 
 /**

@@ -145,7 +145,9 @@ const CRYPTO_CONTEXT_RE =
 const QR_MENU_CONTEXT_RE =
   /(меню|ресторан|кафе|акци[яи]|лояльност|qr.{0,30}(меню|info|информац)|restaurant|menu|promo|loyalty|restoran|aksiya|ma'lumot)/i;
 const DELIVERY_CONTEXT_RE =
-  /(доставк|заказ|выдач|пункт|курьер|почт|delivery|pickup|order|courier|yetkazib|buyurtma|topshirish)/i;
+  /(доставк|заказ|пункт.{0,12}выдач|выдач\p{L}*\s+(?:заказ|посылк|товар|отправлен)|курьер|почт|delivery|pickup|order|courier|yetkazib|buyurtma|topshirish)/iu;
+const DELIVERY_FINANCE_EXCLUSION_RE =
+  /(?:кредит|займ|микрозайм|ссуд|ипотек|выигрыш|приз|компенсац|страхов|loan|credit|mortgage)/iu;
 const TOPIC_ONLY_OBSERVATION_REASONS = new Set([
   "unknown_sender",
   "new_telegram_account",
@@ -160,7 +162,8 @@ function detectNeutralContext(result: RunCheckResult): NeutralContext | null {
 
   const haystack = `${result.type}\n${result.display}\n${result.explanation ?? ""}`;
 
-  if (DELIVERY_CONTEXT_RE.test(haystack)) return "delivery";
+  if (DELIVERY_CONTEXT_RE.test(haystack) && !DELIVERY_FINANCE_EXCLUSION_RE.test(haystack))
+    return "delivery";
   if (QR_MENU_CONTEXT_RE.test(haystack)) return "qr_menu";
   if (CRYPTO_CONTEXT_RE.test(haystack)) return "crypto";
   if (
@@ -1293,7 +1296,7 @@ export function formatWhatBotCanDo(lang: Lang): { text: string; keyboard: Inline
         {
           heading: "Помогу проверить",
           lines: [
-            "• подозрительные номера, @username и ссылки;",
+            "• подозрительные номера, имена в Telegram (с @) и ссылки;",
             "• текст SMS, переписки и скриншоты;",
             "• описание ситуации своими словами.",
           ],
@@ -1320,7 +1323,7 @@ export function formatWhatBotCanDo(lang: Lang): { text: string; keyboard: Inline
         {
           heading: "Tekshirishda yordam beraman",
           lines: [
-            "• shubhali raqamlar, @username va havolalar;",
+            "• shubhali raqamlar, Telegram nomlari (@ bilan) va havolalar;",
             "• SMS matni, yozishmalar va skrinshotlar;",
             "• vaziyatni o‘z so‘zlaringiz bilan tushuntirish.",
           ],
@@ -1347,7 +1350,7 @@ export function formatWhatBotCanDo(lang: Lang): { text: string; keyboard: Inline
         {
           heading: "What I can check",
           lines: [
-            "• suspicious numbers, @usernames, and links;",
+            "• suspicious numbers, Telegram handles (with @), and links;",
             "• SMS texts, chat messages, and screenshots;",
             "• a situation described in your own words.",
           ],
