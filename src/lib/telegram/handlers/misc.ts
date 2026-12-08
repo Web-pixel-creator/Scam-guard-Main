@@ -88,6 +88,7 @@ import {
   type PanicScenarioId,
 } from "@/lib/telegram/emergency";
 import {
+  loadSession,
   setLanguage,
   saveSession,
   withSessionChatScope,
@@ -154,6 +155,7 @@ import {
   VOICE_OUT_CB,
 } from "@/lib/telegram/voice-out.server";
 import {
+  acknowledgeTrustedAlert,
   buildFamilyAlreadyLinkedKeyboard,
   buildFamilyInviteKeyboard,
   buildFamilyPinnedCardKeyboard,
@@ -351,7 +353,10 @@ async function sendTrustedNotificationOrSetup(ctx: HandlerCtx): Promise<void> {
   });
 
   if (result.ok) {
-    await sendI18n(ctx.chatId, "family_notify_ok", lang);
+    await sendMessage({
+      chatId: ctx.chatId,
+      text: formatFamilyStatusCard(lang, "family_notify_ok"),
+    });
     return;
   }
 
@@ -602,8 +607,33 @@ async function handleFamilyCallback(data: string, ctx: HandlerCtx): Promise<bool
     return true;
   }
 
-  if (action === FAMILY_CB.trustedAck) {
-    await sendI18n(ctx.chatId, "family_trusted_ack_ok", lang);
+  const trustedAckFamilyId = familyIdFromCallback(action, FAMILY_CB.trustedAck);
+  if (action === FAMILY_CB.trustedAck || trustedAckFamilyId) {
+    if (!trustedAckFamilyId) {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: formatFamilyStatusCard(lang, "family_trusted_ack_legacy"),
+      });
+      return true;
+    }
+    const acked = await acknowledgeTrustedAlert({
+      trustedTelegramUserId: ctx.userId,
+      familyId: trustedAckFamilyId,
+      fallbackLang: lang,
+      resolveGuardianLang: async (guardianUserId) => (await loadSession(guardianUserId)).lang,
+    });
+    if (acked.ok) {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: formatFamilyStatusCard(lang, "family_trusted_ack_ok"),
+      });
+    } else if (acked.reason === "cooldown") {
+      await sendI18n(ctx.chatId, "family_trusted_ack_cooldown", lang);
+    } else if (acked.reason === "not_linked") {
+      await sendI18n(ctx.chatId, "family_trusted_opt_out_empty", lang);
+    } else {
+      await sendI18n(ctx.chatId, "family_trusted_ack_failed", lang);
+    }
     return true;
   }
 

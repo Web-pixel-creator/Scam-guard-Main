@@ -9,6 +9,7 @@ const hoisted = vi.hoisted(() => ({
   updates: [] as FamilyRow[],
   rpcCalls: [] as Array<{ name: string; params: FamilyRow }>,
   sent: [] as Array<{ chatId: number; text: string; keyboard?: unknown }>,
+  sendResult: { ok: true } as { ok: boolean },
   completionThrows: false,
 }));
 
@@ -217,19 +218,22 @@ vi.mock("@/lib/telegram/api.server", async (importOriginal) => {
     ...actual,
     sendMessage: async (opts: { chatId: number; text: string; keyboard?: unknown }) => {
       hoisted.sent.push({ chatId: opts.chatId, text: opts.text, keyboard: opts.keyboard });
-      return { ok: true };
+      return hoisted.sendResult;
     },
   };
 });
 
 import {
+  __resetTrustedAckCooldownForTests,
   acceptFamilyInvite,
+  acknowledgeTrustedAlert,
   buildFamilyAlreadyLinkedKeyboard,
   buildFamilyCodewordGuideText,
   buildFamilyInviteKeyboard,
   buildFamilyPinnedCardKeyboard,
   buildFamilySetupKeyboard,
   buildFamilyUnpinKeyboard,
+  buildTrustedAlertKeyboard,
   buildTrustedConsentKeyboard,
   buildTrustedAlertText,
   createFamilyInvite,
@@ -240,6 +244,7 @@ import {
   familyMenuCard,
   formatFamilyCodewordCard,
   formatFamilyStatusCard,
+  formatTrustedAlertCard,
   notifyTrustedContact,
   parseFamilyCallback,
   parseFamilyStartArg,
@@ -251,12 +256,14 @@ import { bt } from "./bot-i18n";
 beforeEach(() => {
   vi.unstubAllEnvs();
   vi.stubEnv("HASH_PEPPER_SECRET", "family-shield-test-pepper");
+  __resetTrustedAckCooldownForTests();
   hoisted.rows.length = 0;
   hoisted.claims.length = 0;
   hoisted.inserts.length = 0;
   hoisted.updates.length = 0;
   hoisted.rpcCalls.length = 0;
   hoisted.sent.length = 0;
+  hoisted.sendResult = { ok: true };
   hoisted.completionThrows = false;
 });
 
@@ -805,4 +812,104 @@ describe("Family Shield v1", () => {
     expect(familyPinMessageIdFromCallback(`${FAMILY_CB.unpinShortcut}:abc`)).toBeNull();
     expect(parseFamilyCallback(`${FAMILY_CB.unpinShortcut}:../1`)).toBeNull();
   });
+
+  it("delivers trusted-ack confirmation to guardian, enforces cooldown, and fails closed on spoofed/revoked links", async () => {
+    const invite = await createFamilyInvite(2501);
+    expect(invite.ok).toBe(true);
+    if (!invite.ok) return;
+    const token = parseFamilyStartArg(invite.inviteUrl.split("start=")[1] ?? "");
+    const accepted = await acceptFamilyInvite({
+      token: token!,
+      trustedTelegramUserId: 3501,
+      trustedChatId: 4501,
+    });
+    expect(accepted.ok).toBe(true);
+    if (!accepted.ok) return;
+
+    const alertKb = buildTrustedAlertKeyboard("ru", accepted.familyId);
+    const ackCb = alertKb[0][0].callback_data ?? "";
+    expect(ackCb).toBe(`${FAMILY_CB.trustedAck}:${accepted.familyId}`);
+    expect(ackCb.length).toBeLessThanOrEqual(64);
+    expect(parseFamilyCallback(ackCb)).toBe(ackCb);
+    expect(familyIdFromCallback(ackCb, FAMILY_CB.trustedAck)).toBe(accepted.familyId);
+
+    // Spoofed caller cannot notify the guardian.
+    const spoofed = await acknowledgeTrustedAlert({
+      trustedTelegramUserId: 9999,
+      familyId: accepted.familyId,
+      fallbackLang: "ru",
+    });
+    expect(spoofed).toEqual({ ok: false, reason: "not_linked" });
+    expect(hoisted.sent).toHaveLength(0);
+
+    // Delivery failure is reported honestly and does not arm cooldown.
+    hoisted.sendResult = { ok: false };
+    const failed = await acknowledgeTrustedAlert({
+      trustedTelegramUserId: 3501,
+      familyId: accepted.familyId,
+      fallbackLang: "ru",
+    });
+    expect(failed).toEqual({ ok: false, reason: "send_failed" });
+
+    // Real delivery reaches the guardian in their own language with a calm blockquote card.
+    hoisted.sendResult = { ok: true };
+    const okAck = await acknowledgeTrustedAlert({
+      trustedTelegramUserId: 3501,
+      familyId: accepted.familyId,
+      fallbackLang: "ru",
+      resolveGuardianLang: async () => "uz",
+    });
+    expect(okAck).toEqual({ ok: true, guardianTelegramUserId: 2501 });
+    expect(hoisted.sent).toHaveLength(2);
+    expect(hoisted.sent[1].chatId).toBe(2501);
+    expect(hoisted.sent[1].text).toMatch(/^\*[^*\n]+\*\n\n>/u);
+    expect(hoisted.sent[1].text).toContain("Yaqiningiz xabaringizni oldi");
+
+    // Immediate repeat tap is deduplicated by cooldown (no second message to guardian).
+    const repeat = await acknowledgeTrustedAlert({
+      trustedTelegramUserId: 3501,
+      familyId: accepted.familyId,
+      fallbackLang: "ru",
+    });
+    expect(repeat).toEqual({ ok: false, reason: "cooldown" });
+    expect(hoisted.sent).toHaveLength(2);
+
+    // Revoking disables future acknowledgements.
+    __resetTrustedAckCooldownForTests();
+    await revokeFamilyShieldForTrusted(3501, accepted.familyId);
+    const afterRevoke = await acknowledgeTrustedAlert({
+      trustedTelegramUserId: 3501,
+      familyId: accepted.familyId,
+      fallbackLang: "ru",
+    });
+    expect(afterRevoke).toEqual({ ok: false, reason: "not_linked" });
+  });
+
+  it.each(["ru", "uz", "en"] as const)(
+    "uses calm blockquote alert formatting and unambiguous button copy (%s)",
+    (lang) => {
+      const alertCard = formatTrustedAlertCard(lang, "Akmal");
+      expect(alertCard).toMatch(/^\*[^*\n]+\*\n\n>/u);
+      expect(alertCard).not.toContain("🛡");
+      expect(alertCard).not.toMatch(/не ругайте|koyimang|judge them/iu);
+
+      for (const key of [
+        "family_notify_ok",
+        "family_trusted_ack_ok",
+        "family_trusted_ack_legacy",
+        "family_guardian_ack_notice",
+      ] as const) {
+        const card = formatFamilyStatusCard(lang, key);
+        expect(card).toMatch(/^\*[^*\n]+\*\n\n>/u);
+        expect(card).not.toContain("✅");
+      }
+
+      const consentLabels = buildTrustedConsentKeyboard(lang, "family-id-123")
+        .flat()
+        .map((button) => button.text);
+      expect(consentLabels).not.toContain("Только по кнопке");
+      expect(consentLabels).not.toContain("Разрешить авто-сигналы");
+      expect(consentLabels).not.toContain("Отключить эти сигналы");
+    },
+  );
 });

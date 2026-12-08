@@ -1502,7 +1502,10 @@ describe("December dialogue continuity", () => {
             );
             expect(completions.map((c) => c.args.p_delivered)).toEqual([delivered]);
             if (!delivered) expect(firstReply.text).toMatch(minor.adult);
-            else expect(firstReply.text).toContain("✅");
+            else
+              expect(firstReply.text).toMatch(
+                /Сигнал отправлен близкому|Yaqiningizga signal yuborildi|Alert sent to your trusted person/u,
+              );
             const repeat = await step("family:notify", sos.messageId);
             expect(repeat.text).not.toMatch(minor.alleged);
             expect(repeat.text).toMatch(minor.limited);

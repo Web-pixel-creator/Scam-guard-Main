@@ -947,29 +947,29 @@ export const bot_dict: BotDict = {
     en: "Disable link",
   },
   family_btn_guardian_auto_enable: {
-    ru: "Разрешить авто-сигналы",
-    uz: "Avto-signallarga ruxsat",
-    en: "Allow automatic alerts",
+    ru: "Авто-сигнал при опасной проверке",
+    uz: "Xavfli tekshiruvda avto-signal",
+    en: "Auto-alert on high-risk checks",
   },
   family_btn_guardian_auto_disable: {
-    ru: "Оставить только кнопку",
-    uz: "Faqat tugma orqali",
-    en: "Keep one-tap only",
+    ru: "Только когда я позову сам",
+    uz: "Faqat o'zim chaqirganimda",
+    en: "Only when I ask for help",
   },
   family_btn_trusted_auto_enable: {
-    ru: "Разрешить авто-сигналы",
-    uz: "Avto-signallarga ruxsat",
-    en: "Allow automatic alerts",
+    ru: "Авто-сигнал при опасной проверке",
+    uz: "Xavfli tekshiruvda avto-signal",
+    en: "Auto-alert on high-risk checks",
   },
   family_btn_trusted_auto_disable: {
-    ru: "Только по кнопке",
-    uz: "Faqat tugma orqali",
-    en: "One-tap alerts only",
+    ru: "Только когда близкий позовёт сам",
+    uz: "Faqat yaqinim o'zi chaqirganda",
+    en: "Only when they ask for help",
   },
   family_btn_trusted_stop_alerts: {
-    ru: "Отключить эти сигналы",
-    uz: "Bu signallarni o'chirish",
-    en: "Stop these alerts",
+    ru: "Отключить связь с близким",
+    uz: "Yaqin kishi bilan aloqani o'chirish",
+    en: "Disconnect trusted link",
   },
   family_btn_trusted_ack: {
     ru: "Я помогу сейчас",
@@ -1057,9 +1057,9 @@ export const bot_dict: BotDict = {
     en: "No trusted person is linked yet\n\nCreate an invite and send it to someone you trust. After they accept, I can notify them with one tap.",
   },
   family_notify_ok: {
-    ru: "✅ Я отправил близкому короткий сигнал помощи. Теперь не пересылайте ему коды, PIN, CVV, пароли, фото карты или подозрительные файлы.",
-    uz: "✅ Yaqiningizga qisqa yordam signali yubordim. Endi unga kodlar, PIN, CVV, parollar, karta rasmi yoki shubhali fayllarni yubormang.",
-    en: "✅ I sent your trusted person a short help alert. Do not forward codes, PIN, CVV, passwords, card photos, or suspicious files.",
+    ru: "Сигнал отправлен близкому\n\nЕму ушла короткая просьба связаться с вами.\n\nНе пересылайте ему коды, PIN, CVV, пароли, фото карты или подозрительные файлы.",
+    uz: "Yaqiningizga signal yuborildi\n\nUnga siz bilan bog'lanishni so'rab qisqa xabar ketdi.\n\nUnga kodlar, PIN, CVV, parollar, karta rasmi yoki shubhali fayllarni yubormang.",
+    en: "Alert sent to your trusted person\n\nThey received a short request to contact you.\n\nDo not forward codes, PIN, CVV, passwords, card photos, or suspicious files.",
   },
   family_notify_cooldown: {
     ru: "Отправить сигнал ещё раз пока нельзя. Попробуйте позже.",
@@ -1122,9 +1122,29 @@ export const bot_dict: BotDict = {
     en: "There are no active alerts linked to you right now.",
   },
   family_trusted_ack_ok: {
-    ru: "Спасибо. Позвоните близкому по сохранённому номеру и спокойно помогите проверить ситуацию. Не просите пересылать SMS-коды, PIN, CVV, пароли, фото карты, ссылки или файлы.",
-    uz: "Rahmat. Yaqin insoningizga saqlangan raqam orqali qo'ng'iroq qiling va vaziyatni xotirjam tekshirishga yordam bering. SMS-kod, PIN, CVV, parol, karta rasmi, havola yoki fayl yuborishni so'ramang.",
-    en: "Thank you. Call your trusted person using a saved number and calmly help verify the situation. Do not ask them to forward SMS codes, PIN, CVV, passwords, card photos, links, or files.",
+    ru: "Передали близкому, что вы на связи\n\nПозвоните ему по сохранённому номеру и спокойно помогите проверить ситуацию.\n\nНе просите пересылать SMS-коды, PIN, CVV, пароли, фото карты, ссылки или файлы.",
+    uz: "Yaqiningizga aloqada ekaningiz yetkazildi\n\nUnga saqlangan raqam orqali qo'ng'iroq qiling va vaziyatni xotirjam tekshirishga yordam bering.\n\nSMS-kod, PIN, CVV, parol, karta rasmi, havola yoki fayl yuborishni so'ramang.",
+    en: "We let your trusted person know you are on it\n\nCall them on a saved number and calmly help check the situation.\n\nDo not ask them to forward SMS codes, PIN, CVV, passwords, card photos, links, or files.",
+  },
+  family_trusted_ack_legacy: {
+    ru: "Позвоните близкому по сохранённому номеру\n\nСпокойно помогите проверить ситуацию и не просите пересылать SMS-коды, PIN, CVV, пароли, фото карты, ссылки или файлы.",
+    uz: "Yaqiningizga saqlangan raqam orqali qo'ng'iroq qiling\n\nVaziyatni xotirjam tekshirishga yordam bering va SMS-kod, PIN, CVV, parol, karta rasmi, havola yoki fayl yuborishni so'ramang.",
+    en: "Call your trusted person on a saved number\n\nCalmly help check the situation and do not ask them to forward SMS codes, PIN, CVV, passwords, card photos, links, or files.",
+  },
+  family_trusted_ack_cooldown: {
+    ru: "Близкому уже передали, что вы на связи. Позвоните ему по сохранённому номеру.",
+    uz: "Yaqiningizga aloqada ekaningiz allaqachon yetkazilgan. Unga saqlangan raqam orqali qo'ng'iroq qiling.",
+    en: "We already let your trusted person know you are on it. Call them on a saved number.",
+  },
+  family_trusted_ack_failed: {
+    ru: "Не удалось передать ответ через бот. Позвоните близкому сами по сохранённому номеру.",
+    uz: "Bot orqali javob yuborib bo'lmadi. Yaqiningizga o'zingiz saqlangan raqam orqali qo'ng'iroq qiling.",
+    en: "Could not send confirmation through the bot. Call your trusted person yourself on a saved number.",
+  },
+  family_guardian_ack_notice: {
+    ru: "Близкий получил ваш сигнал\n\nОн уже на связи и скоро свяжется с вами. Не переводите деньги, не диктуйте коды и не ставьте приложения, пока не поговорите с ним.",
+    uz: "Yaqiningiz xabaringizni oldi\n\nU aloqada va tez orada siz bilan bog'lanadi. U bilan gaplashmaguncha pul o'tkazmang, kod aytmang va ilova o'rnatmang.",
+    en: "Your trusted person saw your alert\n\nThey are on it and will contact you shortly. Do not send money, share codes, or install apps until you speak with them.",
   },
 
   // ── Deterministic fallback for hosted URLs without reason codes ────────────
