@@ -21,6 +21,7 @@ import { getTelegramBotToken } from "@/lib/config.server";
 import {
   getFile,
   downloadFileAsDataUrl,
+  answerCallbackQuery,
   answerInlineQuery,
   editMessageText,
   getUpdates,
@@ -793,5 +794,40 @@ describe("pinChatMessage / unpinChatMessage", () => {
       new Response(JSON.stringify({ ok: false, error_code: 400 }), { status: 400 }),
     );
     await expect(unpinChatMessage({ chatId: 42, messageId: 99 })).resolves.toEqual({ ok: false });
+  });
+});
+
+describe("answerCallbackQuery", () => {
+  it("retries once when the first transport attempt fails ambiguously", async () => {
+    fetchMock
+      .mockRejectedValueOnce(new Error("transient socket reset"))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true, result: true }), { status: 200 }),
+      );
+
+    await answerCallbackQuery("cb-retry-1");
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      `https://api.telegram.org/bot${TOKEN}/answerCallbackQuery`,
+    );
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      `https://api.telegram.org/bot${TOKEN}/answerCallbackQuery`,
+    );
+  });
+
+  it("does not retry on definitive Telegram 400 responses", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ ok: false, error_code: 400, description: "query is too old" }),
+        {
+          status: 400,
+        },
+      ),
+    );
+
+    await answerCallbackQuery("cb-definitive-400");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

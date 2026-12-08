@@ -80,6 +80,7 @@ const PASSWORD_SAFETY_GUIDANCE_RES = [
   /^(?:bank\s+ilovasi\s+)?parol(?:i|ni|ini)?\s+(?:(?:hech\s+kimga|notanish\s+odamlarga|begonalarga|boshqalarga)\s+)?(?:aytmang|yubormang|bermang|ulashmang)[.!?]*$/iu,
   /^(?:do\s+not|don['’]?t|never)\s+(?:tell|share|send|give|reveal)\s+(?:(?:strangers|anyone|other\s+people)\s+)?(?:your\s+)?password(?:\s+(?:to|with)\s+(?:strangers|anyone|other\s+people))?[.!?]*$/iu,
   /^(?:всплывающее\s+окно\s+)?(?:apple\s+id|сайт|приложение|форма)\s+(?:просит|запрашивает|требует)\s+парол(?:ь|я)\s+для\s+(?:проверки|подтверждения)\s+(?:аккаунта|уч[её]тной\s+записи)[.!?]*$/iu,
+  /^(?:сотрудники\s+(?:банка|поддержки|ведомства)|банк|поддержка)\s+никогда\s+не\s+(?:запрашивают|просят|требуют|спрашивают)\s+[\p{L}\s,-]{1,60}парол\p{L}*[\p{L}\s,-]{0,30}[.!?]*$/iu,
 ] as const;
 const VALUE_SHAPE_MARKER_RE = /[\d!@#$%^&*_.-]/u;
 const WHITESPACE_CHARACTER_RE = /\s/u;

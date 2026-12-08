@@ -122,7 +122,7 @@ export const bot_dict: BotDict = {
   },
 
   appeal_help: {
-    ru: "Исправить запись\n\nЭто не новая жалоба на мошенника. Используйте эту форму, если ваш номер, Telegram-аккаунт, ссылка или APK уже получили публичную метку Ishonch Guard и вы считаете, что запись ошибочная или устарела.\n\nДля нового случая нажмите «Сообщить случай». Для исправления откройте форму и коротко объясните, почему запись нужно пересмотреть.\n\nНе отправляйте SMS-коды, PIN, CVV, пароли, seed-фразы или фото документов.",
+    ru: "Исправить запись\n\nЭто не новая жалоба на мошенника. Используйте эту форму, если ваш номер, Telegram-аккаунт, ссылка или APK уже получили публичную метку Ishonch Guard и вы считаете, что запись ошибочная или устарела.\n\nДля нового случая нажмите «Сообщить о случае». Для исправления откройте форму и коротко объясните, почему запись нужно пересмотреть.\n\nНе отправляйте SMS-коды, PIN, CVV, пароли, seed-фразы или фото документов.",
     uz: "Yozuvni tuzatish\n\nBu yangi firibgarlik shikoyati emas. Raqamingiz, Telegram akkauntingiz, havolangiz yoki APK havolangiz Ishonch Guard'da ommaviy belgi olgan bo'lsa va yozuv xato yoki eskirgan deb hisoblasangiz, shu formadan foydalaning.\n\nYangi holat uchun «Holatni yuborish»ni bosing. Tuzatish uchun formani oching va nega yozuv qayta ko'rilishi kerakligini qisqa yozing.\n\nSMS-kod, PIN, CVV, parol, seed-fraza yoki hujjat fotosini yubormang.",
     en: "Correct a record\n\nThis is not a new scam report. Use this form only if your number, Telegram account, link, or APK URL already has a public Ishonch Guard label and you believe the record is wrong or outdated.\n\nFor a new incident, tap “Report case”. To correct a record, open the form and briefly explain why it should be reviewed.\n\nDo not send SMS codes, PINs, CVVs, passwords, seed phrases, or document photos.",
   },
@@ -744,7 +744,7 @@ export const bot_dict: BotDict = {
     en: "Check a chat",
   },
   btn_quick_report: {
-    ru: "Сообщить случай",
+    ru: "Сообщить о случае",
     uz: "Holatni yuborish",
     en: "Report case",
   },

@@ -177,7 +177,10 @@ describe("trusted recipient of the ready phrase on the blackmail menus", () => {
     },
   };
   const visibleButton = (label: string) => {
-    const keyboard = h.sendCalls.at(-1)?.keyboard as { text: string; callback_data: string }[][];
+    const keyboard = (h.sendCalls.at(-1)?.keyboard ?? h.editCalls.at(-1)?.keyboard) as {
+      text: string;
+      callback_data: string;
+    }[][];
     const button = keyboard.flat().find((item) => item.text === label);
     expect(button, label).toBeDefined();
     return button!.callback_data;
@@ -245,12 +248,26 @@ describe("media provider consent callbacks", () => {
 });
 
 // ===========================================================================
-// panic:more → sends page 2
+// panic:more → edits in-place to page 2 (falls back to sendMessage)
 // ===========================================================================
 
-describe("panic:more — sends page 2", () => {
-  it("sends a new visible message with page 2 keyboard when messageId is present", async () => {
+describe("panic:more — edits in-place to page 2", () => {
+  it("edits the panic menu message in-place with page 2 keyboard when messageId is present", async () => {
     const ctx = makeCtx();
+    await handleCallback("panic:more", ctx);
+
+    expect(h.editCalls).toHaveLength(1);
+    expect(h.sendCalls).toHaveLength(0);
+    expect(h.editCalls[0].chatId).toBe(CHAT_ID);
+    expect(h.editCalls[0].messageId).toBe(MESSAGE_ID);
+    expect(h.editCalls[0].text).toBe(
+      `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
+    );
+    expect(h.editCalls[0].keyboard).toEqual(buildPanicKeyboardPage2("ru"));
+  });
+
+  it("sends a new message when messageId is absent", async () => {
+    const ctx = makeCtx({ messageId: undefined });
     await handleCallback("panic:more", ctx);
 
     expect(h.editCalls).toHaveLength(0);
@@ -261,37 +278,25 @@ describe("panic:more — sends page 2", () => {
     );
     expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage2("ru"));
   });
-
-  it("sends a new message when messageId is absent", async () => {
-    const ctx = makeCtx({ messageId: undefined });
-    await handleCallback("panic:more", ctx);
-
-    expect(h.editCalls).toHaveLength(0);
-    expect(h.sendCalls).toHaveLength(1);
-    expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(
-      `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
-    );
-    expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage2("ru"));
-  });
 });
 
 // ===========================================================================
-// panic:more2 → sends page 3
+// panic:more2 → edits in-place to page 3
 // ===========================================================================
 
-describe("panic:more2 — sends page 3", () => {
-  it("sends a new visible message with page 3 keyboard when messageId is present", async () => {
+describe("panic:more2 — edits in-place to page 3", () => {
+  it("edits the panic menu message in-place with page 3 keyboard when messageId is present", async () => {
     const ctx = makeCtx();
     await handleCallback("panic:more2", ctx);
 
-    expect(h.editCalls).toHaveLength(0);
-    expect(h.sendCalls).toHaveLength(1);
-    expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(
+    expect(h.editCalls).toHaveLength(1);
+    expect(h.sendCalls).toHaveLength(0);
+    expect(h.editCalls[0].chatId).toBe(CHAT_ID);
+    expect(h.editCalls[0].messageId).toBe(MESSAGE_ID);
+    expect(h.editCalls[0].text).toBe(
       `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
     );
-    expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage3("ru"));
+    expect(h.editCalls[0].keyboard).toEqual(buildPanicKeyboardPage3("ru"));
   });
 
   it("sends a new message when messageId is absent", async () => {
@@ -309,21 +314,22 @@ describe("panic:more2 — sends page 3", () => {
 });
 
 // ===========================================================================
-// panic:back → sends page 1
+// panic:back → edits in-place to page 1
 // ===========================================================================
 
-describe("panic:back — sends page 1", () => {
-  it("sends a new visible message with page 1 keyboard when messageId is present", async () => {
+describe("panic:back — edits in-place to page 1", () => {
+  it("edits the panic menu message in-place with page 1 keyboard when messageId is present", async () => {
     const ctx = makeCtx();
     await handleCallback("panic:back", ctx);
 
-    expect(h.editCalls).toHaveLength(0);
-    expect(h.sendCalls).toHaveLength(1);
-    expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(
+    expect(h.editCalls).toHaveLength(1);
+    expect(h.sendCalls).toHaveLength(0);
+    expect(h.editCalls[0].chatId).toBe(CHAT_ID);
+    expect(h.editCalls[0].messageId).toBe(MESSAGE_ID);
+    expect(h.editCalls[0].text).toBe(
       `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
     );
-    expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage1("ru"));
+    expect(h.editCalls[0].keyboard).toEqual(buildPanicKeyboardPage1("ru"));
   });
 
   it("sends a new message when messageId is absent", async () => {
@@ -341,21 +347,22 @@ describe("panic:back — sends page 1", () => {
 });
 
 // ===========================================================================
-// panic:back2 → sends page 2
+// panic:back2 → edits in-place to page 2
 // ===========================================================================
 
-describe("panic:back2 — sends page 2", () => {
-  it("sends a new visible message with page 2 keyboard when messageId is present", async () => {
+describe("panic:back2 — edits in-place to page 2", () => {
+  it("edits the panic menu message in-place with page 2 keyboard when messageId is present", async () => {
     const ctx = makeCtx();
     await handleCallback("panic:back2", ctx);
 
-    expect(h.editCalls).toHaveLength(0);
-    expect(h.sendCalls).toHaveLength(1);
-    expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
-    expect(h.sendCalls[0].text).toBe(
+    expect(h.editCalls).toHaveLength(1);
+    expect(h.sendCalls).toHaveLength(0);
+    expect(h.editCalls[0].chatId).toBe(CHAT_ID);
+    expect(h.editCalls[0].messageId).toBe(MESSAGE_ID);
+    expect(h.editCalls[0].text).toBe(
       `*Срочная помощь*\n\nЧто произошло? Выберите ситуацию — сразу покажу первый шаг.`,
     );
-    expect(h.sendCalls[0].keyboard).toEqual(buildPanicKeyboardPage2("ru"));
+    expect(h.editCalls[0].keyboard).toEqual(buildPanicKeyboardPage2("ru"));
   });
 
   it("sends a new message when messageId is absent", async () => {
@@ -373,16 +380,16 @@ describe("panic:back2 — sends page 2", () => {
 });
 
 // ===========================================================================
-// Pagination should never edit old SOS cards.
+// Pagination falls back to sendMessage if edit fails.
 // ===========================================================================
 
-describe("panic pagination — visible response contract", () => {
-  it("does not attempt editMessageText even if the API edit path would fail", async () => {
+describe("panic pagination — fallback when editMessageText fails", () => {
+  it("falls back to sendMessage when editMessageText fails", async () => {
     h.editResult.current = { ok: false };
     const ctx = makeCtx();
     await handleCallback("panic:more", ctx);
 
-    expect(h.editCalls).toHaveLength(0);
+    expect(h.editCalls).toHaveLength(1);
     expect(h.sendCalls).toHaveLength(1);
     expect(h.sendCalls[0].chatId).toBe(CHAT_ID);
     expect(h.sendCalls[0].text).toBe(
@@ -823,4 +830,17 @@ describe("Guardian Angel callbacks", () => {
       expect(h.sendCalls[0].keyboard).toBeUndefined();
     },
   );
+});
+
+describe("handleCallback — safety rules navigation", () => {
+  it("attaches New Check and Back buttons to the safety rules card so it is never a dead end", async () => {
+    await handleCallback("safety", makeCtx(), "cb-safety");
+
+    expect(h.answerCalls).toEqual(["cb-safety"]);
+    expect(h.sendCalls).toHaveLength(1);
+    const kb = h.sendCalls[0].keyboard as InlineKeyboard | undefined;
+    expect(kb).toBeDefined();
+    const callbacks = kb!.flat().map((btn) => btn.callback_data);
+    expect(callbacks).toEqual(["check_another", "menu:more"]);
+  });
 });

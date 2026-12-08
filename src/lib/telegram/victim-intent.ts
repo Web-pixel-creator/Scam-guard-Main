@@ -163,8 +163,20 @@ const PERSONAL_DATA_REQUEST_RE =
   /(?:паспорт|фото\s+(?:паспорта|документ|id|айди)|документ|удостоверени|id.?карт|пинфл|pinfl|jshshir|инн|дата\s+рождения|адрес|прописка|personal\s+data|passport|id\s+card|date\s+of\s+birth|address|pasport|hujjat|jshshir|tug['’]?ilgan|manzil)/iu;
 const LONG_MESSAGE_LIMIT = 260;
 
+const BENIGN_PROTECTIVE_OR_EDUCATIONAL_SENTENCE_RE =
+  /(?:^(?:если\s+(?:вам\s+)?(?:предлагают|просят|требуют|звонят|пишут|не\s+уверены).{0,160}(?:прервите\s+разговор|положите\s+трубку|завершите\s+разговор|отложите\s+перевод|позвоните\s+в\s+банк\s+самостоятельно|не\s+(?:переводите|платите|отправляйте|сообщайте))|в\s+случае\s+подозрительн\p{L}*\s+операц\p{L}*.{0,80}позвоните\s+в\s+банк\s+самостоятельно|сотрудники\s+(?:поддержки|банка)\s+никогда\s+не\s+(?:запрашива|прос|требу)|инвестиции\s+связаны\s+с\s+риском|никто\s+не\s+может\s+гарантировать\s+прибыль|подозрительное\s+сообщение\s+не\s+является\s+доказательством|пожалуйста,?\s+проверь(?:те)?\s+голосовое\s+сообщение\s+у\s+отправителя\s+лично|я\s+обнаружил[аи]?\s+неизвестн\p{L}*\s+apk(?:-файл)?\s+и\s+не\s+стал[аи]?\s+(?:его\s+)?открывать|никому\s+(?:его\s+)?не\s+(?:сообщайте|передавайте|отправляйте)|не\s+(?:сообщайте|передавайте|отправляйте|оплачивайте|переводите|переходите)\b))/iu;
+
+function isAllBenignProtectiveSentences(text: string): boolean {
+  const sentences = text
+    .split(/[.!?\n]+/u)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (sentences.length === 0) return false;
+  return sentences.every((s) => BENIGN_PROTECTIVE_OR_EDUCATIONAL_SENTENCE_RE.test(s));
+}
+
 const ADVICE_QUESTION_RE =
-  /(?:что\s+(?:мне\s+)?делать|как\s+понять|что\s+отвечать|что\s+мне\s+(?:ей|ему|им)\s+ответить|нужно\s+ли|можно\s+ли|это\s+точно\s+мошенник|what\s+should\s+i\s+do|should\s+i|how\s+do\s+i\s+know|what\s+do\s+i\s+reply|nima\s+qilay|qanday\s+bilaman|javob\s+beraymi)/iu;
+  /(?:что\s+(?:мне\s+)?делать|как\s+понять|что\s+отвечать|что\s+мне\s+(?:ей|ему|им)\s+ответить|нужно\s+ли|можно\s+ли(?!\s+(?:оплатить|заплатить|рассчитаться)\s+(?:товар|заказ|покупк\p{L}*)\s+при\s+получении)|это\s+точно\s+мошенник|what\s+should\s+i\s+do|should\s+i|how\s+do\s+i\s+know|what\s+do\s+i\s+reply|nima\s+qilay|qanday\s+bilaman|javob\s+beraymi)/iu;
 const COMPLETED_LINK_OR_QR_ACTION_RE =
   /(?:(?:я|i|men)\s+)?(?:проверил[аи]?|отсканировал[аи]?|сканировал[аи]?|переш[её]л[аи]?|открыл[аи]?|нажал[аи]?|checked|scanned|opened|followed|clicked|tekshirdim|skaner\s+qildim|skanerladim|ochdim|bosdim|kirdim).{0,60}(?:ссылк|link|havola|qr(?:ni)?|куар)|(?:ссылк|link|havola|qr(?:ni)?|куар).{0,60}(?:проверил[аи]?|отсканировал[аи]?|сканировал[аи]?|переш[её]л[аи]?|открыл[аи]?|нажал[аи]?|checked|scanned|opened|followed|clicked|tekshirdim|skaner\s+qildim|skanerladim|ochdim|bosdim|kirdim)/iu;
 const QR_ARTIFACT_RE = /(?:qr(?:ni)?|куар)/iu;
@@ -696,32 +708,37 @@ function classifyNewsVictimIntent(text: string): VictimIntentMatch | null {
   }
 
   if (
-    /(?:telegram|телеграм|телеграмм|teiegram|аккаунт|профиль|premium|премиум).{0,180}(?:галочк|официал|поддержк|блок|удал|замороз|провер|вериф|отмена|спасти|подар|голосован|проголос|мамочк|конкурс|войти|вход|парол|код)|(?:галочк|официал|поддержк|блок|удал|замороз|провер|вериф|отмена|premium|премиум|подар|голосован|проголос|мамочк|конкурс).{0,180}(?:telegram|телеграм|телеграмм|аккаунт|профиль)/iu.test(
+    !isAllBenignProtectiveSentences(text) &&
+    (/(?:telegram|телеграм|телеграмм|teiegram|аккаунт|профиль|premium|премиум).{0,180}(?:галочк|официал|поддержк|блок|удал|замороз|провер|вериф|отмена|спасти|подар|голосован|проголос|мамочк|конкурс|войти|вход|парол|код)|(?:галочк|официал|поддержк|блок|удал|замороз|провер|вериф|отмена|premium|премиум|подар|голосован|проголос|мамочк|конкурс).{0,180}(?:telegram|телеграм|телеграмм|аккаунт|профиль)/iu.test(
       text,
     ) ||
-    /(?:одноклассник|одноклассниц|друг|подруга|знаком|родствен|мама|папа|человек|кто.?то).{0,120}(?:просит|попросил|зовет|зовёт|скинул|прислал|отправил).{0,120}(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк).{0,120}(?:ссылк|перей|нажать|кнопк|канал|чат)|(?:одноклассник|одноклассниц|друг|подруга|знаком|родствен|мама|папа|человек|кто.?то).{0,120}(?:просит|попросил|зовет|зовёт|скинул|прислал|отправил).{0,120}(?:ссылк|перей|нажать|кнопк|канал|чат).{0,120}(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк)|(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк).{0,120}(?:ссылк|перей|нажать|кнопк).{0,120}(?:одноклассник|одноклассниц|друг|подруга|знаком|родствен|мама|папа|человек|кто.?то)/iu.test(
-      text,
-    ) ||
-    /(?:просят|просит|попросил[аи]?|зов[её]т|нужно|надо|сказал[аи]?).{0,120}(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк).{0,120}(?:ссылк|перей|нажать|кнопк)|(?:ссылк|перей|нажать|кнопк).{0,120}(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк)/iu.test(
-      text,
-    ) ||
-    /(?:hurmatli|telegram|akkaunt|hisob).{0,180}(?:muzlat|o['’]?chir|blok|tasdiq|havola|parol|kod|premium|sovg['’]?a|ovoz)/iu.test(
-      text,
-    ) ||
-    /(?:просит|просят|попросил[аи]?|пишет|прислал[аи]?|звонит|зв[оа]нят)[\s\S]{0,60}(?:проголосова|голосован)[\s\S]{0,80}(?:конкурс|голосовани|племянниц|дочк|подруг|внучк|лучш)|(?:конкурс|konkurs|tanlov)[\s\S]{0,80}(?:проголос|голосован|ovoz\s+ber)|ovoz\s+ber[\s\S]{0,60}(?:konkurs|tanlov)/iu.test(
-      text,
-    )
+      /(?:одноклассник|одноклассниц|друг|подруга|знаком|родствен|мама|папа|человек|кто.?то).{0,120}(?:просит|попросил|зовет|зовёт|скинул|прислал|отправил).{0,120}(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк).{0,120}(?:ссылк|перей|нажать|кнопк|канал|чат)|(?:одноклассник|одноклассниц|друг|подруга|знаком|родствен|мама|папа|человек|кто.?то).{0,120}(?:просит|попросил|зовет|зовёт|скинул|прислал|отправил).{0,120}(?:ссылк|перей|нажать|кнопк|канал|чат).{0,120}(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк)|(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк).{0,120}(?:ссылк|перей|нажать|кнопк).{0,120}(?:одноклассник|одноклассниц|друг|подруга|знаком|родствен|мама|папа|человек|кто.?то)/iu.test(
+        text,
+      ) ||
+      /(?:просят|просит|попросил[аи]?|зов[её]т|нужно|надо|сказал[аи]?).{0,120}(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк).{0,120}(?:ссылк|перей|нажать|кнопк)|(?:ссылк|перей|нажать|кнопк).{0,120}(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк)/iu.test(
+        text,
+      ) ||
+      /(?:hurmatli|telegram|akkaunt|hisob).{0,180}(?:muzlat|o['’]?chir|blok|tasdiq|havola|parol|kod|premium|sovg['’]?a|ovoz)/iu.test(
+        text,
+      ) ||
+      /(?:просит|просят|попросил[аи]?|пишет|прислал[аи]?|звонит|зв[оа]нят)[\s\S]{0,60}(?:проголосова|голосован)[\s\S]{0,80}(?:конкурс|голосовани|племянниц|дочк|подруг|внучк|лучш)|(?:конкурс|konkurs|tanlov)[\s\S]{0,80}(?:проголос|голосован|ovoz\s+ber)|ovoz\s+ber[\s\S]{0,60}(?:konkurs|tanlov)/iu.test(
+        text,
+      ))
   ) {
     return { kind: "telegram_takeover", askedContext: "link_qr" };
   }
 
   if (
-    /(?:apk|\.apk|exe|\.exe|pdf\.apk|pptx|\.pptx|gif|стикер|открытк|голосов(?:ое|ой)|takvim|таквим|повестк|chaqiruvsud|sudga|so['’]?nggi|последн.{0,20}слов|покидаю.{0,40}мир|ухожу.{0,40}мир|вирус|virus).{0,180}(?:откры|скач|установ|пришл|файл|ссылк|документ|yukla|och|o['’]?rnat)?/iu.test(
+    !isAllBenignProtectiveSentences(text) &&
+    (/(?:apk|\.apk|exe|\.exe|pdf\.apk|pptx|\.pptx|gif|стикер|открытк|takvim|таквим|повестк|chaqiruvsud|sudga|so['’]?nggi|последн.{0,20}слов|покидаю.{0,40}мир|ухожу.{0,40}мир|вирус|virus).{0,180}(?:откры|скач|установ|пришл|файл|ссылк|документ|yukla|och|o['’]?rnat)?/iu.test(
       text,
     ) ||
-    /(?:приш[её]л[ао]?|пришли|поступил[ао]?|получил[аи]?|получили).{0,80}(?:файл|документ|архив|file|document).{0,100}(?:apk|\.apk|exe|\.exe|pdf\.apk|pptx|\.pptx|gif|повестк|takvim|таквим|chaqiruvsud|sudga|вирус|virus)/iu.test(
-      text,
-    )
+      /(?:приш[её]л[ао]?|пришли|поступил[ао]?|получил[аи]?|получили).{0,80}(?:файл|документ|архив|file|document).{0,100}(?:apk|\.apk|exe|\.exe|pdf\.apk|pptx|\.pptx|gif|повестк|takvim|таквим|chaqiruvsud|sudga|вирус|virus)/iu.test(
+        text,
+      ) ||
+      /(?:приш[её]л[ао]?|пришли|поступил[ао]?|получил[аи]?|получили|прислал[аи]?|скинул[аи]?).{0,80}голосов(?:ое|ой).{0,100}(?:apk|\.apk|exe|\.exe|файл|скач|установ|вирус|virus)/iu.test(
+        text,
+      ))
   ) {
     return { kind: "file_received" };
   }
@@ -991,7 +1008,7 @@ const SHORT_CONTEXT_NEXT_STEPS_RE =
 const SHORT_CONTEXT_TRUSTED_PERSON_RE =
   /^(?:можно\s+(?:ли\s+)?(?:показать|отправить|переслать)\s+(?:это\s+)?(?:сыну|дочери|дочке|близкому|родным|семье|другу|подруге)|can\s+i\s+(?:show|send|forward)\s+(?:this|it)\s+to\s+(?:my\s+)?(?:son|daughter|family|friend|trusted\s+person)|(?:buni\s+)?(?:o['’]?g['’]?limga|qizimga|yaqinimga|oilamga|do['’]?stimga)\s+(?:ko['’]?rsatsam|yuborsam)\s+bo['’]?ladimi)[?!.\s]*$/iu;
 const SHORT_CONTEXT_REPLY_SCRIPT_RE =
-  /^(?:что(?:\s+мне)?\s+(?:им|ему|ей)\s+(?:сказать|ответить)|что\s+(?:сказать|ответить)|what\s+(?:should|do)\s+i\s+(?:say|reply|answer)(?:\s+to\s+them)?|(?:(?:ularga|unga)\s+)?nima\s+(?:(?:deb\s+)?javob\s+ber(?:ay|sam|ishim\s+kerak)|(?:dey|ayt|yoz)(?:in|ay|sam))|(?:(?:уларга|унга)\s+)?нима\s+(?:(?:деб\s+)?жавоб\s+бер(?:ай|сам|ишим\s+керак)|(?:дей|айт|ёз)(?:ин|ай|сам)))[?!.\s]*$/iu;
+  /^(?:(?:а\s+)?что(?:\s+мне)?\s+(?:им|ему|ей)\s+(?:сказать|ответить)|(?:а\s+)?что\s+(?:сказать|ответить)|what\s+(?:should|do)\s+i\s+(?:say|reply|answer)(?:\s+to\s+them)?|(?:(?:ularga|unga)\s+)?nima\s+(?:(?:deb\s+)?javob\s+ber(?:ay|sam|ishim\s+kerak)|(?:dey|ayt|yoz)(?:in|ay|sam))|(?:(?:уларга|унга)\s+)?нима\s+(?:(?:деб\s+)?жавоб\s+бер(?:ай|сам|ишим\s+керак)|(?:дей|айт|ёз)(?:ин|ай|сам)))[?!.\s]*$/iu;
 const BOUNDED_RU_LATIN_CONTEXT_FOLLOW_UP_RE =
   /^(?:p[oa]chemu|chto\s+(?:mne\s+)?delat\s+dalshe|chto\s+(?:mne\s+)?im\s+(?:skazat|otvetit)|nu\s+i\s+chto\s+teper)[?!.,\s]*$/iu;
 const SHORT_CONTEXT_VERIFY_OFFICIAL_RE =
@@ -2474,6 +2491,7 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   // merely because it mentions a relative, payment, passport, or portal.
   if (
     SAFE_ROUTINE_PAYMENT_RE.test(normalized) ||
+    isAllBenignProtectiveSentences(normalized) ||
     isExplicitOfficialDocumentHandoff(normalized) ||
     SAFE_OFFICIAL_SIM_SERVICE_RE.test(normalized) ||
     isExplicitNativeNeighborVideoSafe(normalized) ||
@@ -2677,7 +2695,7 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
     /(?:^|[\s,.;:!?])(?:[оа]бманули|обманул[иа]|развели|надули|облапошили|кинули(?!\s+(?:ссылк|линк|url|фото|скрин|файл|сообщени|в\s+групп|в\s+чат))|aldashdi|aldab\s+ket(?:ishdi|di)|алдашди|алдаб\s+кет(?:ишди|ди)|obmanuli|razveli)(?=$|[\s,.;:!?])/iu.test(
       normalized,
     ) ||
-    /(?:меня|нас|мени|бизни|менга|маму|папу|друга|meni|bizni|menga|menya|menia|nas)[\s\S]{0,60}(?:[оа]бманул|развел|кинул|надул|облапошил|aldashdi|aldab\s+ket|aldadi|алдашди|алдаб\s+кет|obmanul|razveli|kinuli)/iu.test(
+    /(?<![\p{L}\p{N}_])(?:меня|нас|мени|бизни|менга|маму|папу|друга|meni|bizni|menga|menya|menia|nas)(?![\p{L}\p{N}_])[\s\S]{0,60}(?<![\p{L}\p{N}_])(?:[оа]бманул|развел|кинул|надул|облапошил|aldashdi|aldab\s+ket|aldadi|алдашди|алдаб\s+кет|obmanul|razveli|kinuli)/iu.test(
       normalized,
     ) ||
     /(?:украли|сняли|списали|увели|похитили|ukrali)[\s\S]{0,40}(?:ден[ьи]?г|пул|pul|dengi)|(?:ден[ьи]?г\p{L}*|пул|pul|dengi)[\s\S]{0,50}(?:украли|сняли|списали|увели|ушли|пропали|исчезли|ushli|yechib\s+olishdi|yechildi|ketdi|yo['’]?qoldi|o['’]?g['’]?irlashdi|кетди|йуколди)/iu.test(
@@ -2876,7 +2894,7 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
     /(?:приш[её]л|пришла|пришло|приходит|получил[аи]?|поступил[ао]?|keldi|oldim|received|got).{0,80}(?:sms|смс|otp|код|парол|цифр|сообщени|уведомлени|code|password|digits|kod|verification)|(?:sms|смс|otp|код|парол|цифр|сообщени|уведомлени|code|password|digits|kod|verification).{0,80}(?:приш[её]л|пришла|пришло|приходит|получил[аи]?|поступил[ао]?|keldi|oldim|received|got)/iu.test(
       normalized,
     ) &&
-    /(?:зачем|почему|не\s+понимаю|не\s+понял[аи]?|не\s+знаю|сам|сама|како[йе].?то|какой-то|nimaga|nega|tushunmadim|why|not\s+sure|don['’]?t\s+understand)/iu.test(
+    /(?:зачем|почему|не\s+понимаю|не\s+понял[аи]?|не\s+знаю|(?<![\p{L}\p{N}_])(?:сам|сама)(?![\p{L}\p{N}_])|како[йе].?то|какой-то|nimaga|nega|tushunmadim|why|not\s+sure|don['’]?t\s+understand)/iu.test(
       normalized,
     )
   ) {
@@ -3158,6 +3176,15 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   }
 
   if (
+    !/(?:бухгалтери|официальн\p{L}*\s+трудоустройств)/iu.test(normalized) &&
+    /(?:лайк\p{L}*|отзыв\p{L}*|просмотр\p{L}*|задани\p{L}*).{0,60}(?:гарантир\p{L}*\s+(?:\p{L}+\s+){0,2}(?:доход|заработ|прибыл)|высок\p{L}*\s+доход|ежедневн\p{L}*\s+выплат|л[её]гк\p{L}*\s+заработ|больш\p{L}*\s+деньг)/iu.test(
+      normalized,
+    )
+  ) {
+    return { kind: "task_scam", askedContext: "transfer" };
+  }
+
+  if (
     /(?:мне|меня|со\s+мной|menga|meni|me)?.{0,80}(?:предлага(?:ют|ет)|зов(?:ут|ет)|приглаша(?:ют|ет)|совет(?:уют|ует)|обеща(?:ют|ет)|aytishyap|taklif).{0,120}(?:инвест|крипт|crypto|ton|wallet|бирж|трейд|trading|доход|прибыл|сигнал|depozit|daromad|foyda)/iu.test(
       normalized,
     ) ||
@@ -3290,7 +3317,7 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   }
 
   if (
-    /(?:прислал[аи]?|прислали|отправил[аи]?|отправили|получил[аи]?|приш[её]л|sent|received|yuborishdi|jo['’]?natdi|keldi|oldim).{0,100}(?:файл|apk|архив|pdf|приложени|file|archive|app|fayl|ilova)|(?:файл|архив|pdf|file|archive|fayl).{0,100}(?:прислал|прислали|получил|sent|received|yubor|jo['’]?nat|oldim|keldi)/iu.test(
+    /(?:прислал[аи]?|прислали|отправил[аи]?|отправили|получил[аи]?|приш[её]л|sent|received|yuborishdi|jo['’]?natdi|keldi|oldim).{0,100}(?:файл|apk|архив|pdf|(?<!в\s+)приложени|file|archive|app|fayl|ilova)|(?:файл|архив|pdf|file|archive|fayl).{0,100}(?:прислал|прислали|получил|sent|received|yubor|jo['’]?nat|oldim|keldi)/iu.test(
       normalized,
     ) ||
     /(?:arxiv|ilova).{0,80}(?:keldi|yuborishdi|jo['’]?natishdi)/iu.test(normalized)
@@ -3381,6 +3408,16 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
 }
 
 export function buildVictimIntentKeyboard(lang: Lang, match: VictimIntentMatch): InlineKeyboard {
+  if (match.kind === "report_question" || match.kind === "scammer_recontact") {
+    return [
+      [{ text: bt("btn_quick_report", lang), callback_data: CB.report }],
+      [
+        { text: bt("btn_emergency", lang), callback_data: CB.emergency, style: "danger" },
+        { text: bt("btn_check_another", lang), callback_data: CB.checkAnother },
+      ],
+    ];
+  }
+
   if (match.askedContext) {
     return [
       [{ text: bt("btn_emergency", lang), callback_data: CB.emergency, style: "danger" }],
@@ -3536,9 +3573,9 @@ export function buildVictimIntentText(match: VictimIntentMatch, lang: Lang): str
       en: "It is good that you decided to check. Do not send or pay anything yet.\n\nTell me what they are asking you to do: share a code, give card data, send money, install an APK, open a link/QR, or simply keep chatting?",
     },
     advice_question: {
-      ru: "Безопасный шаг сейчас: не отправляйте код, карту, пароль, фото документов и деньги.\n\nПришлите коротко, что именно случилось или что вас просят сделать. Если уже отправили код/деньги — нажмите «Помощь сейчас».",
+      ru: "Безопасный шаг сейчас: не отправляйте код, карту, пароль, фото документов и деньги.\n\nПришлите коротко, что именно случилось или что вас просят сделать. Если уже отправили код/деньги — нажмите «Срочная помощь».",
       uz: "Hozir xavfsiz qadam: kod, karta, parol, hujjat rasmi yoki pul yubormang.\n\nNima bo'lganini yoki sizdan nima so'ralganini qisqa yozing. Kod/pul yuborgan bo'lsangiz — «🆘 Shoshilinch qadamlar» tugmasini bosing.",
-      en: "Safe step now: do not send codes, card data, passwords, document photos, or money.\n\nBriefly send what happened or what they ask you to do. If you already sent a code/money, press “Help now”.",
+      en: "Safe step now: do not send codes, card data, passwords, document photos, or money.\n\nBriefly send what happened or what they ask you to do. If you already sent a code/money, press “Urgent help”.",
     },
     unknown_contact: {
       ru: "Незнакомец сам по себе ещё не доказательство. Главное — что он просит.\n\nНе отправляйте код, деньги, карту или документы. Пришлите его сообщение, @username/ссылку или нажмите ниже, если он просит конкретное действие.",
@@ -3731,7 +3768,7 @@ export function buildVictimIntentText(match: VictimIntentMatch, lang: Lang): str
       en: "Contact the bank only through the number in the app, on the card, or on the official website. Do not use a number dictated by the caller.\n\nVerified short numbers: NBU — 1344; Kapitalbank — 1340; Ipak Yuli Bank — 1296; ANORBANK — 1290; UZCARD — 1257.\n\nIf you already shared a code, CVV/PIN, or transferred money, urgently ask the bank to block the card/operation.",
     },
     report_question: {
-      ru: "Если уже ушли деньги или код — сначала банк: попросите заблокировать карту/операцию. Затем можно обратиться в полицию/102 и сохранить чеки, номера, ссылки и переписку.\n\nЧтобы предупредить других через Ishonch Guard, нажмите «Сообщить случай» или пришлите номер, ссылку, username и короткое описание.",
+      ru: "Если уже ушли деньги или код — сначала банк: попросите заблокировать карту/операцию. Затем можно обратиться в полицию/102 и сохранить чеки, номера, ссылки и переписку.\n\nЧтобы предупредить других через Ishonch Guard, нажмите «Сообщить о случае» или пришлите номер, ссылку, username и короткое описание.",
       uz: "Pul yoki kod ketgan bo'lsa — avval bank: karta/operatsiyani bloklashni so'rang. Keyin politsiya/102 ga murojaat qiling va chek, raqam, havola, yozishmalarni saqlang.\n\nIshonch Guard orqali boshqalarni ogohlantirish uchun «Xabar berish» tugmasini bosing yoki raqam, havola, username va qisqa tavsif yuboring.",
       en: "If money or a code was already sent, call the bank first and ask to block the card/operation. Then contact police/102 and save receipts, numbers, links, and chat history.\n\nTo warn others through Ishonch Guard, tap “Report” or send the number, link, username, and a short description.",
     },
@@ -3761,7 +3798,7 @@ export function buildVictimIntentText(match: VictimIntentMatch, lang: Lang): str
       en: "Let's restore access and close the intruder's session:\n\n1. From another device, start password recovery (“Forgot password”) — access returns through the linked email or number.\n2. Enable two-factor protection right away and end unknown sessions in settings.\n3. Check the linked email: if it is also hacked, recover it first.\n4. Warn your friends: someone may ask them for money or codes in your name.\nIf money is already being requested in your name, send a screenshot and I will help write a warning.",
     },
     scammer_recontact: {
-      ru: "Если тот же человек выходит на связь с нового номера или аккаунта — не отвечайте и не спорьте: любая реакция показывает, что канал активен.\n\n1. Заблокируйте новый номер или аккаунт и сохраните скрин.\n2. Пришлите номер или @username сюда для проверки; чтобы оформить сообщение о случае, используйте кнопку «Сообщить случай».\n3. Если появились угрозы или требования денег — напишите, дам следующий безопасный шаг.",
+      ru: "Если тот же человек выходит на связь с нового номера или аккаунта — не отвечайте и не спорьте: любая реакция показывает, что канал активен.\n\n1. Заблокируйте новый номер или аккаунт и сохраните скрин.\n2. Пришлите номер или имя в Telegram (с @) сюда для проверки; чтобы оформить сообщение о случае, используйте кнопку «Сообщить о случае».\n3. Если появились угрозы или требования денег — напишите, дам следующий безопасный шаг.",
       uz: "O'sha odam yangi raqam yoki akkauntdan chiqsa, javob bermang va bahslashmang: har qanday javob kanal faol ekanini ko'rsatadi.\n\n1. Yangi raqam yoki akkauntni bloklang va skrin saqlang.\n2. Raqam yoki @username'ni tekshirish uchun shu yerga yuboring; holat haqida xabar berish uchun «Xabar berish» tugmasidan foydalaning.\n3. Tahdid yoki pul talabi paydo bo'lsa, yozing — keyingi xavfsiz qadamni aytaman.",
       en: "If the same person contacts you from a new number or account, do not reply or argue; any reaction shows that the channel is active.\n\n1. Block the new number or account and save a screenshot.\n2. Send the number or @username here for a check; use the “Report” button if you want to submit the incident.\n3. If threats or money demands appear, write to me for the next safe step.",
     },

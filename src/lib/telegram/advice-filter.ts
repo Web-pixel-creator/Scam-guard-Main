@@ -25,6 +25,7 @@ export type ProtectiveActionId =
   | "protect_card_details"
   | "avoid_link_or_apk"
   | "avoid_requested_transfer"
+  | "avoid_advance_fee"
   | "avoid_transfer"
   | "avoid_dangerous_act"
   | "seek_physical_safety"
@@ -69,15 +70,15 @@ export const REASON_PROTECTIVE_ACTION: Record<ReasonCode, ProtectiveActionId | n
   threatens_legal_action: "end_pressure_call",
   asks_not_to_hang_up: "end_pressure_call",
   telegram_bank_contact: "verify_official_channel",
-  fake_loan_offer: "avoid_transfer",
+  fake_loan_offer: "avoid_advance_fee",
   suspicious_short_link: "avoid_link_or_apk",
   apk_download_link: "avoid_link_or_apk",
   unknown_sender: null,
   new_telegram_account: null,
   weird_domain: "avoid_link_or_apk",
   brand_name_typo: "verify_official_channel",
-  payment_before_service: "avoid_transfer",
-  too_good_to_be_true: "avoid_transfer",
+  payment_before_service: "avoid_advance_fee",
+  too_good_to_be_true: "avoid_advance_fee",
   requests_personal_data: "protect_personal_data",
   non_uz_phone: null,
   valid_uz_phone: null,
@@ -108,8 +109,8 @@ export const REASON_PROTECTIVE_ACTION: Record<ReasonCode, ProtectiveActionId | n
   romance_investment_pivot: "verify_investment",
   oneid_government_phishing: "verify_official_channel",
   sim_swap_or_number_transfer: "protect_secrets",
-  money_mule_recruitment: "avoid_transfer",
-  advance_fee_prize_inheritance: "avoid_transfer",
+  money_mule_recruitment: "avoid_requested_transfer",
+  advance_fee_prize_inheritance: "avoid_advance_fee",
   external_phishing_url: "avoid_link_or_apk",
   external_malware_url: "avoid_link_or_apk",
   hosted_app_platform: null,
@@ -167,6 +168,15 @@ const REASON_ADVICE_MAP: AdviceCategory[] = [
       ru: "Не переводите деньги по просьбе из сообщения. Сначала позвоните тому, кто просит деньги, по номеру, который у вас уже был. Уточните, кому и за что платить",
       uz: "Xabarga qarab pul o‘tkazmang. Avval pul so‘ragan odamga o‘zingizda avvaldan bor raqamdan qo‘ng‘iroq qiling. Pul kimga va nima uchun kerakligini so‘rang",
       en: "Don’t send money just because someone messaged you. Call the person on a number you already had and ask who the money is for and why",
+    },
+  },
+  // Upfront fees, taxes, commissions, or deposits before receiving a prize, loan, or payout.
+  {
+    id: "avoid_advance_fee",
+    advice: {
+      ru: "Не платите комиссии, налоги, страховку или предоплату заранее — проверьте предложение через официальный сайт",
+      uz: "Komissiya, soliq, sug‘urta yoki oldindan to‘lovni avvaldan to‘lamang — taklifni rasmiy sayt orqali tekshiring",
+      en: "Do not pay fees, taxes, insurance, or deposits upfront — verify the offer through the official website",
     },
   },
   // Literal "safe account" and other transfer-scheme reasons.
@@ -388,6 +398,7 @@ const ADVICE_PRIORITY = [
   "avoid_link_or_apk",
   "relative_in_distress",
   "avoid_requested_transfer",
+  "avoid_advance_fee",
   "avoid_transfer",
   "verify_official_channel",
   "end_pressure_call",
