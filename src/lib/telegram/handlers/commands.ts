@@ -62,6 +62,7 @@ import {
   buildFamilyInviteKeyboard,
   familyMenuCard,
   formatFamilyMenuText,
+  formatFamilyStatusCard,
   buildTrustedConsentKeyboard,
   createFamilyInvite,
   parseFamilyStartArg,
@@ -246,13 +247,13 @@ async function acceptFamilyStartLink(cmd: ParsedCommand, ctx: HandlerCtx): Promi
   if (accepted.ok) {
     await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(bt("family_accept_ok", lang)),
+      text: formatFamilyStatusCard(lang, "family_accept_ok"),
       keyboard: buildTrustedConsentKeyboard(lang, accepted.familyId),
     });
     const guardianSession = await loadSession(accepted.guardianTelegramUserId);
     await sendMessage({
       chatId: accepted.guardianTelegramUserId,
-      text: escapeMarkdownV2(bt("family_guardian_linked", guardianSession.lang)),
+      text: formatFamilyStatusCard(guardianSession.lang, "family_guardian_linked"),
       keyboard: buildFamilyAlreadyLinkedKeyboard(guardianSession.lang),
     });
     return true;

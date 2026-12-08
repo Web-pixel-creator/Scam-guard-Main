@@ -15,6 +15,26 @@ const INVITE_PREFIX = "family_";
 const NOTIFICATION_COOLDOWN_MS = 2 * 60 * 1000;
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 const FAMILY_ID_PATTERN = /^[A-Za-z0-9-]{1,40}$/;
+const MAX_RECENT_TRUSTED_ACKS = 1_000;
+const recentTrustedAcks = new Map<string, number>();
+
+function rememberTrustedAck(key: string, now: number): void {
+  if (recentTrustedAcks.size >= MAX_RECENT_TRUSTED_ACKS) {
+    for (const [entryKey, timestamp] of recentTrustedAcks) {
+      if (now - timestamp >= NOTIFICATION_COOLDOWN_MS) recentTrustedAcks.delete(entryKey);
+    }
+    while (recentTrustedAcks.size >= MAX_RECENT_TRUSTED_ACKS) {
+      const oldestKey = recentTrustedAcks.keys().next().value;
+      if (oldestKey === undefined) break;
+      recentTrustedAcks.delete(oldestKey);
+    }
+  }
+  recentTrustedAcks.set(key, now);
+}
+
+export function __resetTrustedAckCooldownForTests(): void {
+  recentTrustedAcks.clear();
+}
 
 export const FAMILY_CB = {
   menu: "family:menu",
@@ -35,6 +55,7 @@ export const FAMILY_CB = {
 type StaticFamilyCallback = (typeof FAMILY_CB)[keyof typeof FAMILY_CB];
 type ScopedFamilyCallback =
   | `${typeof FAMILY_CB.unpinShortcut}:${string}`
+  | `${typeof FAMILY_CB.trustedAck}:${string}`
   | `${typeof FAMILY_CB.trustedOptOut}:${string}`
   | `${typeof FAMILY_CB.trustedAutoEnable}:${string}`
   | `${typeof FAMILY_CB.trustedAutoDisable}:${string}`;
@@ -65,6 +86,10 @@ interface FamilyRow {
 export type FamilyInviteResult =
   | { ok: true; inviteUrl: string }
   | { ok: false; reason: "already_linked" | "storage_unavailable" | "hash_unavailable" };
+
+export type FamilyTrustedAckResult =
+  | { ok: true; guardianTelegramUserId: number }
+  | { ok: false; reason: "not_linked" | "cooldown" | "send_failed" | "storage_unavailable" };
 
 export type FamilyAcceptResult =
   | { ok: true; guardianTelegramUserId: number; familyId: string }
@@ -191,6 +216,7 @@ export function parseFamilyCallback(data: string): FamilyCallback | null {
   }
 
   for (const prefix of [
+    FAMILY_CB.trustedAck,
     FAMILY_CB.trustedOptOut,
     FAMILY_CB.trustedAutoEnable,
     FAMILY_CB.trustedAutoDisable,
@@ -392,6 +418,25 @@ export function formatFamilyMenuText(
   });
 }
 
+export function formatFamilyStatusCard(
+  lang: Lang,
+  key:
+    | "family_not_linked"
+    | "family_accept_ok"
+    | "family_guardian_linked"
+    | "family_notify_ok"
+    | "family_trusted_ack_ok"
+    | "family_trusted_ack_legacy"
+    | "family_guardian_ack_notice",
+): string {
+  const [title, lead, ...rest] = bt(key, lang).split("\n\n");
+  return formatStructuredCard({
+    title,
+    quote: lead ? { lines: [lead] } : undefined,
+    sections: rest.filter(Boolean).map((paragraph) => ({ lines: paragraph.split("\n") })),
+  });
+}
+
 export async function familyMenuCard(
   userId: number,
   lang: Lang,
@@ -452,11 +497,11 @@ function guardianLine(lang: Lang, guardianLabel?: string): string {
 export function buildTrustedAlertText(lang: Lang, guardianLabel?: string): string {
   if (lang === "uz") {
     return (
-      "🛡 Ishonch Guard: sizning yaqin insoningiz hozir yordamga muhtoj bo'lishi mumkin.\n\n" +
+      "Ishonch Guard · Yaqiningizga yordam kerak\n\n" +
       guardianLine(lang, guardianLabel) +
       "Iltimos, unga hozir qo'ng'iroq qiling yoki yonida bo'ling.\n\n" +
       "Nima qilish kerak:\n" +
-      "1. Uni shoshirmang va koyimang.\n" +
+      "1. Xotirjam va bosimsiz gapiring — stressda vaziyatni to'g'ri baholash qiyin.\n" +
       "2. SMS-kod, PIN, CVV, parol, karta rasmi yoki ilova o'rnatishni so'ramang.\n" +
       "3. Agar ovoz yoki video shubhali bo'lsa, saqlangan raqamga qayta qo'ng'iroq qiling va oilaviy maxfiy so'z yoki shaxsiy savolni so'rang.\n" +
       "4. Bankka faqat rasmiy raqam orqali qayta qo'ng'iroq qilishga yordam bering."
@@ -464,30 +509,55 @@ export function buildTrustedAlertText(lang: Lang, guardianLabel?: string): strin
   }
   if (lang === "en") {
     return (
-      "🛡 Ishonch Guard: your trusted person may need help right now.\n\n" +
+      "Ishonch Guard · Trusted person needs help\n\n" +
       guardianLine(lang, guardianLabel) +
       "Please call them or stay with them for a few minutes.\n\n" +
       "What to do:\n" +
-      "1. Do not rush or judge them.\n" +
+      "1. Stay calm and avoid pressure — it is hard to think clearly under stress.\n" +
       "2. Do not ask them to forward SMS codes, PIN, CVV, passwords, card photos, or install apps.\n" +
       "3. If a voice or video feels suspicious, call back using a saved number and ask the family code word or a private question.\n" +
       "4. Help them call the bank back using an official number."
     );
   }
   return (
-    "🛡 Ishonch Guard: вашему близкому сейчас может быть нужна помощь.\n\n" +
+    "Ishonch Guard · Близкому нужна помощь\n\n" +
     guardianLine(lang, guardianLabel) +
-    "Пожалуйста, позвоните ему или побудьте рядом несколько минут.\n\n" +
+    "Пожалуйста, позвоните ему сейчас или побудьте рядом несколько минут.\n\n" +
     "Что сделать:\n" +
-    "1. Не торопите и не ругайте его.\n" +
+    "1. Говорите спокойно и без давления — в стрессе трудно оценить ситуацию.\n" +
     "2. Не просите пересылать SMS-коды, PIN, CVV, пароли, фото карты или ставить приложения.\n" +
     "3. Если голос или видео вызывают сомнение, перезвоните по сохранённому номеру и спросите семейное кодовое слово или личный вопрос.\n" +
     "4. Помогите перезвонить в банк только по официальному номеру."
   );
 }
 
+export function formatTrustedAlertCard(lang: Lang, guardianLabel?: string): string {
+  const [title, who, prompt, stepsBlock] = buildTrustedAlertText(lang, guardianLabel).split("\n\n");
+  const [rawHeading, ...stepLines] = (stepsBlock ?? "").split("\n");
+  const heading = rawHeading?.replace(/:$/u, "").trim();
+  return formatStructuredCard({
+    title,
+    quote: { lines: [who, prompt].filter(Boolean) },
+    sections: stepLines.length > 0 ? [{ heading: heading || undefined, lines: stepLines }] : [],
+  });
+}
+
 export function buildFamilyCodewordGuideText(lang: Lang): string {
   return bt("family_codeword_guide", lang);
+}
+
+export function formatFamilyCodewordCard(lang: Lang): string {
+  const [title, lead, stepsBlock, closing] = buildFamilyCodewordGuideText(lang).split("\n\n");
+  const [rawHeading, ...stepLines] = (stepsBlock ?? "").split("\n");
+  const heading = rawHeading?.replace(/:$/u, "").trim();
+  const sections: Array<{ heading?: string; lines: string[] }> = [];
+  if (stepLines.length > 0) sections.push({ heading: heading || undefined, lines: stepLines });
+  if (closing) sections.push({ lines: closing.split("\n") });
+  return formatStructuredCard({
+    title,
+    quote: lead ? { lines: [lead] } : undefined,
+    sections,
+  });
 }
 
 function buildNotificationIdempotencyKey(
@@ -644,7 +714,7 @@ export async function notifyTrustedContact(args: {
 
     const sent = await sendMessage({
       chatId: claim.row.trusted_chat_id,
-      text: escapeMarkdownV2(buildTrustedAlertText(args.lang, args.guardianDisplayName)),
+      text: formatTrustedAlertCard(args.lang, args.guardianDisplayName),
       keyboard: buildTrustedAlertKeyboard(args.lang, claim.row.family_id),
     });
     if (!sent.ok) {
@@ -656,6 +726,61 @@ export async function notifyTrustedContact(args: {
     return { ok: true, trustedChatId: claim.row.trusted_chat_id };
   } catch {
     console.error("family shield notify threw", "delivery_exception");
+    return { ok: false, reason: "storage_unavailable" };
+  }
+}
+
+export async function acknowledgeTrustedAlert(args: {
+  trustedTelegramUserId: number;
+  familyId: string;
+  fallbackLang: Lang;
+  resolveGuardianLang?: (guardianTelegramUserId: number) => Promise<Lang>;
+}): Promise<FamilyTrustedAckResult> {
+  if (!FAMILY_ID_PATTERN.test(args.familyId)) return { ok: false, reason: "not_linked" };
+  try {
+    const { data, error } = await familyTable()
+      .select("id, guardian_telegram_user_id")
+      .eq("id", args.familyId)
+      .eq("trusted_telegram_user_id", args.trustedTelegramUserId)
+      .eq("status", "active")
+      .maybeSingle();
+    if (error) {
+      console.error("family shield trusted ack lookup failed", "storage_error");
+      return { ok: false, reason: "storage_unavailable" };
+    }
+    const row = data as Pick<FamilyRow, "id" | "guardian_telegram_user_id"> | null;
+    if (!row || typeof row.guardian_telegram_user_id !== "number") {
+      return { ok: false, reason: "not_linked" };
+    }
+
+    const cooldownKey = `${row.id}:${args.trustedTelegramUserId}`;
+    const now = Date.now();
+    const lastAckAt = recentTrustedAcks.get(cooldownKey);
+    if (lastAckAt !== undefined && now - lastAckAt < NOTIFICATION_COOLDOWN_MS) {
+      return { ok: false, reason: "cooldown" };
+    }
+
+    let guardianLang = args.fallbackLang;
+    if (args.resolveGuardianLang) {
+      try {
+        guardianLang = await args.resolveGuardianLang(row.guardian_telegram_user_id);
+      } catch {
+        guardianLang = args.fallbackLang;
+      }
+    }
+
+    const sent = await sendMessage({
+      chatId: row.guardian_telegram_user_id,
+      text: formatFamilyStatusCard(guardianLang, "family_guardian_ack_notice"),
+    });
+    if (!sent.ok) {
+      return { ok: false, reason: "send_failed" };
+    }
+
+    rememberTrustedAck(cooldownKey, now);
+    return { ok: true, guardianTelegramUserId: row.guardian_telegram_user_id };
+  } catch {
+    console.error("family shield trusted ack threw", "delivery_exception");
     return { ok: false, reason: "storage_unavailable" };
   }
 }
@@ -789,7 +914,7 @@ export function buildTrustedAlertKeyboard(lang: Lang, familyId: string): InlineK
     [
       {
         text: bt("family_btn_trusted_ack", lang),
-        callback_data: FAMILY_CB.trustedAck,
+        callback_data: `${FAMILY_CB.trustedAck}:${familyId}`,
         style: "success",
       },
     ],
