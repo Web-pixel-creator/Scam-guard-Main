@@ -1051,7 +1051,7 @@ export async function handleCallback(
       text: formatSafety(lang),
       keyboard: [
         [{ text: bt("btn_check_another", lang), callback_data: CB.checkAnother }],
-        [{ text: bt("btn_more_back", lang), callback_data: CB.moreMenu }],
+        [{ text: bt("btn_menu_back", lang), callback_data: CB.moreMenu }],
       ],
     });
     return;
