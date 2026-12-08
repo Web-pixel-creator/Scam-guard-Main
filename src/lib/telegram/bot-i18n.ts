@@ -937,9 +937,9 @@ export const bot_dict: BotDict = {
     en: "Could not unpin the card. You can unpin it manually from the top bar.",
   },
   family_btn_codeword: {
-    ru: "Как проверить голос",
-    uz: "Ovozni tekshirish",
-    en: "Verify voice safely",
+    ru: "Семейное кодовое слово",
+    uz: "Oilaviy maxfiy so'z",
+    en: "Family code word",
   },
   family_btn_revoke: {
     ru: "Отключить связь",
@@ -997,14 +997,14 @@ export const bot_dict: BotDict = {
     en: "Trusted helper connected\n\nIf you need help, notify your trusted person. They will get a short message asking them to contact you.",
   },
   family_privacy_note: {
-    ru: "Текст проверок, коды и скриншоты остаются в этом чате. Автоматические сигналы включаются только с согласия вас обоих.",
-    uz: "Tekshiruv matni, kodlar va skrinshotlar yaqin kishingizga yuborilmaydi. Avtomatik xabarlar faqat ikkalangiz rozi bo‘lsangiz yoqiladi.",
-    en: "Your helper never receives the text you check, codes, or screenshots. Automatic alerts require consent from both of you.",
+    ru: "Текст проверок, коды и скриншоты остаются в этом чате. Авто-сигналы (автоматическая просьба позвонить при проверке с высоким риском обмана) включаются только с согласия вас обоих.",
+    uz: "Tekshiruv matni, kodlar va skrinshotlar yaqin kishingizga yuborilmaydi. Avto-signallar (yuqori firibgarlik xavfi chiqqanda qo'ng'iroq qilish haqida avtomatik xabar) faqat ikkalangiz rozi bo'lsangiz yoqiladi.",
+    en: "Your helper never receives the text you check, codes, or screenshots. Automatic alerts (an automatic request to call when a check shows high scam risk) require consent from both of you.",
   },
   family_codeword_guide: {
-    ru: "Семейное кодовое слово\n\nЗащита от звонков и голосовых, где мошенник звучит как близкий человек.\n\nКак договориться:\n1. Выберите короткую фразу, которую нельзя угадать из соцсетей.\n2. Обсудите её лично или по сохранённому номеру.\n3. Не пишите кодовое слово в бот, чат, заметки или SMS.\n4. Если просят деньги или код — завершите разговор, позвоните по сохранённому номеру и спросите кодовое слово или личный вопрос.\n\nЕсли человек злится, торопит или запрещает перезванивать — это красный флаг. Деньги и коды не отправляем, пока личность не подтверждена.",
-    uz: "Oilaviy maxfiy so'z\n\nYaqin inson ovoziga o'xshagan qo'ng'iroq yoki audio xabarlardan himoya.\n\nQanday kelishish kerak:\n1. Ijtimoiy tarmoqlardan topib bo'lmaydigan qisqa iborani tanlang.\n2. Uni yuzma-yuz yoki saqlangan raqam orqali kelishib oling.\n3. Maxfiy so'zni botga, chatga, eslatmaga yoki SMSga yozmang.\n4. Pul yoki kod so'rashsa — suhbatni tugating, saqlangan raqamga qo'ng'iroq qiling va maxfiy so'z yoki shaxsiy savolni so'rang.\n\nAgar odam jahli chiqsa, shoshirsa yoki qayta qo'ng'iroq qilishni taqiqlasa — bu xavf belgisi. Shaxs tasdiqlanmaguncha pul ham, kod ham yubormang.",
-    en: "Family code word\n\nProtection against calls or voice notes where a scammer sounds like someone close to you.\n\nHow to agree on it:\n1. Choose a short phrase that cannot be guessed from social media.\n2. Discuss it in person or through a saved phone number.\n3. Do not write the code word in the bot, chat, notes, or SMS.\n4. If someone asks for money or a code, end the call, call back on the saved number, and ask the code word or a private question.\n\nIf the person gets angry, rushes you, or forbids calling back, that is a red flag. Do not send money or codes until identity is confirmed.",
+    ru: "Семейное кодовое слово\n\nЗащита от звонков и голосовых, где мошенник говорит голосом вашего близкого.\n\nКак договориться:\n1. Выберите короткую фразу, которую нельзя угадать из соцсетей.\n2. Обсудите её лично или по сохранённому номеру.\n3. Не пишите кодовое слово в бот, чат, заметки или SMS.\n4. Если просят деньги или код — завершите разговор, перезвоните по сохранённому номеру и спросите кодовое слово или личный вопрос.\n\nЕсли человек злится, торопит или запрещает перезванивать — это явный признак обмана. Не отправляйте деньги и коды, пока сами не убедитесь, что это ваш близкий.",
+    uz: "Oilaviy maxfiy so'z\n\nYaqin insoningiz ovozida kelgan soxta qo'ng'iroq yoki audio xabarlardan himoya.\n\nQanday kelishish kerak:\n1. Ijtimoiy tarmoqlardan topib bo'lmaydigan qisqa iborani tanlang.\n2. Uni yuzma-yuz yoki saqlangan raqam orqali kelishib oling.\n3. Maxfiy so'zni botga, chatga, eslatmaga yoki SMSga yozmang.\n4. Pul yoki kod so'rashsa — suhbatni tugating, saqlangan raqamga qayta qo'ng'iroq qiling va maxfiy so'z yoki shaxsiy savolni so'rang.\n\nAgar odam jahli chiqsa, shoshirsa yoki qayta qo'ng'iroq qilishni taqiqlasa — bu aniq aldov belgisi. Bu rostdan ham yaqiningiz ekaniga o'zingiz ishonch hosil qilmaguncha pul va kod yubormang.",
+    en: "Family code word\n\nProtection against calls or voice notes where a scammer imitates the voice of someone close to you.\n\nHow to agree on it:\n1. Choose a short phrase that cannot be guessed from social media.\n2. Discuss it in person or through a saved phone number.\n3. Do not write the code word in the bot, chat, notes, or SMS.\n4. If someone asks for money or a code, end the call, call back on the saved number, and ask the code word or a private question.\n\nIf the person gets angry, rushes you, or forbids calling back, that is a clear sign of a scam. Do not send money or codes until you confirm it is really them.",
   },
   family_invite_text: {
     ru: "Приглашение создано\n\nОтправьте ссылку близкому. Попросите его открыть бота и нажать Start.",
@@ -1022,14 +1022,14 @@ export const bot_dict: BotDict = {
     en: "Family Shield can be set up only in a private chat with the bot, so the invite is not exposed in a group. Open the bot privately and tap /family.",
   },
   family_accept_ok: {
-    ru: "✅ Готово. Вы стали доверенным контактом Ishonch Guard.\n\nСейчас включены только сигналы по кнопке близкого. Автоматические сигналы о результате высокого риска выключены. Разрешите их ниже только если согласны; они заработают, когда близкий тоже даст согласие.\n\nЯ не пришлю текст проверки, личные данные, коды, ссылки, номера или скриншоты.",
-    uz: "✅ Tayyor. Siz Ishonch Guard ishonchli kontakti bo'ldingiz.\n\nHozir faqat yaqin inson tugmani bosganda signal keladi. Yuqori xavf natijasi haqidagi avtomatik signallar o'chirilgan. Faqat rozi bo'lsangiz quyida ruxsat bering; yaqin inson ham rozilik bergandan keyin ular ishlaydi.\n\nMen tekshiruv matni, shaxsiy ma'lumotlar, kodlar, havolalar, raqamlar yoki skrinshotlarni yubormayman.",
-    en: "✅ Done. You are now an Ishonch Guard trusted contact.\n\nOnly alerts requested with your trusted person's button are enabled now. Automatic high-risk alerts are off. Allow them below only if you consent; they activate after your trusted person also consents.\n\nI will not send checked text, personal data, codes, links, numbers, or screenshots.",
+    ru: "Вы стали доверенным контактом Ishonch Guard\n\nСейчас включены только сигналы по кнопке близкого — бот напишет вам, когда он сам нажмёт «Позвать близкого».\n\nАвтоматические сигналы выключены. Если вы оба разрешите их отдельно, бот сможет сам прислать вам просьбу позвонить близкому, когда тот проверит опасное сообщение с высоким риском обмана — даже если он не нажал кнопку.\n\nТекст проверок, личные данные, коды, ссылки, номера и скриншоты никогда не пересылаются.",
+    uz: "Siz Ishonch Guard ishonchli kontakti bo'ldingiz\n\nHozir faqat yaqin inson tugmani bosganda signal keladi — u «Yaqinni chaqirish»ni bossa, bot sizga yozadi.\n\nAvtomatik signallar o'chirilgan. Ikkalangiz alohida ruxsat bersangiz, yaqiningiz botda yuqori firibgarlik xavfi bor xabarni tekshirganda bot sizga o'zi qo'ng'iroq qilishni so'rab yozadi — u tugmani bosmasa ham.\n\nTekshiruv matni, shaxsiy ma'lumotlar, kodlar, havolalar, raqamlar va skrinshotlar hech qachon yuborilmaydi.",
+    en: "You are now an Ishonch Guard trusted contact\n\nOnly alerts requested with your trusted person's button are enabled now — the bot messages you when they tap “Notify trusted person”.\n\nAutomatic high-risk alerts are off. If both of you allow them separately, the bot can automatically ask you to call when they check a high-risk scam message — even if they did not tap the button.\n\nChecked text, personal data, codes, links, phone numbers, and screenshots are never forwarded.",
   },
   family_guardian_linked: {
-    ru: "✅ Близкий подключён. Теперь в срочной ситуации вы сможете позвать его одной кнопкой.\n\nАвтоматические сигналы пока выключены. Они включатся только после отдельного согласия вас и близкого.",
-    uz: "✅ Yaqin inson ulandi. Endi shoshilinch holatda uni bitta tugma bilan chaqira olasiz.\n\nAvtomatik signallar hozircha o'chirilgan. Ular faqat siz va yaqin inson alohida rozilik berganingizdan keyin yoqiladi.",
-    en: "✅ Trusted person linked. In an emergency, you can now notify them with one tap.\n\nAutomatic alerts are still off. They activate only after you and your trusted person consent separately.",
+    ru: "Близкий подключён\n\nТеперь в срочной ситуации вы сможете позвать его одной кнопкой «Позвать близкого».\n\nАвтоматические сигналы при опасной проверке пока выключены — они включатся только после отдельного согласия вас обоих.",
+    uz: "Yaqin inson ulandi\n\nEndi shoshilinch holatda uni «Yaqinni chaqirish» tugmasi bilan darhol chaqira olasiz.\n\nXavfli tekshiruvda avtomatik signallar hozircha o'chirilgan — ular faqat ikkalangiz alohida rozilik berganingizdan keyin yoqiladi.",
+    en: "Trusted person connected\n\nIn an emergency, you can now notify them with one tap using “Notify trusted person”.\n\nAutomatic alerts on high-risk checks are still off — they activate only after both of you consent separately.",
   },
   family_accept_invalid: {
     ru: "Ссылка приглашения недействительна или уже использована. Попросите создать новое приглашение через /family.",
@@ -1052,9 +1052,9 @@ export const bot_dict: BotDict = {
     en: "Family Shield is unavailable. If you need help, call someone you trust yourself. You can say: “Please stay with me.”",
   },
   family_not_linked: {
-    ru: "Близкий ещё не подключён.\n\nСначала создайте приглашение и отправьте его человеку, которому доверяете. После принятия я смогу позвать его одной кнопкой.",
-    uz: "Yaqin inson hali ulanmagan.\n\nAvval taklif yarating va ishonchli insonga yuboring. U qabul qilgandan keyin men uni bitta tugma bilan chaqira olaman.",
-    en: "No trusted person is linked yet.\n\nCreate an invite and send it to someone you trust. After they accept, I can notify them with one tap.",
+    ru: "Близкий ещё не подключён\n\nСначала создайте приглашение и отправьте его человеку, которому доверяете. После принятия я смогу позвать его одной кнопкой.",
+    uz: "Yaqin inson hali ulanmagan\n\nAvval taklif yarating va ishonchli insonga yuboring. U qabul qilgandan keyin men uni bitta tugma bilan chaqira olaman.",
+    en: "No trusted person is linked yet\n\nCreate an invite and send it to someone you trust. After they accept, I can notify them with one tap.",
   },
   family_notify_ok: {
     ru: "✅ Я отправил близкому короткий сигнал помощи. Теперь не пересылайте ему коды, PIN, CVV, пароли, фото карты или подозрительные файлы.",

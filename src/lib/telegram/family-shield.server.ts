@@ -392,6 +392,18 @@ export function formatFamilyMenuText(
   });
 }
 
+export function formatFamilyStatusCard(
+  lang: Lang,
+  key: "family_not_linked" | "family_accept_ok" | "family_guardian_linked",
+): string {
+  const [title, lead, ...rest] = bt(key, lang).split("\n\n");
+  return formatStructuredCard({
+    title,
+    quote: lead ? { lines: [lead] } : undefined,
+    sections: rest.filter(Boolean).map((paragraph) => ({ lines: paragraph.split("\n") })),
+  });
+}
+
 export async function familyMenuCard(
   userId: number,
   lang: Lang,
@@ -488,6 +500,20 @@ export function buildTrustedAlertText(lang: Lang, guardianLabel?: string): strin
 
 export function buildFamilyCodewordGuideText(lang: Lang): string {
   return bt("family_codeword_guide", lang);
+}
+
+export function formatFamilyCodewordCard(lang: Lang): string {
+  const [title, lead, stepsBlock, closing] = buildFamilyCodewordGuideText(lang).split("\n\n");
+  const [rawHeading, ...stepLines] = (stepsBlock ?? "").split("\n");
+  const heading = rawHeading?.replace(/:$/u, "").trim();
+  const sections: Array<{ heading?: string; lines: string[] }> = [];
+  if (stepLines.length > 0) sections.push({ heading: heading || undefined, lines: stepLines });
+  if (closing) sections.push({ lines: closing.split("\n") });
+  return formatStructuredCard({
+    title,
+    quote: lead ? { lines: [lead] } : undefined,
+    sections,
+  });
 }
 
 function buildNotificationIdempotencyKey(

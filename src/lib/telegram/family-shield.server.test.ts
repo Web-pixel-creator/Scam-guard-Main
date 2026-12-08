@@ -238,6 +238,8 @@ import {
   familyPinMessageIdFromCallback,
   hasActiveFamilyLink,
   familyMenuCard,
+  formatFamilyCodewordCard,
+  formatFamilyStatusCard,
   notifyTrustedContact,
   parseFamilyCallback,
   parseFamilyStartArg,
@@ -321,6 +323,35 @@ describe("Family Shield v1", () => {
     expect(buildFamilyCodewordGuideText("en")).toContain("Do not write the code word");
     expect(buildFamilyCodewordGuideText("uz")).toContain("Maxfiy so'zni botga");
   });
+
+  it.each([
+    ["ru", "Семейное кодовое слово", "Как договориться"],
+    ["uz", "Oilaviy maxfiy so'z", "Qanday kelishish kerak"],
+    ["en", "Family code word", "How to agree on it"],
+  ] as const)(
+    "renders modern blockquote Family Shield cards with plain wording (%s)",
+    (lang, buttonLabel, stepsHeading) => {
+      const setupButtonLabels = buildFamilySetupKeyboard(lang)
+        .flat()
+        .map((button) => button.text);
+      expect(setupButtonLabels).toContain(buttonLabel);
+
+      const codewordCard = formatFamilyCodewordCard(lang);
+      expect(codewordCard).toMatch(/^\*[^*\n]+\*\n\n>/u);
+      expect(codewordCard).toContain(`*${stepsHeading}*`);
+      expect(codewordCard).not.toMatch(/красный флаг|red flag|личность не подтверждена/iu);
+
+      for (const key of [
+        "family_not_linked",
+        "family_accept_ok",
+        "family_guardian_linked",
+      ] as const) {
+        const statusCard = formatFamilyStatusCard(lang, key);
+        expect(statusCard).toMatch(/^\*[^*\n]+\*\n\n>/u);
+        expect(statusCard).not.toContain("✅");
+      }
+    },
+  );
 
   it.each(["ru", "uz", "en"] as const)(
     "shows only actionable family controls before and after acceptance (%s)",

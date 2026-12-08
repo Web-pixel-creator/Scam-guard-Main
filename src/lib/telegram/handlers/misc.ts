@@ -155,12 +155,13 @@ import {
 } from "@/lib/telegram/voice-out.server";
 import {
   buildFamilyAlreadyLinkedKeyboard,
-  buildFamilyCodewordGuideText,
   buildFamilyInviteKeyboard,
   buildFamilyPinnedCardKeyboard,
   buildFamilySetupKeyboard,
   familyMenuCard,
+  formatFamilyCodewordCard,
   formatFamilyMenuText,
+  formatFamilyStatusCard,
   buildFamilyUnpinKeyboard,
   createFamilyInvite,
   FAMILY_CB,
@@ -411,7 +412,7 @@ async function sendTrustedNotificationOrSetup(ctx: HandlerCtx): Promise<void> {
   if (result.reason === "not_linked") {
     await sendMessage({
       chatId: ctx.chatId,
-      text: escapeMarkdownV2(bt("family_not_linked", lang)),
+      text: formatFamilyStatusCard(lang, "family_not_linked"),
       keyboard: buildFamilySetupKeyboard(lang),
     });
     return;
@@ -495,7 +496,7 @@ async function handleFamilyCallback(data: string, ctx: HandlerCtx): Promise<bool
     if (linkStatus === "not_linked") {
       await sendMessage({
         chatId: ctx.chatId,
-        text: escapeMarkdownV2(bt("family_not_linked", lang)),
+        text: formatFamilyStatusCard(lang, "family_not_linked"),
         keyboard: buildFamilySetupKeyboard(lang),
       });
       return true;
@@ -543,7 +544,7 @@ async function handleFamilyCallback(data: string, ctx: HandlerCtx): Promise<bool
   if (action === FAMILY_CB.codewordGuide) {
     await sendMessage({
       chatId: ctx.chatId,
-      text: formatGuideText(buildFamilyCodewordGuideText(lang)),
+      text: formatFamilyCodewordCard(lang),
       keyboard: [[{ text: bt("btn_menu_back", lang), callback_data: FAMILY_CB.menu }]],
     });
     return true;
