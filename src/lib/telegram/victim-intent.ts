@@ -134,6 +134,8 @@ export interface VictimFollowUpContext extends VictimIntentMatch {
   at: string;
   /** Only for a pending job-fee question; Telegram message ID, never chat text. */
   jobOfferMessageId?: number;
+  /** Only for a pending meeting-money clarification; Telegram message ID, never chat text. */
+  meetingMoneyMessageId?: number;
 }
 
 export type VictimGuidanceFollowUpAction =
@@ -718,9 +720,13 @@ function classifyNewsVictimIntent(text: string): VictimIntentMatch | null {
       /(?:просят|просит|попросил[аи]?|зов[её]т|нужно|надо|сказал[аи]?).{0,120}(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк).{0,120}(?:ссылк|перей|нажать|кнопк)|(?:ссылк|перей|нажать|кнопк).{0,120}(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк)/iu.test(
         text,
       ) ||
-      /(?:hurmatli|telegram|akkaunt|hisob).{0,180}(?:muzlat|o['’]?chir|blok|tasdiq|havola|parol|kod|premium|sovg['’]?a|ovoz)/iu.test(
+      /(?:hurmatli|telegram|akkaunt).{0,180}(?:muzlat|o['’]?chir|blok|tasdiq|havola|parol|kod|premium|sovg['’]?a|ovoz)/iu.test(
         text,
       ) ||
+      (!/(?:jarima|to['’]?la|soliq|bank)/iu.test(text) &&
+        /hisob.{0,180}(?:muzlat|o['’]?chir|blok|tasdiq|havola|parol|kod|premium|sovg['’]?a|ovoz)/iu.test(
+          text,
+        )) ||
       /(?:просит|просят|попросил[аи]?|пишет|прислал[аи]?|звонит|зв[оа]нят)[\s\S]{0,60}(?:проголосова|голосован)[\s\S]{0,80}(?:конкурс|голосовани|племянниц|дочк|подруг|внучк|лучш)|(?:конкурс|konkurs|tanlov)[\s\S]{0,80}(?:проголос|голосован|ovoz\s+ber)|ovoz\s+ber[\s\S]{0,60}(?:konkurs|tanlov)/iu.test(
         text,
       ))
@@ -2539,7 +2545,10 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   if (
     COMPLETED_APP_INSTALL_ACTION_RE.test(normalized) &&
     COMPLETED_APP_INSTALL_ARTIFACT_RE.test(normalized) &&
-    COMPLETED_APP_INSTALL_HARM_RE.test(normalized)
+    COMPLETED_APP_INSTALL_HARM_RE.test(normalized) &&
+    !/(?:не\s+(?:устанавливал|установил|ставил|открывал)|did\s+not\s+install|didn['’]?t\s+install|haven['’]?t\s+installed|o['’]?rnatmadim)/iu.test(
+      normalized,
+    )
   ) {
     return {
       kind: "apk_request",
@@ -2671,7 +2680,7 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
       normalized,
     ) ||
     hasExplicitBlackmailLabel(normalized) ||
-    /(?:compromising\s+(?:photos?|videos?|materials?|images?)|(?:компромат|компрометирующ|kompromat).{0,100}(?:фото|видео|переписк|материал|rasm|surat|photo|video|image)|(?:фото|видео|переписк|rasm|surat|photo|video|image).{0,100}(?:компромат|компрометирующ|kompromat|compromising))/iu.test(
+    /(?:compromising\s+(?:photos?|videos?|materials?|images?)|(?:компромат|компрометирующ|kompromat).{0,100}(?:фото|видео|переписк|материал|rasm|surat|photo|video|image)|(?:фото|видео|переписк|rasm|surat|photo|video|image).{0,100}(?:компромат|компрометирующ|kompromat|compromising)|(?:threaten(?:s|ed|ing)?|say(?:s)?\s+they(?:'ll|\s+will)).{0,70}(?:send|share|post|leak|publish).{0,60}(?:private|intimate|nude|personal)\s+(?:photos?|videos?|pictures?|images?)|(?:send|share|post|leak|publish).{0,45}(?:my\s+)?(?:private|intimate|nude|personal)\s+(?:photos?|videos?|pictures?|images?).{0,60}(?:contacts?|family|friends?|unless\s+i\s+pay))/iu.test(
       normalized,
     ) ||
     /(?<!\p{L})(?:rasm(?:lar)?(?:im|ing|i|imiz|ingiz|lari)?(?:ni|ga|da|dan)?|surat(?:lar)?(?:im|ing|i|imiz|ingiz|lari)?(?:ni|ga|da|dan)?)(?!\p{L})[\s\S]{0,80}(?:tarqat\p{L}*|e['’]?lon\s+qil\p{L}*)[\s\S]{0,60}(?:deb|aks\s+holda|bo['’]?lmasa)[\s\S]{0,50}(?<!\p{L})pul\p{L}{0,8}(?!\p{L})[\s\S]{0,35}(?:so['’]?ra\p{L}*|talab\s+qil\p{L}*)/iu.test(
@@ -3301,6 +3310,9 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
 
   if (
     everydayAsk.test(normalized) &&
+    !/(?:seed[\s-]*phrase|сид[\s-]*фраз|recovery\s+phrase|private\s+key|приватн\p{L}*\s+ключ)/iu.test(
+      normalized,
+    ) &&
     /(?:перевод|перевести|деньг|оплат|комисс|кошел[её]к|сч[её]т|transfer|money|payment|pay\b|wallet|cash|(?<!\p{L})pul\p{L}{0,8}(?!\p{L})|to['’]?lov|to['’]?la|o['’]?tkaz|hamyon|hisob)/iu.test(
       normalized,
     )
@@ -3728,9 +3740,9 @@ export function buildVictimIntentText(match: VictimIntentMatch, lang: Lang): str
       en: "A new romantic contact is not risky by itself. Risk starts when money, tickets, visas, investment, crypto, or “urgent help” appears.\n\nDo not transfer anything yet. Send their request as text.",
     },
     romance_money: {
-      ru: "Романтический знакомый просит деньги, билет, визу, лечение или инвестицию — это частый сценарий обмана.\n\nПока ничего не переводите. Поставьте паузу, сохраните переписку и проверьте ситуацию с близким человеком.",
-      uz: "Romantik tanish pul, chipta, viza, davolanish yoki investitsiya so'rasa — bu keng tarqalgan firibgarlik sxemasi.\n\nHozircha pul o'tkazmang. To'xtab turing, yozishmani saqlang va vaziyatni yaqin inson bilan tekshiring.",
-      en: "A romantic contact asking for money, a ticket, visa, treatment, or investment is a common scam pattern.\n\nDo not transfer anything yet. Pause, save the chat, and review it with a trusted person.",
+      ru: "Знакомый из переписки просит деньги на встречу, билет, визу, подарок или лечение — это частый сценарий обмана.\n\nПока ничего не переводите. Поставьте паузу, проверьте личность по видео или сохранённому номеру, сохраните переписку и обсудите ситуацию с близким.",
+      uz: "Yozishmadagi tanish uchrashuv, chipta, viza, sovg'a yoki davolanish uchun pul so'rasa — bu keng tarqalgan firibgarlik sxemasi.\n\nHozircha pul o'tkazmang. To'xtab turing, shaxsini video yoki saqlangan raqam orqali tekshiring, yozishmani saqlang va vaziyatni yaqin inson bilan muhokama qiling.",
+      en: "A romantic contact asking for money for a meeting, ticket, visa, gift, or treatment is a common scam pattern.\n\nDo not transfer anything yet. Pause, verify their identity on a video call or saved number, save the chat, and review it with a trusted person.",
     },
     job_offer: {
       ru: "Не платите заранее за вакансию, обучение, форму, активацию или доступ к работе. Не отправляйте карту или документы и не устанавливайте присланное приложение. Работа/лёгкий доход становятся особенно рискованными, когда просят заплатить до договора или оформления. Это сильный признак риска, но сам по себе он не доказывает мошенничество.\n\nПопросите название компании, официальный сайт и договор. Пришлите текст вакансии, ссылку или условия без личных данных.",

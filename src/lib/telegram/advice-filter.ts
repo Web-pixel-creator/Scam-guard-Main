@@ -422,6 +422,29 @@ const TOPIC_ONLY_REASONS: Set<string> = new Set([
 
 // ── Main filter function ────────────────────────────────────────────────────
 
+const ACTIVE_CALL_ENDED_RE =
+  /(?:(?:уже\s+)?положил[аи]?\s+трубку|сбросил[аи]?\s+(?:звонок|вызов)|завершил[аи]?\s+(?:звонок|разговор)|already\s+hung\s+up|\bhung\s+up\b|ended\s+the\s+call|go['’‘]?shakni\s+qo['’‘]?ydim|qo['’‘]?ng['’‘]?iroqni\s+tugatdim|гўшакни\s+қўйдим|қўнғироқни\s+тугатдим)/iu;
+
+const ACTIVE_CALL_LIVE_RE =
+  /(?:(?:мне|нам|сейчас|прямо\s+сейчас).{0,40}звон(?:ит|ят)|звон(?:ит|ят)\s+(?:сейчас|прямо\s+сейчас|из\s+банка|якобы)|на\s+линии|в\s+трубк|не\s+клад(?:и|ите)\s+трубк|calling\s+(?:me|us|now|right\s+now)|on\s+(?:the\s+phone|a\s+call)|stay\s+on\s+the\s+line|do\s+not\s+hang\s+up|don['’]t\s+hang\s+up|qo['’‘]?ng['’‘]?iroq\s+qil(?:yapti|ishyapti|moqda)|telefon\s+qil(?:yapti|ishyapti|moqda)|қўнғироқ\s+қил(?:япти|ишяпти|моқда)|телефон\s+қил(?:япти|ишяпти|моқда))/iu;
+
+/**
+ * True only when the user text indicates a phone call is actively ongoing.
+ * Returns false for chat/SMS/text-only pressure and when the user explicitly
+ * states they already hung up (§147 / §148).
+ */
+export function hasActiveCallContext(text: string | null | undefined): boolean {
+  if (!text) return false;
+  if (ACTIVE_CALL_ENDED_RE.test(text)) return false;
+  return ACTIVE_CALL_LIVE_RE.test(text);
+}
+
+const NON_CALL_PRESSURE_ADVICE: AdviceEntry = {
+  ru: "Не торопитесь и сделайте паузу — спешка и давление это признак обмана",
+  uz: "Shoshilmang va pauza qiling — shoshirish va bosim aldov belgisi",
+  en: "Do not rush — pause first; urgency and pressure are signs of fraud",
+};
+
 /**
  * Returns context-aware advice strings based on detected risk level and reason codes.
  *
@@ -433,7 +456,7 @@ export function filterAdvice(
   level: RiskLevel,
   reasons: string[],
   lang: Lang,
-  context?: { reportedBankSms?: BankSmsKind | null },
+  context?: { reportedBankSms?: BankSmsKind | null; activeCall?: boolean },
 ): string[] {
   // Safe with no reasons → nothing to advise
   if (level === "safe" && reasons.length === 0) {
@@ -480,12 +503,16 @@ export function filterAdvice(
     result.push(
       dialAndCode && action === dial
         ? dialAndCode
-        : context?.reportedBankSms &&
-            action === "protect_secrets" &&
-            !reasons.includes("impersonates_operator") &&
-            (level === "suspicious" || level === "high_risk")
-          ? bankSmsAdvice(context.reportedBankSms, lang)
-          : ADVICE_BY_ACTION[action][lang],
+        : action === "end_pressure_call" &&
+            context?.activeCall === false &&
+            !reasons.includes("asks_not_to_hang_up")
+          ? NON_CALL_PRESSURE_ADVICE[lang]
+          : context?.reportedBankSms &&
+              action === "protect_secrets" &&
+              !reasons.includes("impersonates_operator") &&
+              (level === "suspicious" || level === "high_risk")
+            ? bankSmsAdvice(context.reportedBankSms, lang)
+            : ADVICE_BY_ACTION[action][lang],
     );
     if (result.length >= 3) break;
   }

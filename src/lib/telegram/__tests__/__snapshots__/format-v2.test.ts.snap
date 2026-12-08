@@ -7,7 +7,7 @@ exports[`formatCheckResult — UX v2 snapshots > lang=en > high_risk level 1`] =
 
 *What to do*
 • Do not share your SMS code or PIN
-• Calmly hang up — pressure is a sign of fraud
+• Do not rush — pause first; urgency and pressure are signs of fraud
 
 *What I noticed*
 • Asks for an SMS confirmation code
@@ -62,7 +62,7 @@ exports[`formatCheckResult — UX v2 snapshots > lang=ru > high_risk level 1`] =
 
 *Что сделать*
 • Не сообщайте SMS\\-код или PIN
-• Спокойно положите трубку — давление это признак обмана
+• Не торопитесь и сделайте паузу — спешка и давление это признак обмана
 
 *Что заметил*
 • Просят SMS\\-код подтверждения
@@ -117,7 +117,7 @@ exports[`formatCheckResult — UX v2 snapshots > lang=uz > high_risk level 1`] =
 
 *Nima qilish*
 • SMS\\-kod yoki PIN\\-ni aytmang
-• Xotirjam go'shakni qo'ying — bosim aldov belgisi
+• Shoshilmang va pauza qiling — shoshirish va bosim aldov belgisi
 
 *Nimani payqadim*
 • SMS tasdiqlash kodini so‘rashmoqda

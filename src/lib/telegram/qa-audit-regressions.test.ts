@@ -6,6 +6,7 @@ import { nonIncidentStage } from "@/lib/telegram/file-call-stage";
 import { CB, formatCheckResult, formatWhatBotCanDo } from "@/lib/telegram/format";
 import { detectTelegramSensitiveSecret } from "@/lib/telegram/sensitive-secret-input";
 import { classifyTextPanicIntent } from "@/lib/telegram/text-panic-intent";
+import { classifyMeetingMoneyPrompt } from "@/lib/telegram/meeting-money-dialogue";
 import {
   buildVictimIntentKeyboard,
   buildVictimIntentText,
@@ -167,7 +168,8 @@ describe("Live QA audit regressions — Stage 2 standalone Russian scam mechanic
     ["10-loan", "Для разблокировки суммы займа нужен тестовый перевод."],
     ["11-prize", "Вы стали победителем закрытого розыгрыша, оплатите доставку подарка."],
     ["12-relative", "У меня сломался телефон, срочно скинь деньги на эту карту."],
-    ["13-romance", "Для нашей встречи мне срочно нужны деньги на билет."],
+    ["13-romance", "За организацию личной встречи требуют денежный взнос."],
+    ["13-romance-gift", "Посылка с подарком задержана до оплаты страховки."],
     ["14-crypto-seed", "Для проверки кошелька отправьте seed-фразу."],
     ["14-crypto-double", "Отправьте криптовалюту на адрес акции и получите двойной возврат."],
     ["15-compensation", "Для получения компенсации осталось оплатить комиссию."],
@@ -187,6 +189,15 @@ describe("Live QA audit regressions — Stage 2 standalone Russian scam mechanic
       expect(detected, `Expected detection for: ${text} (reasons=${reasons.join(",")})`).toBe(true);
     },
   );
+  it("routes ambiguous meeting-money mention to the 3-way clarifying flow instead of romance_investment_pivot", () => {
+    for (const phrase of [
+      "Для нашей встречи мне нужны срочно деньги",
+      "Для нашей встречи мне срочно нужны деньги на билет.",
+    ]) {
+      expect(classifyMeetingMoneyPrompt(phrase)).toBe("ambiguous");
+      expect(evaluateText(phrase)).not.toContain("romance_investment_pivot");
+    }
+  });
 });
 
 describe("Live QA audit regressions — Stage 2 benign & protective hard negatives", () => {

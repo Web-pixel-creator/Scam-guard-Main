@@ -47,7 +47,7 @@ import {
   type SectionId,
 } from "@/lib/telegram/templates";
 import { truncateExplanation } from "@/lib/telegram/truncate";
-import { filterAdvice } from "@/lib/telegram/advice-filter";
+import { filterAdvice, hasActiveCallContext } from "@/lib/telegram/advice-filter";
 import { buildAskedContextKeyboardRows } from "@/lib/telegram/check-context-buttons";
 import { neutralLinkKind, neutralLinkReply } from "@/lib/telegram/neutral-link-dialogue";
 import { NEW_CHECK_CALLBACK } from "./new-check-button";
@@ -611,7 +611,9 @@ function renderReasons(result: RunCheckResult, lang: Lang): string {
  * Renders context-aware advice as a bullet list (max 3 items).
  */
 function renderAdvice(result: RunCheckResult, lang: Lang): string {
-  let adviceItems = filterAdvice(result.level, result.reasons, lang);
+  let adviceItems = filterAdvice(result.level, result.reasons, lang, {
+    activeCall: hasActiveCallContext(result.display),
+  });
 
   if (
     adviceItems.length === 0 &&
@@ -791,7 +793,9 @@ function renderMoreContext(result: RunCheckResult, lang: Lang): string {
  * Renders the "action now" section for high_risk — urgent steps.
  */
 function renderActionNow(result: RunCheckResult, lang: Lang): string {
-  const adviceItems = filterAdvice(result.level, result.reasons, lang);
+  const adviceItems = filterAdvice(result.level, result.reasons, lang, {
+    activeCall: hasActiveCallContext(result.display),
+  });
 
   // Fallback to generic urgent steps if no specific advice
   const items =
