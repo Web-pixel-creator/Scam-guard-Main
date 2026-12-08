@@ -833,14 +833,24 @@ describe("Guardian Angel callbacks", () => {
 });
 
 describe("handleCallback — safety rules navigation", () => {
-  it("attaches New Check and Back buttons to the safety rules card so it is never a dead end", async () => {
-    await handleCallback("safety", makeCtx(), "cb-safety");
+  it.each([
+    ["ru", "Новая проверка", "← Назад"],
+    ["uz", "Yangi tekshiruv", "← Orqaga"],
+    ["en", "New check", "← Back"],
+  ] as const)(
+    "attaches localized New Check and Back buttons to the safety rules card (%s)",
+    async (lang, expectedCheck, expectedBack) => {
+      const ctx = makeCtx();
+      ctx.session.lang = lang;
+      await handleCallback("safety", ctx, `cb-safety-${lang}`);
 
-    expect(h.answerCalls).toEqual(["cb-safety"]);
-    expect(h.sendCalls).toHaveLength(1);
-    const kb = h.sendCalls[0].keyboard as InlineKeyboard | undefined;
-    expect(kb).toBeDefined();
-    const callbacks = kb!.flat().map((btn) => btn.callback_data);
-    expect(callbacks).toEqual(["check_another", "menu:more"]);
-  });
+      expect(h.answerCalls).toEqual([`cb-safety-${lang}`]);
+      expect(h.sendCalls).toHaveLength(1);
+      const kb = h.sendCalls[0].keyboard as InlineKeyboard | undefined;
+      expect(kb).toBeDefined();
+      const buttons = kb!.flat();
+      expect(buttons.map((btn) => btn.callback_data)).toEqual(["check_another", "menu:more"]);
+      expect(buttons.map((btn) => btn.text)).toEqual([expectedCheck, expectedBack]);
+    },
+  );
 });
