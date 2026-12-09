@@ -123,3 +123,29 @@ export function getPublicAppUrl(): string {
 export function getEmbedAllowedFrameAncestors(): string | undefined {
   return process.env.EMBED_ALLOWED_FRAME_ANCESTORS;
 }
+
+/**
+ * Optional comma/whitespace-separated Telegram user IDs allowed to use Family
+ * Shield on a shared-database QA/staging bot.
+ *
+ * - Unset or empty (production default): returns `null` (unrestricted).
+ * - Non-empty: returns the parsed allowlist of positive integer user IDs.
+ *   A non-empty value with no valid numeric IDs (for example `"none"` or `"off"`)
+ *   returns an empty set so Family Shield fails closed for every user on QA.
+ */
+export function getFamilyShieldAllowedUserIds(): ReadonlySet<number> | null {
+  const raw = process.env.FAMILY_SHIELD_ALLOWED_USER_IDS?.trim();
+  if (!raw) return null;
+  const allowed = new Set<number>();
+  for (const token of raw.split(/[\s,;]+/u)) {
+    if (!/^[1-9]\d{0,15}$/u.test(token)) continue;
+    const parsed = Number(token);
+    if (Number.isSafeInteger(parsed) && parsed > 0) allowed.add(parsed);
+  }
+  return allowed;
+}
+
+export function isFamilyShieldUserAllowed(telegramUserId: number): boolean {
+  const allowed = getFamilyShieldAllowedUserIds();
+  return allowed === null || allowed.has(telegramUserId);
+}

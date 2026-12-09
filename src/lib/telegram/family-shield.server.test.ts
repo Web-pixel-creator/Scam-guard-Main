@@ -7,6 +7,7 @@ const hoisted = vi.hoisted(() => ({
   claims: [] as FamilyRow[],
   inserts: [] as FamilyRow[],
   updates: [] as FamilyRow[],
+  selectCalls: 0,
   rpcCalls: [] as Array<{ name: string; params: FamilyRow }>,
   sent: [] as Array<{ chatId: number; text: string; keyboard?: unknown }>,
   sendResult: { ok: true } as { ok: boolean },
@@ -36,6 +37,7 @@ function makeTable() {
       return { data: null, error: null };
     },
     select: () => {
+      hoisted.selectCalls += 1;
       const filters: Array<{ column: string; value: unknown }> = [];
       return {
         eq(column: string, value: unknown) {
@@ -248,6 +250,7 @@ import {
   notifyTrustedContact,
   parseFamilyCallback,
   parseFamilyStartArg,
+  revokeFamilyShield,
   revokeFamilyShieldForTrusted,
   setFamilyAutoAlertsConsent,
 } from "./family-shield.server";
@@ -261,6 +264,7 @@ beforeEach(() => {
   hoisted.claims.length = 0;
   hoisted.inserts.length = 0;
   hoisted.updates.length = 0;
+  hoisted.selectCalls = 0;
   hoisted.rpcCalls.length = 0;
   hoisted.sent.length = 0;
   hoisted.sendResult = { ok: true };
@@ -883,6 +887,133 @@ describe("Family Shield v1", () => {
       fallbackLang: "ru",
     });
     expect(afterRevoke).toEqual({ ok: false, reason: "not_linked" });
+  });
+
+  it("enforces FAMILY_SHIELD_ALLOWED_USER_IDS fail-closed isolation on shared-DB QA bots", async () => {
+    // Pre-existing production link on the shared DB (volunteer 7001 -> real relative 8001).
+    const prodInvite = await createFamilyInvite(7001);
+    expect(prodInvite.ok).toBe(true);
+    if (!prodInvite.ok) return;
+    const prodToken = parseFamilyStartArg(prodInvite.inviteUrl.split("start=")[1] ?? "");
+    const prodAccepted = await acceptFamilyInvite({
+      token: prodToken!,
+      trustedTelegramUserId: 8001,
+      trustedChatId: 8001,
+    });
+    expect(prodAccepted.ok).toBe(true);
+    if (!prodAccepted.ok) return;
+    await setFamilyAutoAlertsConsent({ role: "guardian", telegramUserId: 7001, enabled: true });
+    await setFamilyAutoAlertsConsent({
+      role: "trusted",
+      telegramUserId: 8001,
+      enabled: true,
+      familyId: prodAccepted.familyId,
+    });
+
+    // Pre-existing link where allowlisted QA user 2601 is linked to non-allowlisted relative 9999.
+    const mixedInvite = await createFamilyInvite(2601);
+    expect(mixedInvite.ok).toBe(true);
+    if (!mixedInvite.ok) return;
+    const mixedToken = parseFamilyStartArg(mixedInvite.inviteUrl.split("start=")[1] ?? "");
+    const mixedAccepted = await acceptFamilyInvite({
+      token: mixedToken!,
+      trustedTelegramUserId: 9999,
+      trustedChatId: 9999,
+    });
+    expect(mixedAccepted.ok).toBe(true);
+    if (!mixedAccepted.ok) return;
+
+    // Enable QA allowlist for ONLY the 2 agreed test accounts (2601 and 3601).
+    vi.stubEnv("FAMILY_SHIELD_ALLOWED_USER_IDS", "2601, 3601");
+    hoisted.selectCalls = 0;
+    hoisted.inserts.length = 0;
+    hoisted.updates.length = 0;
+    hoisted.rpcCalls.length = 0;
+    hoisted.sent.length = 0;
+
+    // 1. Non-allowlisted volunteer (7001 / 8001) makes ZERO DB calls and ZERO Telegram sends.
+    const blockedMenu = await familyMenuCard(7001, "ru");
+    expect(blockedMenu.keyboard).toBeUndefined();
+    expect(await hasActiveFamilyLink(7001)).toBe("storage_unavailable");
+    expect(await createFamilyInvite(7001)).toEqual({ ok: false, reason: "restricted" });
+    expect(
+      await acceptFamilyInvite({
+        token: prodToken!,
+        trustedTelegramUserId: 8001,
+        trustedChatId: 8001,
+      }),
+    ).toEqual({ ok: false, reason: "restricted" });
+    expect(
+      await notifyTrustedContact({ guardianTelegramUserId: 7001, lang: "ru", mode: "automatic" }),
+    ).toEqual({ ok: false, reason: "restricted" });
+    expect(
+      await notifyTrustedContact({ guardianTelegramUserId: 7001, lang: "ru", mode: "manual" }),
+    ).toEqual({ ok: false, reason: "restricted" });
+    expect(
+      await setFamilyAutoAlertsConsent({ role: "guardian", telegramUserId: 7001, enabled: false }),
+    ).toEqual({ ok: false, reason: "restricted" });
+    expect(await revokeFamilyShield(7001)).toEqual({ ok: false, reason: "restricted" });
+    expect(await revokeFamilyShieldForTrusted(8001, prodAccepted.familyId)).toEqual({
+      ok: false,
+      reason: "restricted",
+    });
+    expect(
+      await acknowledgeTrustedAlert({
+        trustedTelegramUserId: 8001,
+        familyId: prodAccepted.familyId,
+        fallbackLang: "ru",
+      }),
+    ).toEqual({ ok: false, reason: "restricted" });
+
+    expect(hoisted.selectCalls).toBe(0);
+    expect(hoisted.inserts).toHaveLength(0);
+    expect(hoisted.updates).toHaveLength(0);
+    expect(hoisted.rpcCalls).toHaveLength(0);
+    expect(hoisted.sent).toHaveLength(0);
+
+    // 2. Allowlisted QA account (2601) linked to non-allowlisted relative (9999) CANNOT notify 9999
+    //    and writes ZERO notification claims / cooldown mutations.
+    const blockedMixed = await notifyTrustedContact({
+      guardianTelegramUserId: 2601,
+      lang: "ru",
+      mode: "manual",
+    });
+    expect(blockedMixed).toEqual({ ok: false, reason: "restricted" });
+    expect(hoisted.rpcCalls).toHaveLength(0);
+    expect(hoisted.sent).toHaveLength(0);
+
+    // 3. Non-empty kill-switch value ("none") fails closed for EVERYONE.
+    vi.stubEnv("FAMILY_SHIELD_ALLOWED_USER_IDS", "none");
+    expect(await createFamilyInvite(2601)).toEqual({ ok: false, reason: "restricted" });
+    expect(
+      await notifyTrustedContact({ guardianTelegramUserId: 2601, lang: "ru", mode: "automatic" }),
+    ).toEqual({ ok: false, reason: "restricted" });
+
+    // 4. Two allowlisted QA accounts (2602, 3601) can run the full lifecycle cleanly.
+    vi.stubEnv("FAMILY_SHIELD_ALLOWED_USER_IDS", "2602,3601");
+    const qaInvite = await createFamilyInvite(2602);
+    expect(qaInvite.ok).toBe(true);
+    if (!qaInvite.ok) return;
+    const qaToken = parseFamilyStartArg(qaInvite.inviteUrl.split("start=")[1] ?? "");
+    const qaAccepted = await acceptFamilyInvite({
+      token: qaToken!,
+      trustedTelegramUserId: 3601,
+      trustedChatId: 3601,
+    });
+    expect(qaAccepted.ok).toBe(true);
+    if (!qaAccepted.ok) return;
+    const qaNotified = await notifyTrustedContact({
+      guardianTelegramUserId: 2602,
+      lang: "ru",
+      mode: "manual",
+    });
+    expect(qaNotified).toEqual({ ok: true, trustedChatId: 3601 });
+    const qaAcked = await acknowledgeTrustedAlert({
+      trustedTelegramUserId: 3601,
+      familyId: qaAccepted.familyId,
+      fallbackLang: "ru",
+    });
+    expect(qaAcked).toEqual({ ok: true, guardianTelegramUserId: 2602 });
   });
 
   it.each(["ru", "uz", "en"] as const)(

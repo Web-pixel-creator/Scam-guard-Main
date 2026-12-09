@@ -2,7 +2,11 @@ import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { getTelegramBotUsername } from "@/lib/config.server";
+import {
+  getFamilyShieldAllowedUserIds,
+  getTelegramBotUsername,
+  isFamilyShieldUserAllowed,
+} from "@/lib/config.server";
 import type { Lang } from "@/lib/i18n";
 import { hashIdentifierCandidates, type IdentifierHash } from "@/lib/risk/hash";
 import { escapeMarkdownV2, sendMessage, type InlineKeyboard } from "@/lib/telegram/api.server";
@@ -85,17 +89,29 @@ interface FamilyRow {
 
 export type FamilyInviteResult =
   | { ok: true; inviteUrl: string }
-  | { ok: false; reason: "already_linked" | "storage_unavailable" | "hash_unavailable" };
+  | {
+      ok: false;
+      reason: "already_linked" | "restricted" | "storage_unavailable" | "hash_unavailable";
+    };
 
 export type FamilyTrustedAckResult =
   | { ok: true; guardianTelegramUserId: number }
-  | { ok: false; reason: "not_linked" | "cooldown" | "send_failed" | "storage_unavailable" };
+  | {
+      ok: false;
+      reason: "not_linked" | "cooldown" | "restricted" | "send_failed" | "storage_unavailable";
+    };
 
 export type FamilyAcceptResult =
   | { ok: true; guardianTelegramUserId: number; familyId: string }
   | {
       ok: false;
-      reason: "expired" | "invalid" | "self_link" | "storage_unavailable" | "hash_unavailable";
+      reason:
+        | "expired"
+        | "invalid"
+        | "self_link"
+        | "restricted"
+        | "storage_unavailable"
+        | "hash_unavailable";
     };
 
 export type FamilyNotifyResult =
@@ -106,17 +122,18 @@ export type FamilyNotifyResult =
         | "not_linked"
         | "auto_alerts_disabled"
         | "cooldown"
+        | "restricted"
         | "send_failed"
         | "storage_unavailable";
     };
 
 export type FamilyRevokeResult =
   | { ok: true }
-  | { ok: false; reason: "not_linked" | "storage_unavailable" };
+  | { ok: false; reason: "not_linked" | "restricted" | "storage_unavailable" };
 
 export type FamilyConsentResult =
   | { ok: true; automaticActive: boolean }
-  | { ok: false; reason: "not_linked" | "storage_unavailable" };
+  | { ok: false; reason: "not_linked" | "restricted" | "storage_unavailable" };
 
 interface NotificationClaimRow {
   decision:
@@ -269,6 +286,9 @@ function isInviteExpired(createdAt: string | null): boolean {
 export async function createFamilyInvite(
   guardianTelegramUserId: number,
 ): Promise<FamilyInviteResult> {
+  if (!isFamilyShieldUserAllowed(guardianTelegramUserId)) {
+    return { ok: false, reason: "restricted" };
+  }
   const token = randomInviteToken();
   const inviteCodeHashes = await hashInviteTokenCandidates(token);
   const activeInviteCodeHash = inviteCodeHashes?.[0];
@@ -305,6 +325,9 @@ export async function acceptFamilyInvite(args: {
   trustedTelegramUserId: number;
   trustedChatId: number;
 }): Promise<FamilyAcceptResult> {
+  if (!isFamilyShieldUserAllowed(args.trustedTelegramUserId)) {
+    return { ok: false, reason: "restricted" };
+  }
   const inviteCodeHashes = await hashInviteTokenCandidates(args.token);
   if (!inviteCodeHashes?.length) return { ok: false, reason: "hash_unavailable" };
 
@@ -317,6 +340,9 @@ export async function acceptFamilyInvite(args: {
     if (!lookup.row) return { ok: false, reason: "invalid" };
 
     const row = lookup.row;
+    if (!isFamilyShieldUserAllowed(row.guardian_telegram_user_id)) {
+      return { ok: false, reason: "restricted" };
+    }
     if (isInviteExpired(row.created_at)) {
       await revokeFamilyRow(row.id);
       return { ok: false, reason: "expired" };
@@ -364,6 +390,9 @@ export async function hasActiveFamilyLink(
 async function readActiveLinkStatus(
   guardianTelegramUserId: number,
 ): Promise<{ state: "linked"; auto: boolean } | { state: "not_linked" | "storage_unavailable" }> {
+  if (!isFamilyShieldUserAllowed(guardianTelegramUserId)) {
+    return { state: "storage_unavailable" };
+  }
   try {
     const { data, error } = await familyTable()
       .select("id,guardian_auto_alerts_enabled")
@@ -622,12 +651,39 @@ async function completeFamilyNotificationClaim(claimId: string, delivered: boole
   }
 }
 
+async function readActiveFamilyTargets(
+  guardianTelegramUserId: number,
+): Promise<
+  | { status: "ok"; trustedTelegramUserId: number | null; trustedChatId: number | null }
+  | { status: "not_linked" | "storage_unavailable" }
+> {
+  const { data, error } = await familyTable()
+    .select("trusted_telegram_user_id,trusted_chat_id")
+    .eq("guardian_telegram_user_id", guardianTelegramUserId)
+    .eq("status", "active")
+    .maybeSingle();
+  if (error) {
+    console.error("family shield allowlist target lookup failed", "storage_error");
+    return { status: "storage_unavailable" };
+  }
+  const row = data as Pick<FamilyRow, "trusted_telegram_user_id" | "trusted_chat_id"> | null;
+  if (!row) return { status: "not_linked" };
+  return {
+    status: "ok",
+    trustedTelegramUserId: row.trusted_telegram_user_id ?? null,
+    trustedChatId: row.trusted_chat_id ?? null,
+  };
+}
+
 export async function setFamilyAutoAlertsConsent(args: {
   role: FamilyConsentRole;
   telegramUserId: number;
   enabled: boolean;
   familyId?: string;
 }): Promise<FamilyConsentResult> {
+  if (!isFamilyShieldUserAllowed(args.telegramUserId)) {
+    return { ok: false, reason: "restricted" };
+  }
   try {
     const now = new Date().toISOString();
     const column =
@@ -682,7 +738,32 @@ export async function notifyTrustedContact(args: {
   mode?: FamilyNotificationMode;
   idempotencyKey?: string;
 }): Promise<FamilyNotifyResult> {
+  if (!isFamilyShieldUserAllowed(args.guardianTelegramUserId)) {
+    return { ok: false, reason: "restricted" };
+  }
   try {
+    const allowedUsers = getFamilyShieldAllowedUserIds();
+    if (allowedUsers !== null) {
+      // On a shared-DB QA bot, verify the linked recipient is also allowlisted
+      // BEFORE claiming a notification so we never write a claim, advance a
+      // production cooldown, or message a real relative.
+      const target = await readActiveFamilyTargets(args.guardianTelegramUserId);
+      if (target.status !== "ok") {
+        return {
+          ok: false,
+          reason: target.status === "not_linked" ? "not_linked" : "storage_unavailable",
+        };
+      }
+      if (
+        target.trustedTelegramUserId === null ||
+        target.trustedChatId === null ||
+        !allowedUsers.has(target.trustedTelegramUserId) ||
+        !allowedUsers.has(target.trustedChatId)
+      ) {
+        return { ok: false, reason: "restricted" };
+      }
+    }
+
     const mode = args.mode ?? "manual";
     const idempotencyKey = buildNotificationIdempotencyKey(mode, args.idempotencyKey);
     if (!idempotencyKey) return { ok: false, reason: "storage_unavailable" };
@@ -711,6 +792,10 @@ export async function notifyTrustedContact(args: {
     ) {
       return { ok: false, reason: "storage_unavailable" };
     }
+    if (!isFamilyShieldUserAllowed(claim.row.trusted_chat_id)) {
+      await completeFamilyNotificationClaim(claim.row.claim_id, false);
+      return { ok: false, reason: "restricted" };
+    }
 
     const sent = await sendMessage({
       chatId: claim.row.trusted_chat_id,
@@ -736,6 +821,9 @@ export async function acknowledgeTrustedAlert(args: {
   fallbackLang: Lang;
   resolveGuardianLang?: (guardianTelegramUserId: number) => Promise<Lang>;
 }): Promise<FamilyTrustedAckResult> {
+  if (!isFamilyShieldUserAllowed(args.trustedTelegramUserId)) {
+    return { ok: false, reason: "restricted" };
+  }
   if (!FAMILY_ID_PATTERN.test(args.familyId)) return { ok: false, reason: "not_linked" };
   try {
     const { data, error } = await familyTable()
@@ -751,6 +839,9 @@ export async function acknowledgeTrustedAlert(args: {
     const row = data as Pick<FamilyRow, "id" | "guardian_telegram_user_id"> | null;
     if (!row || typeof row.guardian_telegram_user_id !== "number") {
       return { ok: false, reason: "not_linked" };
+    }
+    if (!isFamilyShieldUserAllowed(row.guardian_telegram_user_id)) {
+      return { ok: false, reason: "restricted" };
     }
 
     const cooldownKey = `${row.id}:${args.trustedTelegramUserId}`;
@@ -789,6 +880,9 @@ export async function revokeFamilyShieldForTrusted(
   trustedTelegramUserId: number,
   familyId?: string,
 ): Promise<FamilyRevokeResult> {
+  if (!isFamilyShieldUserAllowed(trustedTelegramUserId)) {
+    return { ok: false, reason: "restricted" };
+  }
   try {
     const now = new Date().toISOString();
     let query = familyTable()
@@ -816,6 +910,9 @@ export async function revokeFamilyShieldForTrusted(
 export async function revokeFamilyShield(
   guardianTelegramUserId: number,
 ): Promise<FamilyRevokeResult> {
+  if (!isFamilyShieldUserAllowed(guardianTelegramUserId)) {
+    return { ok: false, reason: "restricted" };
+  }
   try {
     const now = new Date().toISOString();
     const { data, error } = await familyTable()

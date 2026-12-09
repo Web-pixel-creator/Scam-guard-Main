@@ -222,6 +222,10 @@ describe("toolchain security boundaries", () => {
     expect(dockerfile).toContain("ge 1.5.4+dfsg2-5+deb12u1");
     expect(dockerfile).toContain("zlib1g");
     expect(dockerfile).toContain("ge 1:1.2.13.dfsg-1+deb12u1");
+    expect(dockerfile).toContain("util-linux");
+    expect(dockerfile).toContain("ge 2.38.1-5+deb12u4");
+    expect(dockerfile).toContain("libc6");
+    expect(dockerfile).toContain("ge 2.36-9+deb12u15");
     expect(dockerfile.indexOf("--only-upgrade perl-base")).toBeLessThan(
       dockerfile.indexOf("USER node"),
     );

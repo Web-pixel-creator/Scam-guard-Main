@@ -439,7 +439,9 @@ async function sendTrustedNotificationOrSetup(ctx: HandlerCtx): Promise<void> {
   }
 
   const key =
-    result.reason === "storage_unavailable" ? "family_storage_error" : "family_notify_failed";
+    result.reason === "storage_unavailable" || result.reason === "restricted"
+      ? "family_storage_error"
+      : "family_notify_failed";
   await sendI18n(ctx.chatId, key, lang);
 }
 
@@ -460,7 +462,9 @@ async function updateFamilyAutoConsent(
   if (!result.ok) {
     await sendI18n(
       ctx.chatId,
-      result.reason === "storage_unavailable" ? "family_storage_error" : "family_auto_not_linked",
+      result.reason === "storage_unavailable" || result.reason === "restricted"
+        ? "family_storage_error"
+        : "family_auto_not_linked",
       lang,
     );
     return;
@@ -636,6 +640,8 @@ async function handleFamilyCallback(data: string, ctx: HandlerCtx): Promise<bool
       await sendI18n(ctx.chatId, "family_trusted_ack_cooldown", lang);
     } else if (acked.reason === "not_linked") {
       await sendI18n(ctx.chatId, "family_trusted_opt_out_empty", lang);
+    } else if (acked.reason === "restricted") {
+      await sendI18n(ctx.chatId, "family_storage_error", lang);
     } else {
       await sendI18n(ctx.chatId, "family_trusted_ack_failed", lang);
     }
