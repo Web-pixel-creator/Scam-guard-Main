@@ -19,26 +19,7 @@ const INVITE_PREFIX = "family_";
 const NOTIFICATION_COOLDOWN_MS = 2 * 60 * 1000;
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 const FAMILY_ID_PATTERN = /^[A-Za-z0-9-]{1,40}$/;
-const MAX_RECENT_TRUSTED_ACKS = 1_000;
-const recentTrustedAcks = new Map<string, number>();
-
-function rememberTrustedAck(key: string, now: number): void {
-  if (recentTrustedAcks.size >= MAX_RECENT_TRUSTED_ACKS) {
-    for (const [entryKey, timestamp] of recentTrustedAcks) {
-      if (now - timestamp >= NOTIFICATION_COOLDOWN_MS) recentTrustedAcks.delete(entryKey);
-    }
-    while (recentTrustedAcks.size >= MAX_RECENT_TRUSTED_ACKS) {
-      const oldestKey = recentTrustedAcks.keys().next().value;
-      if (oldestKey === undefined) break;
-      recentTrustedAcks.delete(oldestKey);
-    }
-  }
-  recentTrustedAcks.set(key, now);
-}
-
-export function __resetTrustedAckCooldownForTests(): void {
-  recentTrustedAcks.clear();
-}
+const CLAIM_ID_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 export const FAMILY_CB = {
   menu: "family:menu",
@@ -98,7 +79,13 @@ export type FamilyTrustedAckResult =
   | { ok: true; guardianTelegramUserId: number }
   | {
       ok: false;
-      reason: "not_linked" | "cooldown" | "restricted" | "send_failed" | "storage_unavailable";
+      reason:
+        | "already_acknowledged"
+        | "stale_alert"
+        | "not_linked"
+        | "restricted"
+        | "send_failed"
+        | "storage_unavailable";
     };
 
 export type FamilyAcceptResult =
@@ -146,6 +133,11 @@ interface NotificationClaimRow {
   claim_id: string | null;
   family_id: string | null;
   trusted_chat_id: number | null;
+}
+
+interface NotificationAckRow {
+  decision: "acknowledged" | "already_acknowledged" | "stale_alert" | "not_linked" | "unavailable";
+  guardian_telegram_user_id: number | null;
 }
 
 function familyClient(): SupabaseClient {
@@ -800,7 +792,7 @@ export async function notifyTrustedContact(args: {
     const sent = await sendMessage({
       chatId: claim.row.trusted_chat_id,
       text: formatTrustedAlertCard(args.lang, args.guardianDisplayName),
-      keyboard: buildTrustedAlertKeyboard(args.lang, claim.row.family_id),
+      keyboard: buildTrustedAlertKeyboard(args.lang, claim.row.family_id, claim.row.claim_id),
     });
     if (!sent.ok) {
       await completeFamilyNotificationClaim(claim.row.claim_id, false);
@@ -815,61 +807,82 @@ export async function notifyTrustedContact(args: {
   }
 }
 
+async function acknowledgeFamilyNotificationClaim(args: {
+  claimId: string;
+  trustedTelegramUserId: number;
+}): Promise<{ row: NotificationAckRow | null; storageError: boolean }> {
+  const { data, error } = await familyClient().rpc("acknowledge_telegram_family_notification", {
+    p_claim_id: args.claimId,
+    p_trusted_telegram_user_id: args.trustedTelegramUserId,
+  });
+  if (error) {
+    console.error("family shield trusted ack rpc failed", "storage_error");
+    return { row: null, storageError: true };
+  }
+  const raw = Array.isArray(data) ? data[0] : data;
+  return {
+    row: raw && typeof raw === "object" ? (raw as NotificationAckRow) : null,
+    storageError: false,
+  };
+}
+
 export async function acknowledgeTrustedAlert(args: {
   trustedTelegramUserId: number;
-  familyId: string;
+  claimId: string;
   fallbackLang: Lang;
   resolveGuardianLang?: (guardianTelegramUserId: number) => Promise<Lang>;
 }): Promise<FamilyTrustedAckResult> {
   if (!isFamilyShieldUserAllowed(args.trustedTelegramUserId)) {
     return { ok: false, reason: "restricted" };
   }
-  if (!FAMILY_ID_PATTERN.test(args.familyId)) return { ok: false, reason: "not_linked" };
+  if (!CLAIM_ID_UUID_PATTERN.test(args.claimId)) {
+    return { ok: false, reason: "stale_alert" };
+  }
   try {
-    const { data, error } = await familyTable()
-      .select("id, guardian_telegram_user_id")
-      .eq("id", args.familyId)
-      .eq("trusted_telegram_user_id", args.trustedTelegramUserId)
-      .eq("status", "active")
-      .maybeSingle();
-    if (error) {
-      console.error("family shield trusted ack lookup failed", "storage_error");
+    const ack = await acknowledgeFamilyNotificationClaim({
+      claimId: args.claimId,
+      trustedTelegramUserId: args.trustedTelegramUserId,
+    });
+    if (ack.storageError || !ack.row) {
       return { ok: false, reason: "storage_unavailable" };
     }
-    const row = data as Pick<FamilyRow, "id" | "guardian_telegram_user_id"> | null;
-    if (!row || typeof row.guardian_telegram_user_id !== "number") {
+    if (ack.row.decision === "already_acknowledged") {
+      return { ok: false, reason: "already_acknowledged" };
+    }
+    if (ack.row.decision === "stale_alert") {
+      return { ok: false, reason: "stale_alert" };
+    }
+    if (ack.row.decision === "not_linked") {
       return { ok: false, reason: "not_linked" };
     }
-    if (!isFamilyShieldUserAllowed(row.guardian_telegram_user_id)) {
-      return { ok: false, reason: "restricted" };
+    if (
+      ack.row.decision !== "acknowledged" ||
+      typeof ack.row.guardian_telegram_user_id !== "number"
+    ) {
+      return { ok: false, reason: "storage_unavailable" };
     }
-
-    const cooldownKey = `${row.id}:${args.trustedTelegramUserId}`;
-    const now = Date.now();
-    const lastAckAt = recentTrustedAcks.get(cooldownKey);
-    if (lastAckAt !== undefined && now - lastAckAt < NOTIFICATION_COOLDOWN_MS) {
-      return { ok: false, reason: "cooldown" };
+    if (!isFamilyShieldUserAllowed(ack.row.guardian_telegram_user_id)) {
+      return { ok: false, reason: "restricted" };
     }
 
     let guardianLang = args.fallbackLang;
     if (args.resolveGuardianLang) {
       try {
-        guardianLang = await args.resolveGuardianLang(row.guardian_telegram_user_id);
+        guardianLang = await args.resolveGuardianLang(ack.row.guardian_telegram_user_id);
       } catch {
         guardianLang = args.fallbackLang;
       }
     }
 
     const sent = await sendMessage({
-      chatId: row.guardian_telegram_user_id,
+      chatId: ack.row.guardian_telegram_user_id,
       text: formatFamilyStatusCard(guardianLang, "family_guardian_ack_notice"),
     });
     if (!sent.ok) {
       return { ok: false, reason: "send_failed" };
     }
 
-    rememberTrustedAck(cooldownKey, now);
-    return { ok: true, guardianTelegramUserId: row.guardian_telegram_user_id };
+    return { ok: true, guardianTelegramUserId: ack.row.guardian_telegram_user_id };
   } catch {
     console.error("family shield trusted ack threw", "delivery_exception");
     return { ok: false, reason: "storage_unavailable" };
@@ -1006,12 +1019,16 @@ export function buildTrustedConsentKeyboard(lang: Lang, familyId: string): Inlin
   ];
 }
 
-export function buildTrustedAlertKeyboard(lang: Lang, familyId: string): InlineKeyboard {
+export function buildTrustedAlertKeyboard(
+  lang: Lang,
+  familyId: string,
+  claimId: string,
+): InlineKeyboard {
   return [
     [
       {
         text: bt("family_btn_trusted_ack", lang),
-        callback_data: `${FAMILY_CB.trustedAck}:${familyId}`,
+        callback_data: `${FAMILY_CB.trustedAck}:${claimId}`,
         style: "success",
       },
     ],
