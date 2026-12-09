@@ -1014,7 +1014,8 @@ async function maybeAutoNotifyTrustedContact(ctx: HandlerCtx): Promise<void> {
     result.ok ||
     result.reason === "not_linked" ||
     result.reason === "auto_alerts_disabled" ||
-    result.reason === "cooldown"
+    result.reason === "cooldown" ||
+    result.reason === "restricted"
   ) {
     return;
   }
