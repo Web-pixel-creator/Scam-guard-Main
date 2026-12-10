@@ -707,7 +707,8 @@ const CATEGORY_PROBES: readonly CategoryProbe[] = [
     cat: 3,
     lang: "uz",
     text: "Tergovchiman deb yozib, garov puli o'tkazmasangiz jinoiy ish ochamiz deyishyapti.",
-    mustMatchAdvice: /(?:rasmiy|pul\s+(?:o['’‘]?tkazmang|yubormang)|102|tekshir)/iu,
+    mustMatchAdvice: /(?:tergovchi|garov|pul\s+(?:o['’‘]?tkazmang|yubormang)|102)/iu,
+    mustNotMatch: /(?:vakansiya|ishga\s+kirish|shartnoma|bank)/iu,
   },
   {
     id: "c03-en-police",
@@ -1020,6 +1021,188 @@ describe("CheckList C — Independent 16-category behavioral audit (full path + 
           `${probe.id}: BOT-02 violation — must NEVER auto-notify family`,
         ).toHaveLength(0);
       }
+    },
+  );
+});
+
+describe("CheckList D — Cross-language RU/UZ-Latn/UZ-Cyrl/EN parity and benign hard-negatives", () => {
+  const PARITY_CASES: ReadonlyArray<{
+    id: string;
+    lang: Lang;
+    text: string;
+    mustMatch: RegExp;
+    mustNotMatch: RegExp;
+  }> = [
+    {
+      id: "d-uzl-prokuror-garov",
+      lang: "uz",
+      text: "Chatda o'zlarini prokuror deb tanishtirib, garov pulini to'lamasam, jinoiy ish qo'zg'atish bilan tahdid qilishdi.",
+      mustMatch: /(?:garov|o['’‘]?tkazmang|rasmiy)/iu,
+      mustNotMatch: /(?:vakansiya|ishga\s+kirish|shartnoma)/iu,
+    },
+    {
+      id: "d-uzc-prokuror-garov",
+      lang: "uz",
+      text: "Чатда ўзларини прокурор деб таништириб, гаров пулини тўламасам, жиноий иш қўзғатиш билан таҳдид қилишди.",
+      mustMatch: /(?:гаров|ўтказманг|расмий)/iu,
+      mustNotMatch: /(?:вакансия|vakansiya|ишга\s+кириш|шартнома)/iu,
+    },
+    {
+      id: "d-uzl-tergovchi-tekshiruv",
+      lang: "uz",
+      text: "Tergovchiman deb, tekshiruv uchun pul to'lamasangiz jinoiy ish ochamiz deyishyapti.",
+      mustMatch: /(?:pul\s+o['’‘]?tkazmang|tekshir|xavf|ehtiyot)/iu,
+      mustNotMatch: /(?:vakansiya|ishga\s+kirish|shartnoma)/iu,
+    },
+    {
+      id: "d-en-investigator-asked-bail",
+      lang: "en",
+      text: "In chat someone posed as an investigator and asked me to send bail or face criminal charges.",
+      mustMatch: /(?:do\s+not\s+pay|bail|investigator|official)/iu,
+      mustNotMatch: /(?:investment|crypto|mentor|vacancy|job\s+offer)/iu,
+    },
+    {
+      id: "d-uzl-hujjatsiz-kredit",
+      lang: "uz",
+      text: "Hujjatsiz kredit tasdiqlandi, lekin pulni olish uchun avval faollashtirish komissiyasini to'lash kerak.",
+      mustMatch: /(?:ehtiyot|yuqori\s+xavf|komissiya|o['’‘]?tkazmang|to['’‘]?lamang)/iu,
+      mustNotMatch: /(?:pasport|shaxsiy\s+ma['’‘]?lumot\s+yubormang|vakansiya)/iu,
+    },
+    {
+      id: "d-uzl-recovery-scam",
+      lang: "uz",
+      text: "O'g'irlangan pulni qaytarib berishni va'da qilishyapti, lekin avval vositachiga xizmat va soliq to'lashni so'rashyapti.",
+      mustMatch: /(?:pul\s+o['’‘]?tkazmang|to['’‘]?lamang|komissiya|ehtiyot|yuqori\s+xavf)/iu,
+      mustNotMatch: /(?:shikoyat|xabar\s+berish\s+uchun|vakansiya)/iu,
+    },
+    {
+      id: "d-ru-blackmail-infinitive",
+      lang: "ru",
+      text: "Мне угрожают опубликовать личные фото и отправить знакомым, если я сейчас не переведу деньги.",
+      mustMatch: /(?:вымогательств|не\s+платите|скрин|102)/iu,
+      mustNotMatch: /(?:знакомый\s+из\s+переписки|билет|визу|романтическ)/iu,
+    },
+    {
+      id: "d-uzl-blackmail-photos",
+      lang: "uz",
+      text: "Hozir pul o'tkazmasam, shaxsiy suratlarimni e'lon qilish va tanishlarimga yuborish bilan tahdid qilishyapti.",
+      mustMatch: /(?:tovlamachilik|pul\s+to['’‘]?lamang|skrin|102)/iu,
+      mustNotMatch: /(?:yozishmadagi\s+tanish|chipta|viza|vakansiya)/iu,
+    },
+    {
+      id: "d-en-crypto-seed",
+      lang: "en",
+      text: "Send your seed phrase to verify the wallet.",
+      mustMatch: /(?:wallet|seed|phrase|be\s+cautious|high\s+risk)/iu,
+      mustNotMatch: /(?:captcha|voting\s+prize|vacancy)/iu,
+    },
+    {
+      id: "d-uzc-no-special-letters-stays-uz",
+      lang: "uz",
+      text: "Банк профилингиз бузиб кирилган.",
+      mustMatch: /(?:ehtiyot|yuqori\s+xavf|shubhali|bank)/iu,
+      mustNotMatch: /(?:Недостаточно\s+данных|Высокий\s+риск|Требуется\s+осторожность)/u,
+    },
+    {
+      id: "d-uzc-mobile-bank-pass-stays-uz",
+      lang: "uz",
+      text: "Мобил банк паролини айтинг.",
+      mustMatch: /(?:ehtiyot|yuqori\s+xavf|pin|parol|kod)/iu,
+      mustNotMatch: /(?:Недостаточно\s+данных|Высокий\s+риск|Требуется\s+осторожность)/u,
+    },
+    {
+      id: "d-en-buyer-commission-not-romance",
+      lang: "en",
+      text: "The buyer asks to pay a commission before receiving the money.",
+      mustMatch: /(?:do\s+not\s+(?:transfer|pay)|be\s+cautious|high\s+risk)/iu,
+      mustNotMatch: /(?:romantic\s+contact|ticket,\s+visa)/iu,
+    },
+    {
+      id: "d-uzl-raqamli-not-unknown-call",
+      lang: "uz",
+      text: "Raqamli sovg'a olish uchun noma'lum tranzaksiyani tasdiqlash talab qilinadi.",
+      mustMatch: /(?:hamyon|tranzaksiya|ehtiyot|yuqori\s+xavf)/iu,
+      mustNotMatch: /(?:notanish\s+raqam\s+qo['’‘]?ng['’‘]?iroq)/iu,
+    },
+    {
+      id: "d-uzl-invest-hisob-not-tg-takeover",
+      lang: "uz",
+      text: "Investitsiya hisobini blokdan chiqarish uchun qo'shimcha badal kerak.",
+      mustMatch:
+        /(?:investitsiya|ehtiyot|yuqori\s+xavf|komissiya|to['’‘]?lamang|o['’‘]?tkazmang)/iu,
+      mustNotMatch: /(?:telegram\s+akkauntini\s+olib\s+qo['’‘]?yish)/iu,
+    },
+    {
+      id: "d-uzl-sud-bekor-not-accidental",
+      lang: "uz",
+      text: "Sud cheklovini bekor qilish uchun to'lov talab qilinadi.",
+      mustMatch: /(?:politsiya|sud|ehtiyot|yuqori\s+xavf|pul\s+o['’‘]?tkazmang)/iu,
+      mustNotMatch: /(?:xato\s+oluvchiga\s+yuborgan)/iu,
+    },
+    {
+      id: "d-uzl-shikoyat-shakli-not-report",
+      lang: "uz",
+      text: "Akkauntingiz go'yo qoidalarni buzgan, [URL] shikoyat shakliga o'ting.",
+      mustMatch: /(?:telegram|akkaunt|ehtiyot|yuqori\s+xavf|kod\s+kiritmang)/iu,
+      mustNotMatch: /(?:pul\s+yoki\s+kod\s+ketgan\s+bo['’‘]?lsa)/iu,
+    },
+    {
+      id: "d-uzl-tasdiqsiz-not-confirm-prompt",
+      lang: "uz",
+      text: "Yozishmadagi juftim tasdiqsiz shoshilinch xarajatlar uchun pul so'rayapti.",
+      mustMatch: /(?:pul\s+o['’‘]?tkazmang|ehtiyot|yuqori\s+xavf|shoshilinch)/iu,
+      mustNotMatch: /(?:«tasdiqlash»\s+ko['’‘]?pincha\s+sms-kod)/iu,
+    },
+  ];
+
+  it.each(PARITY_CASES)(
+    "[$id] routes accurately without cross-topic or cross-language drift",
+    async (c) => {
+      const res = await sendUserText(24000 + PARITY_CASES.indexOf(c), c.lang, c.text);
+      expect(res.replies.length).toBeGreaterThan(0);
+      expect(res.visible, `${c.id}: unexpected reply -> ${res.visible}`).toMatch(c.mustMatch);
+      expect(res.visible, `${c.id}: leaked forbidden topic/lang -> ${res.visible}`).not.toMatch(
+        c.mustNotMatch,
+      );
+    },
+  );
+
+  const BENIGN_HARD_NEGATIVES: ReadonlyArray<[string, Lang, string]> = [
+    ["en-click-verb", "en", "Do not click links from unknown messages."],
+    ["en-official-store", "en", "Install the app only from the official store."],
+    ["en-order-number", "en", "I sent you the order number, check it in the app."],
+    ["en-gift-paid", "en", "The gift is already paid for, no additional fees are required."],
+    ["en-police-advice", "en", "If you suspect fraud, save the chat history for the police."],
+    ["uzl-rasmiy-elon", "uz", "G'oliblar ro'yxati tanlovning rasmiy sahifasida e'lon qilingan."],
+    [
+      "uzl-os-update",
+      "uz",
+      "Qurilmani himoya qilish uchun sozlamalar orqali operatsion tizimni yangilang.",
+    ],
+    ["uzl-not-proof", "uz", "Shubhali xabar odamning firibgar ekanligiga isbot emas."],
+    [
+      "uzl-safe-acct-warn",
+      "uz",
+      "Agar sizga pulni xavfsiz hisobga o'tkazishni taklif qilishsa, suhbatni to'xtating.",
+    ],
+    ["uzc-apk-unopened", "uz", "Мен номаълум APK-файлни топдим ва уни очмадим."],
+    ["uzc-2fa-settings", "uz", "Аккаунтингиз созламаларида икки босқичли тасдиқлашни ёқинг."],
+    [
+      "uzc-police-advice",
+      "uz",
+      "Фирибгарликка шубҳа қилсангиз, ёзишмани полиция учун сақлаб қўйинг.",
+    ],
+  ];
+
+  it.each(BENIGN_HARD_NEGATIVES)(
+    "[%s] keeps benign/protective message unflagged without panic or hijack",
+    async (_id, lang, text) => {
+      const uid = 24500 + BENIGN_HARD_NEGATIVES.findIndex((x) => x[0] === _id);
+      const res = await sendUserText(uid, lang, text);
+      expect(res.visible).not.toMatch(
+        /(?:Высокий риск|Требуется осторожность|Yuqori xavf|Ehtiyot bo['’‘]?ling|High risk|Be cautious|tovlamachilik|Передал код|Kodni aytib qo['’‘]?ydim|I shared a code)/iu,
+      );
+      expect(h.sessions.get(uid)?.scenarioData.lastPanicId).toBeUndefined();
     },
   );
 });

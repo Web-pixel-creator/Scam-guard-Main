@@ -28,9 +28,9 @@ const ACCIDENTAL_OUTGOING_TRANSFER_NEGATED_SECRET_RE =
 const ACCIDENTAL_OUTGOING_TRANSFER_MISTAKE_RE =
   /(?:не\s+(?:туда|тому|той|ту\s+карту(?!\p{L})|тот\s+сч[её]т(?!\p{L})|на\s+ту\s+(?:карту|сч[её]т)(?!\p{L})|тому\s+получателю)|друг(?:ому|ой)\s+(?:человеку|получателю|карте)|чуж(?:ому|ую)\s+(?:человеку|карту)|чуж(?:ой|ого)\s+(?:номер\p{L}*|телефон\p{L}*)|ошиб(?:ся|лась|очно)|по\s+ошибке|перепута\p{L}*\s+(?:адресат|получател)|неверн\p{L}*\s+(?:получател|карт|сч[её]т)|wrong\s+(?:person|recipient|account|card|number|phone|mobile)|someone\s+else['’]?s\s+(?:phone|number|mobile|account|card)|by\s+mistake|accidentally|adashib|xato(?:lik\s+bilan)?|noto['’]?g['’]?ri\s+(?:odam|oluvchi|karta|hisob|raqam)|boshqa\s+(?:odam|oluvchi|karta|hisob|raqam|telefon)(?:ga|ning)?)/iu;
 const ACCIDENTAL_OUTGOING_TRANSFER_RECALL_RE =
-  /(?:как\s+(?:отменить|вернуть|отозвать)\s+(?:этот\s+)?перевод|можно\s+ли\s+(?:отменить|вернуть|отозвать)\s+(?:этот\s+)?перевод|(?:cancel|reverse|recall)\s+(?:this|the|a)?\s*(?:transfer|payment)|(?:o['’]?tkazma|to['’]?lov)(?:ni)?\s+(?:bekor\s+qil|qaytar)|(?:bekor\s+qil|qaytar).{0,30}(?:o['’]?tkazma|to['’]?lov))/iu;
+  /(?:как\s+(?:отменить|вернуть|отозвать)\s+(?:этот\s+)?перевод|можно\s+ли\s+(?:отменить|вернуть|отозвать)\s+(?:этот\s+)?перевод|(?:cancel|reverse|recall)\s+(?:this|the|a)?\s*(?:transfer|payment)|(?:o['’]?tkazma|to['’]?lov)(?:ni)?\s+(?:qanday\s+)?(?:bekor\s+qil|qaytar)|(?:qanday\s+qilib\s+)?(?:bekor\s+qil|qaytar)\p{L}*\s+(?:bo['’]?ladimi|mumkinmi).{0,25}(?:o['’]?tkazma|to['’]?lov))/iu;
 const ACCIDENTAL_OUTGOING_TRANSFER_FRAUD_RE =
-  /(?:мошен|обман|скам|вымог|угрож|scam|fraud|blackmail|threat|firib|aldan|tovlam|tahdid)/iu;
+  /(?:мошен|обман|скам|вымог|угрож|scam|fraud|blackmail|threat|firib|aldan|tovlam|tahdid|qarshi\s+o['’]?tkazma|begona\s+(?:operatsiya|to['’]?lov\s+sayt)|sud\s+cheklov)/iu;
 const INCOMING_ACCIDENTAL_TRANSFER_REQUEST_RE =
   /(?:мне|нам|menga|bizga|to\s+me|into\s+my).{0,80}(?:пришл|поступ|зачисл|туш|tush|arriv|received).{0,120}(?:верн|qaytar|send\s+back|return)|(?:просят|требуют|deyapti|so['’]?ra|ask|told).{0,80}(?:верн|qaytar|send\s+back|return).{0,80}(?:друг|boshqa|another).{0,40}(?:карт|сч[её]т|karta|hisob|account)/iu;
 
@@ -336,7 +336,7 @@ export function classifyVoicePanicIntent(transcript: string): PanicScenarioId | 
     /(?:sms|смс|(?<!qr[-\s]?)kod|(?<!qr[-\s]?)код|(?<!qr[-\s]?)code|otp).{0,60}(юбор|жунат|айт|бер|кирит)/.test(
       text,
     ) ||
-    /(?:(?:^|\s)(?:i|we)\s+(?:(?:have|has)\s+)?(?:already\s+|just\s+)?|^(?:already|just)\s+)(?:sent|shared|gave|given|told|read|entered|typed|confirmed).{0,60}(?:sms|otp|verification|login)?\s*(?:code|number|digits)/.test(
+    /(?:(?:^|\s)(?:i|we)\s+(?:(?:have|has)\s+)?(?:already\s+|just\s+)?|^(?:already|just)\s+)(?:sent|shared|gave|given|told|read|entered|typed|confirmed).{0,60}(?:(?:sms|otp|verification|login|confirmation|security|pin)\s+(?:code|number|digits)|(?:sms|otp|verification|login|confirmation|security|pin)?\s*(?:(?<!qr[-\s]?)code|digits))(?!\p{L})/u.test(
       text,
     ) ||
     /(?:(?:^|\s)(?:i|we)\s+(?:(?:have|has)\s+)?(?:already\s+|just\s+)?|^(?:already|just)\s+)(?:sent|shared|gave|given|entered|typed|confirmed).{0,60}(?:otp|passcode|one[-\s]+time\s+(?:code|password))(?!\p{L})/u.test(

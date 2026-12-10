@@ -1,5 +1,7 @@
 # Changelog (AI memory)
 
+- 2026-12-10 — Cross-language RU/UZ-Latn/UZ-Cyrl/EN parity hardening: fixed Uzbek Cyrillic detection & word-initial `е→ye` transliteration, removed 6 cross-topic hijacks (`jinoiy ish`, `hujjatsiz`, `tasdiqsiz`, `raqamli`, `shikoyat shakli`, `commission`/`miss`, `investigator`/`invest`, `gift`/`gif`, `click` verb, `order number` panic-1), added symmetric UZ/EN protective guards and standalone 16-category mechanics (`300/300` scam & `0/60` benign FP across all 4 scripts at `$0`).
+
 - 2026-12-10 — Documented QA investigator/bail prevention, the scoped acknowledgement, and reuse of transfer recovery across RU, UZ (both scripts) and EN.
 
 2026-12-06, closed-pilot prep (local): added mis-tap recovery (`job:back` on `job:only`/`job:fee`, retained `bankQuestion` on `bank:nothing`, dedicated expired-question copy); closed `BOT-03..06` (short buyer payment QR, live-call card disclosure, non-install download guidance, card-entry risk rule `CARD_DATA_ASK_RE` + Guardian Angel card priority + TTS summary); fixed Uzbek auto-detection for short action phrases on RU sessions; added a blind 72-case synthetic RU/UZ-Lat/UZ-Cyr/EN benchmark (**71/72**, `0` hallucinations, `0` missed actions) and an offline-by-default CLI runner. Deterministic bot only (`$0` LLM API spend).

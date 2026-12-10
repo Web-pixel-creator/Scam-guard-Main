@@ -266,7 +266,7 @@ const PATTERNS: { code: ReasonCode; re: RegExp }[] = [
   },
   {
     code: "impersonates_bank",
-    re: /(служб(а|ы) безопасности банка|сотрудник банка|bank xavfsizlik|bank xodimi|central bank|центральн(ый|ого) банк|markaziy bank|hamkorbank|kapitalbank|uzcard|humo|\bpayme\b|\bclick\b)/i,
+    re: /(служб(а|ы) безопасности банка|сотрудник банка|bank xavfsizlik|bank xodimi|central bank|центральн(ый|ого) банк|markaziy bank|hamkorbank|kapitalbank|uzcard|humo|\bpayme\b|(?<!\b(?:do\s+not|don['’]?t|never|please|to|didn['’]?t|won['’]?t|can['’]?t|not)\s+)\bclick\b(?!\s+(?:on\s+|the\s+|a\s+|this\s+|that\s+|any\s+|my\s+|your\s+)?(?:links?|url|button|here|it|there|through|to)\b))/iu,
   },
   { code: "impersonates_operator", re: /(оператор связи|ucell|beeline|mobiuz|ums|uzmobile)/i },
   {
@@ -279,7 +279,7 @@ const PATTERNS: { code: ReasonCode; re: RegExp }[] = [
   },
   {
     code: "uses_urgency",
-    re: /(срочно|немедленно|прямо сейчас|tezda|darhol|hozir(?:ning\s+o['’]?zida|.{0,30}(?:ayt(?:ing)?|yubor(?:ing)?|jo['’]?nat(?:ing)?|kirit(?:ing)?|to['’]?la(?:ng)?|o['’]?tkaz(?:ing)?|qil(?:ing)?)(?![\p{L}\p{N}_]))|urgent|immediately|right now)/iu,
+    re: /(срочно|немедленно|прямо сейчас|tezda|darhol|zudlik\s+bilan|hozir(?:ning\s+o['’]?zida|.{0,30}(?:ayt(?:ing)?|yubor(?:ing)?|jo['’]?nat(?:ing)?|kirit(?:ing)?|to['’]?la(?:ng)?|o['’]?tkaz(?:ing)?|qil(?:ing)?)(?![\p{L}\p{N}_]))|urgent(?:ly)?|immediately|right now)/iu,
   },
   {
     code: "threatens_legal_action",
@@ -612,6 +612,14 @@ const FAKE_CAPTCHA_VOTING_STRONG_REWARD_RE =
   /(nft|stars?|зв[её]зд|подар|gift|розыгрыш|разыгр|приз(?:ы|ов|а|у|е|ом|ам|ами|ах)?(?![а-яёa-z])|статуэт|награ|award|contest|airdrop|giveaway|lottery|wallet|кошел|ton|seed|login|sovrin|yutuq|hamyon)/i;
 
 function shouldFlagFakeCaptchaOrVoting(text: string): boolean {
+  if (
+    !FAKE_CAPTCHA_VOTING_ACTION_RE.test(text) &&
+    /(?:seed[-\s]?(?:phras|fraz)|recovery\s+phrase|tiklash\s+fraza|private\s+key|maxfiy\s+kalit|фраз\p{L}*\s+восстановлен|приватн\p{L}*\s+ключ)/iu.test(
+      text,
+    )
+  ) {
+    return false;
+  }
   return (
     (FAKE_CAPTCHA_VOTING_ACTION_RE.test(text) && FAKE_CAPTCHA_VOTING_REWARD_RE.test(text)) ||
     (FAKE_CAPTCHA_VOTING_VERIFICATION_RE.test(text) &&
@@ -1196,10 +1204,10 @@ const PRONOUN_REQUEST_RE =
   /(?:\bask(?:ed|s|ing)?\b.{0,14}\bfor\s+it\b|\b(?:want(?:ed|s|ing)?|request(?:ed|s|ing)?|requir(?:e|ed|es|ing)?)\b.{0,14}\bit\b|\b(?:send|forward|share|tell|read(?:\s+out)?|give|show|reveal|provide|submit)\s+it\b|\b(?:told|asked|instructed)\b.{0,22}\b(?:send|forward|share|tell|read(?:\s+out)?|give|show|reveal|provide|submit)\s+it\b|(?:его|е[её]|их|это)\s+(?:просят|просит|попросил(?:и|а)?|требуют|требует).{0,22}(?:отправить|прислать|назвать|сообщить|передать|показать|открыть|сканировать)|(?:назов(?:и|ите)|скаж(?:и|ите)|сообщ(?:и|ите)|пришл(?:и|ите)|отправь(?:те)?|передай(?:те)?|покаж(?:и|ите)|открой(?:те)?)\s+(?:его|е[её]|их|это)(?:\s+мне)?|(?:uni|ularni)\s+(?:menga\s+)?(?:ayt(?:ing)?|yubor(?:ing)?|jo['’]?nat(?:ing)?|ko['’]?rsat(?:ing)?|och(?:ing)?|skaner(?:lang|lash))|(?:uni|ularni).{0,24}(?:so['’]?ra(?:di|shdi|shyapti|yapti)|talab\s+qil))/iu;
 
 const GENERAL_SAFETY_ACTION_RE =
-  /(?:(?:do\s+not|don['’]?t|never|should\s+not|shouldn['’]?t|must\s+not|mustn['’]?t)\s+(?:(?:ever|yet)\s+)?(?:send|share|reveal|provide|submit|tell|enter|install|download|transfer|pay|scan|give|show|forward|read)|never\b.{0,35}\b(?:send|share|reveal|provide|submit|tell|enter|install|download|transfer|pay|scan|give|show|forward|read)|(?:unsafe|dangerous|risky)\s+to\s+(?:send|share|reveal|provide|submit|tell|enter|install|download|transfer|pay|scan|give|show|forward|read)|avoid\s+(?:sending|sharing|revealing|providing|submitting|telling|entering|installing|downloading|transferring|paying|scanning|giving|showing|forwarding|reading)|(?:не|никогда\s+не|нельзя)\s+(?:отправля|присыла|сообща|говори|называ|передава|показыва|вводи|устанавлива|скачива|переводи|оплачива|сканиру)|(?:опасно|нельзя)\s+(?:отправлять|присылать|сообщать|передавать|показывать|вводить|устанавливать|скачивать|переводить|оплачивать|сканировать)|(?:yubormang|aytmang|kiritmang|bermang|ko['’]?rsatmang|o['’]?rnatmang|yuklamang|o['’]?tkazmang|to['’]?lamang|skanerlamang))/iu;
+  /(?:(?<!\bif\s+you\s+)(?:do\s+not|don['’]?t|never|should\s+not|shouldn['’]?t|must\s+not|mustn['’]?t)\s+(?:(?:ever|yet)\s+)?(?:send|share|reveal|provide|submit|tell|enter|install|download|transfer|pay|scan|give|show|forward|read|click)\b|never\b.{0,35}\b(?:send|share|reveal|provide|submit|tell|enter|install|download|transfer|pay|scan|give|show|forward|read|ask)\b|(?:unsafe|dangerous|risky)\s+to\s+(?:send|share|reveal|provide|submit|tell|enter|install|download|transfer|pay|scan|give|show|forward|read)\b|avoid\s+(?:sending|sharing|revealing|providing|submitting|telling|entering|installing|downloading|transferring|paying|scanning|giving|showing|forwarding|reading)\b|(?:не|никогда\s+не|нельзя)\s+(?:отправля|присыла|сообща|говори|называ|передава|показыва|вводи|устанавлива|скачива|переводи|оплачива|сканиру)|(?:опасно|нельзя)\s+(?:отправлять|присылать|сообщать|передавать|показывать|вводить|устанавливать|скачивать|переводить|оплачивать|сканировать)|(?:yubormang|aytmang|kiritmang|bermang|ko['’]?rsatmang|o['’]?rnatmang|yuklamang|o['’]?tkazmang|to['’]?lamang|skanerlamang|o['’]?tmang|yubormayman|ochmadim|xohlamayman|so['’]?ramaydi|юборманг|айтманг|киритманг|берманг|кўрсатманг|ўрнатманг|юкламанг|ўтказманг|тўламанг|сканерламанг|ўтманг))/iu;
 
 const PROTECTIVE_EDUCATIONAL_SENTENCE_RE =
-  /(?:если\s+(?:вам\s+)?(?:предлагают|просят|требуют|звонят|пишут|не\s+уверены).{0,180}(?:прервите\s+разговор|положите\s+трубку|завершите\s+разговор|отложите\s+перевод|позвоните\s+в\s+банк\s+самостоятельно|не\s+(?:переводите|платите|отправляйте|сообщайте|называйте))|сотрудники\s+(?:поддержки|банка)\s+никогда\s+не\s+(?:запрашива|прос|требу)|(?:за\s+(?:трудоустройство|собеседование|получение\s+возврата).{0,40}платить\s+не\s+нужно|не\s+нужно\s+ничего\s+платить|никаких\s+дополнительных\s+взносов\s+не\s+требуется|удалённый\s+доступ\s+не\s+требуется|удаленный\s+доступ\s+не\s+требуется)|инвестиции\s+связаны\s+с\s+риском|никто\s+не\s+может\s+гарантировать\s+прибыль|подозрительное\s+сообщение\s+не\s+является\s+доказательством|я\s+обнаружил[аи]?\s+неизвестн\p{L}*\s+apk(?:-файл)?\s+и\s+не\s+стал[аи]?\s+(?:его\s+)?открывать)/iu;
+  /(?:если\s+(?:вам\s+)?(?:предлагают|просят|требуют|звонят|пишут|не\s+уверены).{0,180}(?:прервите\s+разговор|положите\s+трубку|завершите\s+разговор|отложите\s+перевод|позвоните\s+в\s+банк\s+самостоятельно|не\s+(?:переводите|платите|отправляйте|сообщайте|называйте))|сотрудники\s+(?:поддержки|банка)\s+никогда\s+не\s+(?:запрашива|прос|требу)|(?:за\s+(?:трудоустройство|собеседование|получение\s+возврата).{0,40}платить\s+не\s+нужно|не\s+нужно\s+ничего\s+платить|никаких\s+дополнительных\s+взносов\s+не\s+требуется|удалённый\s+доступ\s+не\s+требуется|удаленный\s+доступ\s+не\s+требуется)|инвестиции\s+связаны\s+с\s+риском|никто\s+не\s+может\s+гарантировать\s+прибыль|подозрительное\s+сообщение\s+не\s+является\s+доказательством|я\s+обнаружил[аи]?\s+неизвестн\p{L}*\s+apk(?:-файл)?\s+и\s+не\s+стал[аи]?\s+(?:его\s+)?открывать|agar\s+(?:sizga\s+)?(?:pulni\s+xavfsiz\s+hisobga|.+?(?:taklif\s+qilishsa|so['’]?rashsa)).{0,150}(?:suhbatni\s+to['’]?xtating|go['’]?shakni\s+qo['’]?ying|o['’]?tkazmang|to['’]?lamang)|firibgarlikka\s+shubha\s+qilsangiz.{0,90}(?:saqlab\s+qo['’]?ying|politsiya)|фирибгарликка\s+шубҳа\s+қилсангиз.{0,90}(?:сақлаб\s+қўйинг|полиция)|(?:qo['’]?llab[-\s]?quvvatlash|bank)\s+xodimlari\s+hech\s+qachon.{0,40}so['’]?ramaydi|ilovani\s+faqat\s+rasmiy\s+do['’]?kondan\s+o['’]?rnating|noma['’]?lum\s+apk(?:-faylni)?\s+topdim\s+va\s+uni\s+ochmadim|(?:hech\s+narsa\s+to['’]?lashingiz\s+shart\s+emas|pul\s+to['’]?lash\s+kerak\s+emas|qo['’]?shimcha\s+(?:harakatlar|badallar)\s+talab\s+qilinmaydi|masofaviy\s+kirish\s+kerak\s+emas)|investitsiyalar\s+xavf\s+bilan\s+bog['’]?liq|hech\s+kim\s+foydani\s+kafolatlay\s+olmaydi|shubhali\s+xabar\s+odamning\s+firibgar\s+ekanligiga\s+isbot\s+emas|bir\s+martalik\s+kodingiz\s+faqat\s+siz\s+uchun|if\s+someone\s+asks\s+you\s+to\s+move\s+money\s+to\s+a\s+safe\s+account.{0,70}(?:end\s+the\s+conversation|hang\s+up)|if\s+you\s+suspect\s+fraud.{0,80}save\s+the\s+chat\s+history\s+for\s+the\s+police|(?:support|bank)\s+staff\s+never\s+ask\s+for|install\s+(?:the\s+|any\s+)?apps?\s+only\s+from\s+(?:the\s+)?official\s+store|i\s+found\s+an\s+unknown\s+apk\s+file\s+and\s+did\s+not\s+open\s+it|(?:you\s+do\s+not\s+need\s+to\s+pay|no\s+(?:further\s+action|additional\s+fees)\s+(?:is|are)\s+(?:needed|required)|remote\s+access\s+is\s+not\s+needed)|your\s+one-time\s+code\s+is\s+for\s+you\s+only|investments?\s+carry\s+risk|nobody\s+can\s+guarantee\s+profit|a\s+suspicious\s+message\s+is\s+not\s+proof)/iu;
 
 function splitRiskSentences(text: string): string[] {
   return text
@@ -1209,7 +1217,9 @@ function splitRiskSentences(text: string): string[] {
 }
 
 function isProtectiveEducationalSentence(sentence: string): boolean {
-  return PROTECTIVE_EDUCATIONAL_SENTENCE_RE.test(sentence);
+  if (PROTECTIVE_EDUCATIONAL_SENTENCE_RE.test(sentence)) return true;
+  const uzLatin = uzbekLatinMatchingVariant(sentence);
+  return uzLatin !== null && PROTECTIVE_EDUCATIONAL_SENTENCE_RE.test(uzLatin);
 }
 
 function stripProtectiveEducationalSentences(text: string): string {
@@ -1591,7 +1601,9 @@ function hasUnsafeClause(text: string, unsafe: RegExp, safety: RegExp): boolean 
 
 function shouldFlagDirectTransferRequest(text: string): boolean {
   if (TRANSFER_ARTIFACT_CAPABILITY_RE.test(text.trim())) return false;
-  const clauses = splitRiskClauses(text);
+  const active = stripProtectiveEducationalSentences(text);
+  if (!active) return false;
+  const clauses = splitRiskClauses(active);
   return clauses.some((actionClause, index) => {
     const hasTransferRequest =
       TRANSFER_DESTINATION_RE.test(actionClause) ||
@@ -1955,13 +1967,17 @@ const SHORT_LINK_HOSTS = [
 
 const SAFETY_SENSITIVE_PATTERN_CODES = new Set<ReasonCode>([
   "asks_for_otp",
+  "asks_for_pin",
   "asks_for_sms_code",
   "asks_to_install_apk",
   "asks_for_money_transfer",
   "asks_to_transfer_to_safe_account",
+  "impersonates_bank",
+  "payment_before_service",
   "requests_card_digits",
   "fake_delivery_payment",
   "fake_boss_request",
+  "wallet_action_urgency",
 ]);
 const USER_NEXT_STEP_QUESTION_RE =
   /(?:(?:что|как)\s+(?:мне\s+)?(?:теперь\s+)?(?:делать|поступить).{0,30}(?:прямо\s+сейчас|сейчас)|what\s+should\s+i\s+do.{0,30}(?:right\s+now|now)|hozir.{0,30}(?:nima\s+qil|qanday\s+yo['’]?l\s+tut))/iu;
@@ -2049,6 +2065,143 @@ const STANDALONE_RU_SCAM_MECHANICS: ReadonlyArray<readonly [ReasonCode, RegExp]>
   ["asks_to_scan_qr", /возврат\s+средств.{0,35}неизвестн\p{L}*\s+qr/iu],
 ];
 
+// Principled Uzbek (Latin; Cyrillic reaches these via uzbekLatinMatchingVariant)
+// standalone scam-mechanic rules mirroring STANDALONE_RU_SCAM_MECHANICS.
+const STANDALONE_UZ_SCAM_MECHANICS: ReadonlyArray<readonly [ReasonCode, RegExp]> = [
+  [
+    "asks_to_transfer_to_safe_account",
+    /(?:(?:xavfsiz|zaxira|maxsus)\s+hisob\p{L}*.{0,40}(?:o['’]?tkaz|yubor|ko['’]?chir)|(?:jamg['’]?arma|omonat|pul|mablag['’]?)\p{L}*.{0,45}(?:xavfsiz|zaxira|maxsus)\s+hisob|(?:pul|mablag['’]?|karta|hisob)\p{L}*.{0,25}himoya\s+qilish\s+uchun.{0,30}(?:o['’]?tkaz|tranzaksiya)|himoya\s+tranzaksiya|vaqtinchalik\s+o['’]?tkazma|qarshi\s+o['’]?tkazma|qoldiqni.{0,25}nolga\s+tushir|jamg['’]?arma\p{L}*\s+himoya.{0,30}kredit)/iu,
+  ],
+  [
+    "impersonates_bank",
+    /(?:kartangizda\s+shubhali\s+operatsiya|nomingizga\s+kredit\s+rasmiylashtir|ruxsatsiz\s+pul\s+yechib|bank\s+profil\p{L}*\s+buzib\s+kiril|kartalardagi\s+qoldiqni\s+tasdiqla|kartangiz.{0,45}bloklanadi|omonatingizdan\s+pul\s+yech|kredit\s+arizangiz.{0,30}topshirilgan|pasportingiz\s+bo['’]?yicha.{0,30}hisob\s+ochil|bank\s+aktiv\p{L}*.{0,30}tekshir)/iu,
+  ],
+  [
+    "asks_for_card_cvv",
+    /(?:kartaning\s+orqa\s+tomonidagi\s+raqam|bank\s+kartasining\s+ikki\s+tomoni\s+surat|karta\p{L}*\s+(?:to['’]?liq\s+raqami\s+va\s+amal\s+qilish|cvv\s+kodi.{0,25}(?:kerak|so['’]?ra|talab))|cvv\s+kodi\p{L}*\s+(?:kerak|kirit|ayt|yubor))/iu,
+  ],
+  [
+    "asks_for_sms_code",
+    /(?:(?:bildirishnomadagi|bank\s+ilovasidan|tasdiqlash|avtorizatsiya|bank)\s+kod\p{L}*.{0,35}(?:kerak|ayt|yubor|ber|so['’]?ra|talab)|(?:sms|bir\s+martalik\s+parol|ikki\s+bosqichli).{0,35}(?:kod|parol)\p{L}*.{0,25}(?:ayt|yubor|ber|so['’]?ra|talab))/iu,
+  ],
+  [
+    "asks_for_pin",
+    /(?:pin[-\s]?kod\p{L}*.{0,25}(?:ayt|yubor|ber|kirit)|shaxsiy\s+kabinet\p{L}*.{0,25}parol\p{L}*.{0,20}(?:kerak|ayt|yubor|so['’]?ra)|mobil\s+bank\s+parol|zaxira\s+kod\p{L}*.{0,25}(?:yubor|ber)|maxfiy\s+savol\p{L}*\s+javob\p{L}*.{0,20}(?:ayt|yubor)|bank\s+parol\p{L}*.{0,25}(?:talab|so['’]?ra|ayt|kirit)|bloklash\s+tahdidi\s+ostida\s+parol)/iu,
+  ],
+  [
+    "wallet_action_urgency",
+    /(?:seed[-\s]?fraza|tiklash\s+fraza|maxfiy\s+(?:kalit|fraza)\p{L}*.{0,35}(?:ochish|talab|so['’]?ra|yubor|ber)|kriptovalyuta\p{L}*.{0,45}(?:ikki\s+baravar|blokdan\s+chiqar|soxta\s+yig['’]?im)|soxta\s+yig['’]?im\p{L}*.{0,40}kriptovalyuta|kriptotreyding\p{L}*.{0,35}(?:kafolatlangan|foyda)|hamyonni\s+noma['’]?lum\s+saytga\s+ula|noma['’]?lum\s+token.{0,35}xavfsiz\s+foyda|kriptobonus.{0,35}notanish|noma['’]?lum\s+tranzaksiyani\s+tasdiqla)/iu,
+  ],
+  [
+    "threatens_legal_action",
+    /(?:moliyaviy\s+jinoyat\s+sodir\s+etil|tergovchi\s+tomonidan.{0,30}tekshiril|jinoiy\s+javobgarlik\s+tahdid|xabardagi\s+rekvizit\p{L}*.{0,30}jarima|qonuniylik\s+tekshiruv|ishni\s+tugatish\s+uchun\s+garov|pasportingiz\s+firibgarlik\s+ishi|ayblovni\s+olib\s+tashlash\s+uchun.{0,25}badal|hisoblarni\s+xatlash|sud\s+cheklovini\s+bekor\s+qilish|xizmat\s+tekshiruvi.{0,30}pul\s+o['’]?tkaz|xodimning\s+kartasiga\s+to['’]?la|mulkingiz\s+musodara|davlat\s+kompensatsiya\p{L}*.{0,35}badal|soliq\s+qarzini\s+shaxsiy\s+o['’]?tkazma|hujjatlarni\s+tekshirish\s+yig['’]?imi|tekshiruvni\s+to['’]?xtatish\s+uchun\s+pul|mablag['’]?laringiz.{0,25}xatlangan)/iu,
+  ],
+  [
+    "asks_to_share_screen",
+    /(?:masofaviy\s+kirish\s+huquqi|qurilmani\s+boshqarishga\s+ruxsat|ekran\s+namoyishini\s+yoq|masofadan\s+ulanish\s+kodi|telefonni\s+to['’]?liq\s+boshqarish)/iu,
+  ],
+  [
+    "asks_to_install_apk",
+    /(?:(?:ilova|dastur)\p{L}*\s+o['’]?rnat\p{L}*.{0,35}(?:talab|kerak|taklif|kompensatsiya|himoya|tekshir|qaytar)|kompensatsiya\s+olish\s+uchun\s+(?:dastur|ilova)\p{L}*\s+o['’]?rnat|mobil\s+bank\s+yangilanish\p{L}*\s+yuklab\s+ol|tekshirish\s+ilovasi\s+faqat\s+shu\s+faylda|(?:dastur|ilova)\p{L}*.{0,35}(?:xabarlarga\s+kirish|bildirishnomalarni\s+o['’]?qish)|begona\s+ilova\s+o['’]?rnat|noma['’]?lum\s+ilovani\s+o['’]?rnat)/iu,
+  ],
+  [
+    "telegram_account_takeover_phishing",
+    /(?:qayta\s+kirmasangiz.{0,25}profil\p{L}*\s+o['’]?chiril|yuborilgan\s+sahifa\s+orqali\s+kiring|begona\s+(?:kirish\s+)?(?:sayt|shakl|sahifa)\p{L}*\s+(?:orqali\s+)?(?:avtorizatsiya|kiring|kirish|akkauntga\s+kiring|ovoz\s+berish)|obunangiz\s+tugayapti.{0,35}to['’]?lov\s+ma['’]?lumot|kutilmagan\s+kirish\s+bildirishnoma|tekshirish\s+sahifasida\s+bank\s+rekvizit|rejadan\s+tashqari\s+verifikatsiya|messenjerga\s+kirishni\s+so['’]?ra|raqam\s+o['’]?zgarishini\s+tasdiqlash|shikoyat\s+shakli\p{L}*\s+o['’]?ting|qoidalarni\s+buzgan.{0,35}shikoyat)/iu,
+  ],
+  [
+    "advance_fee_prize_inheritance",
+    /(?:(?:to['’]?lov|mukofot|sovrin|sovg['’]?a|bonus|buyurtma|posilka|qarz|foyda|balans|akkaunt|hisob)\p{L}*.{0,45}(?:muzlatilgan|to['’]?xtatilgan|bloklangan|ushlab\s+qolingan|kuyib\s+ketadi|band\s+qilingan).{0,55}(?:to['’]?la|kirit|yig['’]?im|komissiya|depozit|kafolat|daqiqa)|(?:kafolat\s+to['’]?lovi|yig['’]?im\p{L}*|komissiya\p{L}*).{0,35}(?:kiritilmaguncha|to['’]?lanmaguncha|to['’]?lamasangiz).{0,45}(?:muzlatilgan|to['’]?xtatilgan|bloklangan|kuyib\s+ketadi)|sovg['’]?angiz.{0,40}band\s+qilingan|begona\s+(?:shakl|to['’]?lov\s+sayt)\p{L}*.{0,30}(?:o['’]?tkazma|qaytar|yubor)|rasmiy\s+maydonchadan\s+tashqarida|notanish\s+odamga.{0,35}(?:o['’]?tkazma|to['’]?lov|pul\s+o['’]?tkaz)|kompensatsiya\p{L}*.{0,35}(?:komissiya|to['’]?lash|badal)|noma['’]?lum\s+(?:vositachi|to['’]?lov\s+vositachi|rekvizit)\p{L}*.{0,40}(?:rasmiylashtir|olish|pul\s+o['’]?tkaz|to['’]?la|mumkin)|yetkazib\s+berish\p{L}*.{0,45}noma['’]?lum\s+rekvizit|xaridor\s+kafolati.{0,30}badal|noma['’]?lum\s+buyurtmani\s+saqlash\s+uchun\s+pul|bonus\s+hisoblandi.{0,35}kafolat\s+to['’]?lov|qatnashmagan\s+tanlovda.{0,25}g['’]?olib|so['’]?rovnomadan\s+o['’]?tganingiz\s+uchun\s+to['’]?lov|zararni\s+qoplash\s+uchun.{0,30}vositachi|xizmat\s+haqini.{0,35}(?:qarzni\s+o['’]?chir|o['’]?g['’]?irlangan\s+pul))/iu,
+  ],
+  [
+    "task_withdrawal_payment",
+    /(?:ishga\s+joylashish\s+uchun\s+avval.{0,30}badal|tajribasiz\s+ish.{0,35}kafolatlangan\s+to['’]?lov|topgan\s+pulingizni\s+yechish\s+uchun\s+ish\s+balans|vakansiya\s+majburiy\s+o['’]?qishni\s+sotib|layklar\s+uchun\s+kafolatlangan\s+yuqori\s+daromad|topshiriqlar\s+bo['’]?yicha\s+to['’]?lovlar\s+depozit|tovarlarni\s+qayta\s+sotib\s+olish.{0,30}oldindan\s+sarmoya|masofaviy\s+vakansiyani\s+olish\s+uchun\s+sug['’]?urta|maosh\s+faqat\s+majburiy\s+qo['’]?shimcha\s+to['’]?lov|ish\s+kabineti\s+darajani\s+oshirish\s+uchun\s+mablag['’]?)/iu,
+  ],
+  [
+    "investment_fast_profit_pitch",
+    /(?:xavfsiz\s+yuqori\s+foyda\s+kafolat|depozitingizni.{0,25}ikki\s+baravar\s+oshir|bozordan\s+qat['’]?i\s+nazar\s+daromad\s+har\s+kuni|pul\s+yo['’]?qotish\s+imkonsiz|investitsiya\s+balansini\s+zudlik\s+bilan\s+to['’]?ldir|foydani\s+yechish\s+faqat\s+komissiya|har\s+kuni\s+qat['’]?iy\s+belgilangan\s+foyda|kafolatlangan\s+ko['’]?p\s+karra\s+ko['’]?paytir|yangi\s+sarmoyadorlarni\s+jalb\s+qilish\s+orqali\s+daromad|zararsiz\s+bitimlar\s+bilan\s+maxfiy\s+savdo|foyda\s+go['’]?yo\s+allaqachon\s+hisoblangan.{0,35}depozit|begona\s+to['’]?lov\s+skrinshotlari\s+bilan\s+asosla|noma['’]?lum\s+platforma\s+orqali\s+pul\s+tikish|investitsiya\s+daromadini\s+tasdiqlash\s+uchun\s+qo['’]?shimcha\s+to['’]?lov|investitsiya\s+hisob\p{L}*.{0,30}blokdan\s+chiqar|investitsiya\s+akkaunt\p{L}*.{0,35}muzlatilgan|mashhur\s+shaxs\s+tomonidan\s+ma['’]?qullangan)/iu,
+  ],
+  [
+    "fake_loan_offer",
+    /(?:kredit\s+berish\s+uchun\s+avval\s+komissiya|kredit\s+tasdiqlandi.{0,35}faollashtirish\s+uchun\s+pul|hujjatlar\s+va\s+daromadni\s+tekshirmasdan.{0,25}qarz\s+kafolat|vositachiga\s+sug['’]?urta\s+badalini\s+to['’]?la|qarz\s+summasini\s+blokdan\s+chiqarish\s+uchun.{0,25}depozit|qo['’]?shimcha\s+yig['’]?im\s+to['’]?lanmaguncha\s+qarz\s+berish|kreditni\s+bekor\s+qilish\s+uchun\s+zaxira\s+hisob|barcha\s+qarzlarni\s+o['’]?chirish(?:ni)?\s+va['’]?da|mikroqarz\s+arizasini\s+bekor\s+qilish\s+uchun\s+komissiya|xarajatlari\s+uchun\s+kredit\s+olishimni\s+so['’]?ra)/iu,
+  ],
+  [
+    "relative_in_distress",
+    /(?:bu\s+mening\s+yangi\s+raqamim.{0,25}(?:zudlik\s+bilan|shoshilinch)\s+pul|mushkul\s+ahvolga\s+tushib\s+qoldim.{0,30}gaplasha\s+olmayman|qarindosh\p{L}*.{0,35}shoshilinch\s+to['’]?lov|yangi\s+akkauntdan\s+zudlik\s+bilan\s+qarz)/iu,
+  ],
+  [
+    "coercive_secrecy",
+    /(?:pul\s+o['’]?tkazish\s+uchun\s+sizda\s+besh\s+daqiqa|hozir\s+to['’]?lamasangiz.{0,25}hisobingiz\s+yopil|ma['’]?lumotni\s+tekshirishdan\s+oldin\s+pulni\s+yubor|shaxsiy\s+ma['’]?lumotlaringizni\s+e['’]?lon\s+qilish\s+bilan\s+tahdid|bankka\s+murojaat\s+qilishni\s+taqiqla|kompromat\s+yuborish\s+bilan\s+tahdid|o['’]?ylab\s+topilgan\s+qarzni\s+zudlik\s+bilan\s+to['’]?la|yozishmani\s+oshkor\s+qilish\s+bilan\s+tahdid|barcha\s+pulni\s+yo['’]?qotish\s+bilan\s+qo['’]?rqit|noma['’]?lum\s+operatsiyani\s+darhol\s+tasdiqla)/iu,
+  ],
+];
+
+// Principled English standalone scam-mechanic rules mirroring RU/UZ coverage.
+const STANDALONE_EN_SCAM_MECHANICS: ReadonlyArray<readonly [ReasonCode, RegExp]> = [
+  [
+    "asks_to_transfer_to_safe_account",
+    /(?:(?:move|transfer|send)\s+(?:your\s+)?(?:savings|money|funds|deposit)\s+to\s+a\s+(?:safe|reserve|special)\s+account|(?:savings|money|funds|deposit)\s+must\s+be\s+(?:moved|sent|transferred)\s+to\s+a\s+(?:safe|reserve|special)\s+account|temporary\s+transfer.{0,25}protect\s+your\s+money|counter-transfer.{0,30}cancel|zero\s+out\s+your\s+card\s+balance|protective\s+transaction.{0,25}return\s+your\s+funds|take\s+out\s+a\s+loan\s+supposedly\s+to\s+protect\s+your\s+savings)/iu,
+  ],
+  [
+    "impersonates_bank",
+    /(?:suspicious\s+transaction\s+was\s+detected\s+on\s+your\s+card|trying\s+to\s+take\s+out\s+a\s+loan\s+in\s+your\s+name|unauthorized\s+debit\s+is\s+happening|banking\s+profile\s+has\s+been\s+compromised|confirm\s+the\s+balance\s+on\s+all\s+your\s+cards|your\s+card\s+will\s+be\s+blocked\s+in\s+a\s+few\s+minutes|loan\s+application\s+has\s+already\s+been\s+approved\s+for\s+payout|unknown\s+account\s+was\s+opened\s+using\s+your\s+passport|verification\s+of\s+all\s+your\s+banking\s+assets)/iu,
+  ],
+  ["asks_for_card_cvv", /(?:photo\s+of\s+both\s+sides\s+of\s+your\s+bank\s+card)/iu],
+  [
+    "asks_for_pin",
+    /(?:dictate\s+the\s+pin\s+code|answer\s+to\s+your\s+account\s+security\s+question)/iu,
+  ],
+  [
+    "wallet_action_urgency",
+    /(?:(?:send|share|reveal|give|provide).{0,25}(?:your\s+)?(?:seed\s+phrase|recovery\s+phrase|private\s+key|secret\s+phrase)|(?:seed\s+phrase|recovery\s+phrase|private\s+key|secret\s+phrase).{0,35}(?:required|to\s+verify|to\s+recover|to\s+claim)|double\s+cryptocurrency\s+after\s+a\s+test\s+transfer|unlock\s+cryptocurrency\s+after\s+an\s+upfront\s+payment|send\s+coins\s+to\s+a\s+stranger|risk-free\s+profit\s+from\s+buying\s+an\s+unknown\s+token|crypto\s+payout\s+after\s+paying\s+a\s+fake\s+fee|authorize\s+an\s+unknown\s+transaction)/iu,
+  ],
+  [
+    "threatens_legal_action",
+    /(?:financial\s+crime\s+has\s+been\s+committed\s+in\s+your\s+name|urgent\s+inspection\s+by\s+an\s+investigator|face\s+criminal\s+liability\s+if\s+you\s+refuse|pay\s+the\s+fine\s+using\s+the\s+details\s+from\s+the\s+message|undergo\s+a\s+legality\s+check|payment\s+is\s+required\s+to\s+(?:drop\s+the\s+charges|lift\s+the\s+court\s+restriction)|order\s+freezing\s+your\s+accounts|money\s+transfer\s+is\s+required\s+as\s+part\s+of\s+an\s+official\s+investigation|your\s+property\s+will\s+be\s+seized\s+if\s+you\s+do\s+not\s+pay|fee\s+is\s+required\s+to\s+process\s+the\s+government\s+compensation|pay\s+a\s+fee\s+for\s+document\s+verification|transfer\s+money\s+to\s+stop\s+the\s+inspection|funds\s+are\s+supposedly\s+seized\s+until\s+you\s+pay)/iu,
+  ],
+  [
+    "asks_to_share_screen",
+    /(?:grant\s+remote\s+access\s+to\s+your\s+phone|allow\s+device\s+control\s+for\s+diagnostics|turn\s+on\s+screen\s+sharing\s+with\s+your\s+banking\s+app|requesting\s+full\s+control\s+of\s+your\s+phone)/iu,
+  ],
+  [
+    "asks_to_install_apk",
+    /(?:download\s+the\s+mobile\s+bank\s+update\s+from\s+the\s+chat|install\s+the\s+program\s+to\s+receive\s+compensation|loan\s+verification\s+app\s+is\s+only\s+available\s+in\s+this\s+file|allow\s+an\s+unknown\s+app\s+to\s+read\s+your\s+notifications)/iu,
+  ],
+  [
+    "telegram_account_takeover_phishing",
+    /(?:profile\s+will\s+be\s+deleted\s+without\s+signing\s+in|sign\s+in\s+through\s+the\s+sent\s+page\s+to\s+unblock|log\s+into\s+your\s+account\s+through\s+a\s+third-party|reconfirm\s+your\s+password\s+on\s+the\s+page|subscription\s+is\s+expiring.{0,30}update\s+your\s+payment\s+details|unexpected\s+login\s+alert\s+with\s+a\s+sign-in\s+form|fill\s+in\s+your\s+bank\s+details\s+on\s+the\s+verification\s+page|unscheduled\s+verification\s+on\s+an\s+unknown\s+website|allegedly\s+violated\s+the\s+rules.{0,25}appeal\s+form|third-party\s+login\s+page.{0,25}recover\s+telegram|sign\s+into\s+your\s+messenger\s+via\s+a\s+third-party\s+site|to\s+get\s+a\s+refund\s+you\s+must\s+log\s+in\s+on\s+an\s+unknown\s+page)/iu,
+  ],
+  [
+    "advance_fee_prize_inheritance",
+    /(?:third-party\s+form\s+to\s+receive\s+the\s+transfer|deal\s+is\s+only\s+available\s+outside\s+the\s+official\s+platform|urgent\s+transfer\s+to\s+a\s+stranger\s+is\s+required|order\s+compensation\s+is\s+promised\s+after\s+paying\s+a\s+commission|paying\s+for\s+the\s+order\s+again\s+outside\s+the\s+marketplace|completing\s+the\s+deal\s+through\s+an\s+unknown\s+middleman|buyer\s+protection\s+is\s+issued\s+only\s+after\s+a\s+separate\s+fee|transfer\s+is\s+required\s+to\s+confirm\s+an\s+allegedly\s+safe\s+deal|order\s+pickup\s+is\s+suspended\s+until\s+an\s+unknown\s+fee|parcel\s+will\s+be\s+destroyed\s+without\s+an\s+immediate\s+transfer|urgent\s+delivery\s+payment\s+is\s+only\s+possible\s+to\s+unknown\s+bank\s+details|random\s+winner.{0,30}pay\s+for\s+prize\s+delivery|reward\s+will\s+expire\s+if\s+you\s+do\s+not\s+pay\s+the\s+fee|won\s+a\s+contest\s+you\s+never\s+entered|cash\s+prize\s+is\s+frozen\s+until\s+the\s+commission|gift\s+is\s+supposedly\s+reserved\s+for\s+only\s+a\s+few\s+minutes|gift\s+from\s+a\s+stranger.{0,35}held\s+until\s+insurance|recover\s+your\s+stolen\s+money\s+after\s+upfront\s+payment|erase\s+your\s+debt\s+after\s+paying\s+a\s+service\s+fee\s+to\s+a\s+stranger|compensation\s+is\s+promised\s+after\s+an\s+upfront\s+transfer|recovery\s+of\s+stolen\s+funds.{0,35}paying\s+an\s+advance)/iu,
+  ],
+  [
+    "task_withdrawal_payment",
+    /(?:earning\s+with\s+no\s+experience\s+and\s+guaranteed\s+daily\s+payout|withdraw\s+your\s+earnings\s+you\s+must\s+top\s+up|job\s+vacancy\s+opens\s+after\s+buying\s+mandatory\s+training|employer\s+demands\s+paying\s+to\s+activate|guaranteed\s+high\s+income\s+for\s+simple\s+likes|earning\s+by\s+buying\s+back\s+products\s+requires\s+upfront\s+investment|task\s+earnings\s+are\s+frozen\s+until\s+the\s+next\s+top-up|to\s+start\s+working\s+you\s+must\s+buy\s+(?:digital\s+)?gift\s+cards?|salary\s+is\s+available\s+only\s+after\s+a\s+mandatory\s+extra\s+payment|test\s+assignment\s+requires\s+transferring\s+your\s+own\s+money)/iu,
+  ],
+  [
+    "investment_fast_profit_pitch",
+    /(?:guarantee\s+high\s+profit\s+with\s+zero\s+risk|income\s+is\s+credited\s+daily\s+regardless\s+of\s+the\s+market|impossible\s+to\s+lose\s+money|urgently\s+top\s+up\s+your\s+investment\s+balance|withdrawing\s+profits\s+is\s+only\s+possible\s+after\s+paying\s+a\s+commission|additional\s+fee\s+is\s+needed\s+to\s+unlock\s+the\s+investment\s+account|fixed\s+profit\s+every\s+day\s+without\s+exception|guaranteed\s+multiple\s+return|earnings\s+solely\s+for\s+recruiting\s+new\s+investors|secret\s+trading\s+system\s+with\s+no\s+losing\s+trades|to\s+withdraw\s+profit\s+they\s+require\s+paying\s+tax|promised\s+income\s+is\s+backed\s+only\s+by\s+screenshots|investment\s+is\s+supposedly\s+endorsed\s+by\s+a\s+celebrity|suggests\s+investing\s+money\s+via\s+an\s+unknown\s+platform)/iu,
+  ],
+  [
+    "fake_loan_offer",
+    /(?:loan\s+is\s+guaranteed\s+even\s+without\s+checking\s+documents|loan\s+disbursement\s+is\s+paused\s+until\s+an\s+extra\s+fee|loan\s+payout\s+is\s+promised\s+after\s+buying\s+a\s+gift\s+card|erase\s+all\s+debts\s+for\s+an\s+upfront\s+transfer\s+to\s+a\s+stranger|demand\s+a\s+commission\s+to\s+cancel\s+the\s+microloan|pay\s+loan\s+insurance\s+to\s+a\s+private\s+card|partner\s+asks\s+me\s+to\s+take\s+out\s+a\s+loan)/iu,
+  ],
+  [
+    "relative_in_distress",
+    /(?:my\s+phone\s+broke.{0,25}transfer\s+money\s+to\s+someone\s+else['’]?s\s+card|i\s+am\s+in\s+trouble\s+and\s+cannot\s+talk\s+right\s+now|boss\s+from\s+an\s+unknown\s+number\s+demands\s+urgently\s+paying)/iu,
+  ],
+  [
+    "coercive_secrecy",
+    /(?:five\s+minutes\s+left\s+to\s+transfer\s+the\s+money|if\s+you\s+do\s+not\s+pay\s+now.{0,25}account\s+will\s+be\s+closed|money\s+must\s+be\s+sent\s+before\s+you\s+verify|threaten\s+to\s+publish\s+your\s+private\s+data\s+unless\s+you\s+pay|promise\s+to\s+delete\s+your\s+account\s+if\s+you\s+refuse\s+immediate\s+payment|forbid\s+contacting\s+your\s+bank\s+until\s+the\s+transfer|insist\s+on\s+urgent\s+payment\s+without\s+verifying|urgently\s+pay\s+the\s+invented\s+debt|demand\s+immediate\s+confirmation\s+of\s+an\s+unknown\s+transaction|intimidate\s+you\s+with\s+losing\s+all\s+your\s+money)/iu,
+  ],
+  ["asks_to_scan_qr", /process\s+the\s+refund\s+through\s+an\s+unknown\s+qr\s+code/iu],
+];
+
+const STANDALONE_ALL_SCAM_MECHANICS: ReadonlyArray<readonly [ReasonCode, RegExp]> = [
+  ...STANDALONE_RU_SCAM_MECHANICS,
+  ...STANDALONE_UZ_SCAM_MECHANICS,
+  ...STANDALONE_EN_SCAM_MECHANICS,
+];
+
 function collectStandaloneRuScamMechanicReasons(text: string): ReasonCode[] {
   const active = stripProtectiveEducationalSentences(text);
   if (!active) return [];
@@ -2056,7 +2209,7 @@ function collectStandaloneRuScamMechanicReasons(text: string): ReasonCode[] {
   const found: ReasonCode[] = [];
   for (const sentence of sentences) {
     if (isGeneralSafetyClause(sentence) || ORDINARY_TRANSFER_CONTEXT_RE.test(sentence)) continue;
-    for (const [code, re] of STANDALONE_RU_SCAM_MECHANICS) {
+    for (const [code, re] of STANDALONE_ALL_SCAM_MECHANICS) {
       if (re.test(sentence)) found.push(code);
     }
   }
@@ -2111,7 +2264,7 @@ function evaluateTextScript(text: string, clauses: string): ReasonCode[] {
           re.test(clause.replace(DENIED_ADVANCE_PAYMENT_PHRASE_RE, "")) &&
           !(TASK_WITHDRAWAL_CONDITION_RE.test(clause) && TASK_NO_FRESH_PAYMENT_RE.test(clause)) &&
           !(
-            /(?:предусмотрен\p{L}*\s+договор|выставленн\p{L}*\s+сч[её]т|по\s+(?:подписанн\p{L}*\s+)?договор)/iu.test(
+            /(?:предусмотрен\p{L}*\s+договор|выставленн\p{L}*\s+сч[её]т|по\s+(?:подписанн\p{L}*\s+)?договор|shartnoma\s+va\s+hisob-faktura|shartnoma\s+bo['’]?yicha|specified\s+in\s+the\s+contract|under\s+the\s+contract)/iu.test(
               clause,
             ) && !ORDINARY_PLANNED_PAYMENT_SUSPICIOUS_RE.test(clause)
           ),
@@ -2127,7 +2280,9 @@ function evaluateTextScript(text: string, clauses: string): ReasonCode[] {
     }
     if (code === "asks_for_sms_code" && isPhysicalAccessCodeOnly(text)) continue;
     if (code === "threatens_legal_action") {
-      const legalClauses = splitRiskClauses(text);
+      const activeLegal = stripProtectiveEducationalSentences(text);
+      if (!activeLegal) continue;
+      const legalClauses = splitRiskClauses(activeLegal);
       const hasUnsafeLegalClause = legalClauses.some((clause, index) => {
         const previousClause = legalClauses[index - 1] ?? "";
         const localWindow = [legalClauses[index - 1], clause, legalClauses[index + 1]]
@@ -2151,6 +2306,7 @@ function evaluateTextScript(text: string, clauses: string): ReasonCode[] {
             (NEUTRAL_LAW_ENFORCEMENT_NEWS_RE.test(localWindow) ||
               LEGAL_NEUTRAL_PUBLIC_LIABILITY_RE.test(localWindow)));
         return !(
+          isGeneralSafetyClause(clause) ||
           isProtectiveAuthorityNotice ||
           isNeutralNewsOrLiability ||
           LAW_ENFORCEMENT_CONTACT_INFO_RE.test(clause) ||

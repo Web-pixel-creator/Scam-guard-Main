@@ -3,10 +3,11 @@ import type { Lang } from "../i18n";
 // A job deposit and an investigator demanding bail share two Uzbek words.
 // Require the actor, the bail, and a coercive / personal payment demand.
 export function isInvestigatorBailDemand(text: string): boolean {
-  const actor = /следовател|tergovchi|\binvestigator\b|\bdetective\b/iu;
-  const bail = /залог|(?<!\p{L})garov(?:ni|ga|ning)?(?!\p{L})|\bbail\b/iu;
+  const actor =
+    /следовател|прокурор|прокуратур|полиц|(?<!\p{L})мвд(?!\p{L})|tergovchi|prokuror|prokuratura|politsiya|ichki\s+ishlar|(?<!\p{L})iib\p{L}*(?!\p{L})|\binvestigator\b|\bdetective\b|\bprosecutor\b|\bpolice\b/iu;
+  const bail = /залог|(?<!\p{L})garov\p{L}*(?!\p{L})|\bbail\b/iu;
   const pressure =
-    /грозят|угрожа|запуг|требу(?:ет|ют)|если\s+не\s+(?:заплачу|переведу)|tahdid|qo['’]?rqit|(?:to['’]?la|o['’]?tkaz)masam|(?:to['’]?la|o['’]?tkaz)masangiz|(?:so['’]?ra|talab\s+qil)(?:yap|sh|di|moqda)|\bthreaten(?:ed|s|ing)?\b|\b(?:demand(?:ed|s|ing)?|unless i pay|told me to pay)\b/iu;
+    /грозят|угрожа|запуг|требу(?:ет|ют)|если\s+не\s+(?:заплачу|переведу)|tahdid|qo['’]?rqit|(?:to['’]?la|o['’]?tkaz)masam|(?:to['’]?la|o['’]?tkaz)masangiz|(?:so['’]?ra|talab\s+qil)(?:yap|sh|di|moqda)|\bthreaten(?:ed|s|ing)?\b|\b(?:demand(?:ed|s|ing)?|unless\s+i\s+(?:pay|transfer|send)|(?:told|asked)\s+me\s+to\s+(?:pay|send|transfer)|face\s+criminal\s+charges)\b/iu;
   if (!actor.test(text) || !bail.test(text)) return false;
   // A third-person news example is not a live demand addressed to this reader.
   // Remove only the reported sentence/negated verb; a later real demand survives.
