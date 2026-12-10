@@ -20,7 +20,7 @@ const UZ_SPECIFIC_LETTER_RE = /[ўқғҳ]/iu;
  * boundaries keep Russian words such as «дебет» from matching.
  */
 const UZ_CYRILLIC_MORPHOLOGY_RE =
-  /(?:япти|дейиш|моқда|тугма|кодни(?![\p{L}])|(?<![\p{L}])деб(?![\p{L}])|(?<![\p{L}])ишонч(?![\p{L}])|(?<![\p{L}])(?:учун|менга|зудлик|билан|керак|учрашув\p{L}*|чипта\p{L}*)(?![\p{L}]))/iu;
+  /(?:япти|дейиш|моқда|тугма|кодни(?![\p{L}])|(?<![\p{L}])деб(?![\p{L}])|(?<![\p{L}])ишонч(?![\p{L}])|(?<![\p{L}])(?:учун|менга|зудлик|билан|керак|учрашув\p{L}*|чипта\p{L}*|айтинг|айтиб|беринг|юборинг|олинг|киринг|киритинг|юклаб|оширамиз|кириш|махфий|масофадан|бир\s+неча|икки|баравар|сизнинг|сизга|сизни|жиноят|молиявий|содир\s+этилган|бузиб\s+кирилган|ёзилган|уланиш|янгиланиш\p{L}*|томони|суратини|жавобни|паролини|кодини|сўраш\p{L}*|талаб\s+қ?ил\p{L}*|хабар\p{L}*|рақам\p{L}*|ҳисоб\p{L}*|номаълум|топдим|очмадим|очманг)(?![\p{L}])|(?:нгиз(?:нинг|ни|га|да|дан)?|сининг)(?![\p{L}]))/iu;
 
 const CYRILLIC_RE = /[Ѐ-ӿ]/u;
 
@@ -84,10 +84,16 @@ const UZ_CYRILLIC_TO_LATIN: Readonly<Record<string, string>> = Object.freeze({
  */
 export function transliterateUzCyrillicToLatin(text: string): string {
   let out = "";
+  let prev = "";
   for (const character of text) {
     const lower = character.toLowerCase();
-    const mapped = UZ_CYRILLIC_TO_LATIN[lower];
-    out += mapped !== undefined ? mapped : character;
+    if (lower === "е" && (!prev || !/\p{L}/u.test(prev) || /[аеёиоуыэюяўъь]/iu.test(prev))) {
+      out += "ye";
+    } else {
+      const mapped = UZ_CYRILLIC_TO_LATIN[lower];
+      out += mapped !== undefined ? mapped : character;
+    }
+    prev = character;
   }
   return out;
 }

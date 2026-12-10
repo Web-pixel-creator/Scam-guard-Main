@@ -1,5 +1,7 @@
 # Functions Map
 
+- `isInvestigatorBailDemand` distinguishes a personal payment demand from a job deposit; a confirmed payment reuses `sendPanicRoute(3)`.
+
 `reopenJobQuestion` handles `job:back` mis-tap recovery in place; `buildExpiredQuestionButtonText` handles expired clarification buttons. `CARD_DATA_ASK_RE` (`src/lib/risk/rules.ts`) scores card-entry prompts across RU/UZ-Lat/UZ-Cyr/EN while excluding protective advice, and `guardian-angel.ts` prioritizes card-disclosure reasons over generic payment-call copy. `resolveTelegramTextLanguage` (`inline-query-language.ts`) recognizes short Uzbek inflected action disclosures even when session fallback is `ru`.
 
 `classifyEmergencyFollowUp` accepts button labels and explicit requests, not narrative keywords. `openJobQuestion` starts a separate job case; `answerJobQuestion` accepts a current, bound answer. Only an explicit payment answer starts transfer aftercare.

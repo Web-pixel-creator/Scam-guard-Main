@@ -11,6 +11,7 @@ import { normalizeIntentTextForMatching } from "@/lib/telegram/intent-text-norma
 import { stripScenarioLeadIns } from "@/lib/telegram/conversation-wrapper";
 import { resolveTelegramTextLanguage } from "@/lib/telegram/inline-query-language";
 import { transliterateRuLatin } from "@/lib/telegram/ru-translit";
+import { BAIL_PAID, bailCopy, isInvestigatorBailDemand } from "./investigator-bail";
 import { isAccidentalOutgoingTransferIntent } from "@/lib/telegram/text-panic-intent";
 import { uzbekLatinMatchingVariant } from "@/lib/risk/uz-cyrillic-translit";
 import { findVerifiedContact } from "@/lib/risk/verified-contacts";
@@ -105,6 +106,7 @@ export const ALL_VICTIM_SCENARIOS = [
   "photo_extortion",
   "neighbor_video_malware",
   "police_impersonation",
+  "investigator_bail",
   "penalty_points_cancellation",
   "prize_fee",
   "qr_login",
@@ -124,6 +126,7 @@ export type VictimScenario = (typeof ALL_VICTIM_SCENARIOS)[number];
 
 export interface VictimIntentMatch {
   kind: VictimIntentKind;
+  bailCyrillic?: true;
   askedContext?: AskedContextKind;
   /** Narrow, evidence-backed presentation topic; canonical intent/side effects stay unchanged. */
   scenario?: VictimScenario;
@@ -136,6 +139,7 @@ export interface VictimFollowUpContext extends VictimIntentMatch {
   jobOfferMessageId?: number;
   /** Only for a pending meeting-money clarification; Telegram message ID, never chat text. */
   meetingMoneyMessageId?: number;
+  bailPrompt?: { messageId: number; lang: Lang };
 }
 
 export type VictimGuidanceFollowUpAction =
@@ -162,11 +166,11 @@ const FILE_NAME_LIKE_RE =
 const PHONE_RE = /(?:\+?\d[\d\s().-]{6,}\d)/u;
 const TELEGRAM_HANDLE_RE = /@[a-zA-Z0-9_]{3,}/u;
 const PERSONAL_DATA_REQUEST_RE =
-  /(?:паспорт|фото\s+(?:паспорта|документ|id|айди)|документ|удостоверени|id.?карт|пинфл|pinfl|jshshir|инн|дата\s+рождения|адрес|прописка|personal\s+data|passport|id\s+card|date\s+of\s+birth|address|pasport|hujjat|jshshir|tug['’]?ilgan|manzil)/iu;
+  /(?:паспорт|фото\s+(?:паспорта|документ|id|айди)|документ|удостоверени|id.?карт|пинфл|pinfl|jshshir|инн|дата\s+рождения|адрес|прописка|personal\s+data|passport|id\s+card|date\s+of\s+birth|address|pasport(?!siz)|(?<!\p{L})hujjat(?!siz)|jshshir|tug['’]?ilgan|manzil)/iu;
 const LONG_MESSAGE_LIMIT = 260;
 
 const BENIGN_PROTECTIVE_OR_EDUCATIONAL_SENTENCE_RE =
-  /(?:^(?:если\s+(?:вам\s+)?(?:предлагают|просят|требуют|звонят|пишут|не\s+уверены).{0,160}(?:прервите\s+разговор|положите\s+трубку|завершите\s+разговор|отложите\s+перевод|позвоните\s+в\s+банк\s+самостоятельно|не\s+(?:переводите|платите|отправляйте|сообщайте))|в\s+случае\s+подозрительн\p{L}*\s+операц\p{L}*.{0,80}позвоните\s+в\s+банк\s+самостоятельно|сотрудники\s+(?:поддержки|банка)\s+никогда\s+не\s+(?:запрашива|прос|требу)|инвестиции\s+связаны\s+с\s+риском|никто\s+не\s+может\s+гарантировать\s+прибыль|подозрительное\s+сообщение\s+не\s+является\s+доказательством|пожалуйста,?\s+проверь(?:те)?\s+голосовое\s+сообщение\s+у\s+отправителя\s+лично|я\s+обнаружил[аи]?\s+неизвестн\p{L}*\s+apk(?:-файл)?\s+и\s+не\s+стал[аи]?\s+(?:его\s+)?открывать|никому\s+(?:его\s+)?не\s+(?:сообщайте|передавайте|отправляйте)|не\s+(?:сообщайте|передавайте|отправляйте|оплачивайте|переводите|переходите)\b))/iu;
+  /(?:^(?:если\s+(?:вам\s+)?(?:предлагают|просят|требуют|звонят|пишут|не\s+уверены).{0,160}(?:прервите\s+разговор|положите\s+трубку|завершите\s+разговор|отложите\s+перевод|позвоните\s+в\s+банк\s+самостоятельно|не\s+(?:переводите|платите|отправляйте|сообщайте))|в\s+случае\s+подозрительн\p{L}*\s+операц\p{L}*.{0,80}позвоните\s+в\s+банк\s+самостоятельно|сотрудники\s+(?:поддержки|банка)\s+никогда\s+не\s+(?:запрашива|прос|требу)|инвестиции\s+связаны\s+с\s+риском|никто\s+не\s+может\s+гарантировать\s+прибыль|подозрительное\s+сообщение\s+не\s+является\s+доказательством|пожалуйста,?\s+проверь(?:те)?\s+голосовое\s+сообщение\s+у\s+отправителя\s+лично|я\s+обнаружил[аи]?\s+неизвестн\p{L}*\s+apk(?:-файл)?\s+и\s+не\s+стал[аи]?\s+(?:его\s+)?открывать|никому\s+(?:его\s+)?не\s+(?:сообщайте|передавайте|отправляйте)|не\s+(?:сообщайте|передавайте|отправляйте|оплачивайте|переводите|переходите)\b)|(?:bir\s+martalik\s+kodingiz\s+faqat\s+siz\s+uchun|(?:uni|kodni|parolni|cvv|seed\p{L}*|kalit\p{L}*).{0,30}hech\s+kimga\s+(?:aytmang|bermang|yubormang)|(?:уни|кодни|паролни|cvv|seed\p{L}*|калит\p{L}*).{0,30}ҳеч\s+кимга\s+(?:айтманг|берманг|юборманг)|parollar\s+va\s+tasdiqlash\s+kodlarini\s+yubormayman|agar\s+(?:sizga\s+)?(?:pulni\s+xavfsiz\s+hisobga|.+?taklif\s+qilishsa).{0,140}(?:suhbatni\s+to['’]?xtating|go['’]?shakni\s+qo['’]?ying|o['’]?tkazmang)|shubhali\s+operatsiya\s+bo['’]?lsa.{0,80}o['’]?zingiz\s+qo['’]?ng['’]?iroq\s+qiling|cvv\s+kodini\s+aytmang|to['’]?lovingiz\s+muvaffaqiyatli\s+amalga\s+oshirildi|qo['’]?shimcha\s+(?:harakatlar|badallar)\s+talab\s+qilinmaydi|pul\s+qaytarish\s+buyurtmani\s+to['’]?lagan\s+usulingiz|hech\s+narsa\s+to['’]?lashingiz\s+shart\s+emas|pul\s+to['’]?lash\s+kerak\s+emas|noma['’]?lum\s+apk(?:-faylni)?\s+topdim\s+va\s+uni\s+ochmadim|ikki\s+bosqichli\s+tasdiqlashni\s+y[oe]qing|hech\s+qachon\s+akkaunt\s+parolini\s+so['’]?ramaydi|hujjatlar\s+havolasi\s+kompaniyaning\s+rasmiy\s+saytida|noma['’]?lum\s+platformalarga\s+pul\s+tikishni\s+xohlamayman|yutuq\s+uchun\s+komissiya\s+to['’]?lamang|sovg['’]?a\s+allaqachon\s+to['’]?langan|qaytarish\s+masalasida\s+yordam\s+bera\s+olaman|soliq\s+bildirishnomalarini\s+rasmiy\s+shaxsiy\s+kabinetda\s+tekshirish\s+mumkin|солиқ\s+билдиришномаларини\s+расмий\s+шахсий\s+кабинетда\s+текшириш\s+мумкин|firibgarlikka\s+shubha\s+qilsangiz.{0,80}politsiya\s+uchun\s+saqlab\s+qo['’]?ying|фирибгарликка\s+шубҳа\s+қилсангиз.{0,80}полиция\s+учун\s+сақлаб\s+қўйинг|odamning\s+firibgar\s+ekanligiga\s+isbot\s+emas|ilovani\s+faqat\s+rasmiy\s+do['’]?kondan\s+o['’]?rnating|havolalarga\s+o['’]?tmang|tahdid\s+qilayotgan\s+odamga\s+pul\s+yubormang)|(?:your\s+one-time\s+code\s+is\s+for\s+you\s+only|never\s+(?:share|tell|send|give|click|pay|transfer)\b|(?<!\bif\s+you\s+)do\s+not\s+(?:send|share|click|pay|transfer|open)\b|if\s+someone\s+asks\s+you\s+to\s+move\s+money\s+to\s+a\s+safe\s+account.{0,60}end\s+the\s+conversation|in\s+case\s+of\s+a\s+suspicious\s+transaction.{0,60}call\s+your\s+bank\s+yourself|your\s+payment\s+was\s+completed\s+successfully|no\s+(?:further\s+action|additional\s+fees)\s+(?:is|are)\s+(?:needed|required)|i\s+sent\s+you\s+the\s+order\s+number|the\s+refund\s+is\s+processed\s+using\s+the\s+same\s+payment\s+method|you\s+do\s+not\s+need\s+to\s+pay\b|i\s+found\s+an\s+unknown\s+apk\s+file\s+and\s+did\s+not\s+open\s+it|install\s+the\s+app\s+only\s+from\s+the\s+official\s+store|support\s+staff\s+never\s+ask\s+for\s+your\s+account\s+password|i\s+do\s+not\s+want\s+to\s+invest\s+money\s+in\s+unknown\s+platforms|the\s+gift\s+is\s+already\s+paid\s+for|if\s+you\s+suspect\s+fraud.{0,60}save\s+the\s+chat\s+history\s+for\s+the\s+police|a\s+suspicious\s+message\s+is\s+not\s+proof|investments?\s+carry\s+risk|nobody\s+can\s+guarantee\s+profit))/iu;
 
 function isAllBenignProtectiveSentences(text: string): boolean {
   const sentences = text
@@ -174,7 +178,11 @@ function isAllBenignProtectiveSentences(text: string): boolean {
     .map((s) => s.trim())
     .filter(Boolean);
   if (sentences.length === 0) return false;
-  return sentences.every((s) => BENIGN_PROTECTIVE_OR_EDUCATIONAL_SENTENCE_RE.test(s));
+  return sentences.every((s) => {
+    if (BENIGN_PROTECTIVE_OR_EDUCATIONAL_SENTENCE_RE.test(s)) return true;
+    const uzLatin = uzbekLatinMatchingVariant(s);
+    return uzLatin !== null && BENIGN_PROTECTIVE_OR_EDUCATIONAL_SENTENCE_RE.test(uzLatin);
+  });
 }
 
 const ADVICE_QUESTION_RE =
@@ -187,7 +195,7 @@ const ACCOUNT_ACCESS_LOSS_RE =
 const POST_ACTION_CONCERN_RE =
   /(?:боюсь|страшно|волнуюсь|переживаю|afraid|scared|worried|qo['’]?rq|xavotir)/iu;
 const UNKNOWN_CALL_RE =
-  /(?:неизвестн|незнаком|unknown|unfamiliar|hidden|notanish|noma['’]?lum|подозрительн|shubhali|suspicious).{0,80}(?:номер|абонент|звон|входящ|call|caller|raqam|qo['’]?ng['’]?iroq)|(?:номер|абонент|звон|входящ|call|caller|raqam|qo['’]?ng['’]?iroq).{0,80}(?:неизвестн|незнаком|unknown|unfamiliar|hidden|notanish|noma['’]?lum|подозрительн|shubhali|suspicious)/iu;
+  /(?:неизвестн|незнаком|unknown|unfamiliar|hidden|notanish|noma['’]?lum|подозрительн|shubhali|suspicious).{0,80}(?:номер|абонент|звон|входящ|call|caller|(?<!\p{L})raqam(?!li)|qo['’]?ng['’]?iroq)|(?:номер|абонент|звон|входящ|call|caller|(?<!\p{L})raqam(?!li)|qo['’]?ng['’]?iroq).{0,80}(?:неизвестн|незнаком|unknown|unfamiliar|hidden|notanish|noma['’]?lum|подозрительн|shubhali|suspicious)/iu;
 
 // High-confidence early routes. These are intentionally narrower than the
 // generic request rules below: a completed incident needs aftercare, while a
@@ -391,7 +399,7 @@ const OPERATOR_SIM_CHANGE_RE =
   /(?:замен|перевыпуск|восстанов|перенос\p{L}*\s+номер|almashtir|qayta\s+chiqar|raqam\p{L}*\s+ko['’]?chir|replace|replacement|swap|reissue|port(?:ing)?\s+(?:my\s+)?number)/iu;
 const OPERATOR_SIM_SECRET_RE = /(?:sms|смс|otp|код|code|kod|tasdiqlash)/iu;
 const INVESTMENT_VEHICLE_RE =
-  /(?:инвест|крипт|бирж|трейд|ton|wallet|кошел[её]к|invest|crypto|trading|exchange|hamyon)/iu;
+  /(?:инвест|крипт|бирж|трейд|(?<!\p{L})ton(?!\p{L})|wallet|кошел[её]к|invest(?!igat)|crypto|trading|exchange|hamyon)/iu;
 const INVESTMENT_PROMISE_RE =
   /(?:гарантир|гарантирован|доход|прибыл|быстр\p{L}*\s+процент|кафолат|kafolat|daromad|foyda|tez\s+foiz|guaranteed|guarantee|income|profit|return|yield)/iu;
 const INVESTMENT_SOLICIT_RE =
@@ -649,8 +657,14 @@ const JOB_ENTRY_PAYMENT_ACTION_RE =
  * ordinary payments merely mentioned near the word "work" stay on their own
  * route. Work-abroad/visa prepayments retain the more specific travel route.
  */
+const NON_JOB_LEGAL_OR_INVEST_CONTEXT_RE =
+  /(?:jinoiy|jinoyat|tergovchi|prokuror|prokuratura|politsiya|(?<!\p{L})iib\p{L}*(?!\p{L})|ayblov|musodara|xatla|investitsiya|kripto|birja|treyding|platforma.{0,40}(?:investitsiya|daromad|foyda))/iu;
+const UZ_LEGAL_CASE_ISH_RE =
+  /(?:(?:jinoiy|sud|tergov|ma['’]?muriy|prokuratura|firibgarlik)\s+ish\p{L}*|(?<!\p{L})ish(?:ni)?(?=\s+(?:qo['’]?zg['’]?at|och|yop|tugat)))/giu;
+
 function isJobEntryFeeIntent(text: string): boolean {
-  const paymentEvidence = withoutWaivedJobPayments(text);
+  if (NON_JOB_LEGAL_OR_INVEST_CONTEXT_RE.test(text)) return false;
+  const paymentEvidence = withoutWaivedJobPayments(text).replace(UZ_LEGAL_CASE_ISH_RE, " ");
   return (
     !isTravelMigrationPrepaymentIntent(paymentEvidence) &&
     JOB_ENTRY_FEE_WINDOW_RE.test(paymentEvidence) &&
@@ -720,10 +734,15 @@ function classifyNewsVictimIntent(text: string): VictimIntentMatch | null {
       /(?:просят|просит|попросил[аи]?|зов[её]т|нужно|надо|сказал[аи]?).{0,120}(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк).{0,120}(?:ссылк|перей|нажать|кнопк)|(?:ссылк|перей|нажать|кнопк).{0,120}(?:голосован|проголос|опрос|конкурс|лучш.{0,30}мам|мамочк)/iu.test(
         text,
       ) ||
-      /(?:hurmatli|telegram|akkaunt).{0,180}(?:muzlat|o['’]?chir|blok|tasdiq|havola|parol|kod|premium|sovg['’]?a|ovoz)/iu.test(
+      (!/(?:investitsiya|sarmoya|kripto|hamyon|seed|token|depozit|инвестиция|крипто|депозит)/iu.test(
         text,
-      ) ||
-      (!/(?:jarima|to['’]?la|soliq|bank)/iu.test(text) &&
+      ) &&
+        /(?:hurmatli|telegram|akkaunt).{0,180}(?:muzlat|o['’]?chir|blok|tasdiq|havola|parol|kod|premium|sovg['’]?a|ovoz)/iu.test(
+          text,
+        )) ||
+      (!/(?:jarima|to['’]?la|soliq|bank|kripto|hamyon|seed|token|fraza|kalit|investitsiya|sarmoya|depozit|sovg['’]?a\s+karta|крипто|ҳамён|фраза|калит|инвестиция)/iu.test(
+        text,
+      ) &&
         /hisob.{0,180}(?:muzlat|o['’]?chir|blok|tasdiq|havola|parol|kod|premium|sovg['’]?a|ovoz)/iu.test(
           text,
         )) ||
@@ -736,13 +755,13 @@ function classifyNewsVictimIntent(text: string): VictimIntentMatch | null {
 
   if (
     !isAllBenignProtectiveSentences(text) &&
-    (/(?:apk|\.apk|exe|\.exe|pdf\.apk|pptx|\.pptx|gif|стикер|открытк|takvim|таквим|повестк|chaqiruvsud|sudga|so['’]?nggi|последн.{0,20}слов|покидаю.{0,40}мир|ухожу.{0,40}мир|вирус|virus).{0,180}(?:откры|скач|установ|пришл|файл|ссылк|документ|yukla|och|o['’]?rnat)?/iu.test(
+    (/(?:(?<!\p{L})apk(?!\p{L})|\.apk|(?<!\p{L})exe(?!\p{L})|\.exe|pdf\.apk|(?<!\p{L})pptx(?!\p{L})|\.pptx|(?<!\p{L})gif(?!\p{L})|стикер|открытк|takvim|таквим|повестк|chaqiruvsud|sudga|so['’]?nggi|последн.{0,20}слов|покидаю.{0,40}мир|ухожу.{0,40}мир|вирус|virus).{0,180}(?:откры|скач|установ|пришл|файл|ссылк|документ|yukla|och|o['’]?rnat)?/iu.test(
       text,
     ) ||
-      /(?:приш[её]л[ао]?|пришли|поступил[ао]?|получил[аи]?|получили).{0,80}(?:файл|документ|архив|file|document).{0,100}(?:apk|\.apk|exe|\.exe|pdf\.apk|pptx|\.pptx|gif|повестк|takvim|таквим|chaqiruvsud|sudga|вирус|virus)/iu.test(
+      /(?:приш[её]л[ао]?|пришли|поступил[ао]?|получил[аи]?|получили).{0,80}(?:файл|документ|архив|file|document).{0,100}(?:(?<!\p{L})apk(?!\p{L})|\.apk|(?<!\p{L})exe(?!\p{L})|\.exe|pdf\.apk|(?<!\p{L})pptx(?!\p{L})|\.pptx|(?<!\p{L})gif(?!\p{L})|повестк|takvim|таквим|chaqiruvsud|sudga|вирус|virus)/iu.test(
         text,
       ) ||
-      /(?:приш[её]л[ао]?|пришли|поступил[ао]?|получил[аи]?|получили|прислал[аи]?|скинул[аи]?).{0,80}голосов(?:ое|ой).{0,100}(?:apk|\.apk|exe|\.exe|файл|скач|установ|вирус|virus)/iu.test(
+      /(?:приш[её]л[ао]?|пришли|поступил[ао]?|получил[аи]?|получили|прислал[аи]?|скинул[аи]?).{0,80}голосов(?:ое|ой).{0,100}(?:(?<!\p{L})apk(?!\p{L})|\.apk|(?<!\p{L})exe(?!\p{L})|\.exe|файл|скач|установ|вирус|virus)/iu.test(
         text,
       ))
   ) {
@@ -888,6 +907,7 @@ function classifyVictimIntentWithTranslit(normalized: string): VictimIntentMatch
   // keeps it neutral.
   if (SAFE_OFFICIAL_SIM_SERVICE_RE.test(normalized)) return null;
   if (
+    isAllBenignProtectiveSentences(normalized) ||
     isExplicitCompletedPersonalGift(normalized) ||
     isExplicitSelfFoundOfficialStoreApp(normalized) ||
     isNeutralEmergencyNumberFact(normalized)
@@ -925,6 +945,7 @@ function classifyVictimIntentWithTranslit(normalized: string): VictimIntentMatch
   const uzbekLatin = uzbekLatinMatchingVariant(normalized);
   if (uzbekLatin !== null) {
     const uzbekMatch = classifyNormalizedVictimIntent(uzbekLatin);
+    if (uzbekMatch?.scenario === "investigator_bail") return { ...uzbekMatch, bailCyrillic: true };
     if (uzbekMatch) return uzbekMatch;
   }
   // Do not reinterpret a complete Uzbek-Latin sentence as Russian typed on a
@@ -1064,6 +1085,9 @@ function activeVictimFollowUpContext(value: unknown, now: Date): VictimFollowUpC
     ALL_VICTIM_SCENARIOS.includes(candidate.scenario as VictimScenario)
   ) {
     match.scenario = candidate.scenario as VictimScenario;
+    if (match.scenario === "investigator_bail" && candidate.bailCyrillic === true) {
+      match.bailCyrillic = true;
+    }
   }
   return match;
 }
@@ -2132,17 +2156,17 @@ function classifyHighConfidenceEverydayScenario(normalized: string): VictimInten
   if (
     !/(?:вывести|вывод|withdraw|chiqar|yechib|qaytar)/iu.test(normalized) &&
     (hasAllScenarioSignals(normalized, [
-      /(?:выигр\p{L}*|приз|лотере|подар|yutuq|lotereya|sovg['’]?a|won|winner|prize|lottery|gift)/iu,
-      /(?:комисс|сбор|налог|оплат|заплат|komiss|yig['’]?im|soliq|to['’]?la|commission|fee|tax|pay)/iu,
-      /(?:сначала|сперва|аванс|до\s+получен|аввал|oldin|oldindan|avval|before|upfront|advance|first)/iu,
+      /(?:выигр\p{L}*|приз|лотере|подар|бонус|наград|yutuq|lotereya|sovg['’]?a|sovrin|mukofot|bonus|won|winner|prize|lottery|gift|bonus|reward)/iu,
+      /(?:комисс|сбор|налог|оплат|заплат|перевест|перевод|символическ|komiss|yig['’]?im|soliq|to['’]?la|o['’]?tkaz|ramziy|commission|fee|tax|pay|transfer|small\s+sum)/iu,
+      /(?:сначала|сперва|аванс|до\s+получен|для\s+(?:начислен|получен)|незнакомц|аввал|oldin|oldindan|avval|uchun|notanish|before|upfront|advance|first|to\s+credit|stranger)/iu,
     ]) ||
-      /(?:выигр\p{L}*|приз|лотере|yutuq|lotereya|won|prize|lottery).{0,120}(?:надо|нужно|керак|kerak|must|need\s+to).{0,60}(?:комисс|сбор|налог|оплат|komiss|to['’]?la|commission|fee|tax|pay)/iu.test(
+      /(?:выигр\p{L}*|приз|лотере|соврин|yutuq|lotereya|sovrin|won|prize|lottery).{0,120}(?:надо|нужно|керак|kerak|must|need\s+to).{0,60}(?:комисс|сбор|налог|оплат|komiss|to['’]?la|commission|fee|tax|pay)/iu.test(
         normalized,
       ) ||
       hasAllScenarioSignals(normalized, [
-        /(?:выигр\p{L}*|приз|лотере|yutuq|lotereya|won|prize|lottery)/iu,
+        /(?:выигр\p{L}*|приз|лотере|соврин|yutuq|lotereya|sovrin|won|prize|lottery)/iu,
         /(?:комисс|сбор|налог|komiss|yig['’]?im|soliq|commission|fee|tax)/iu,
-        /(?:просят|треб|сказал|говор|оплат|заплат|so['’]?ra|deyish|to['’]?la|ask|told|pay)/iu,
+        /(?:просят|треб|сказал|говор|оплат|заплат|so['’]?ra|talab|deyish|to['’]?la|ask|told|pay)/iu,
       ]))
   ) {
     return { kind: "transfer_request", askedContext: "transfer", scenario: "prize_fee" };
@@ -2441,6 +2465,9 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   // and broad official-message routes, which would otherwise discard the
   // named РУВД/ОВД/МВД (or IIB/police) context.
   const policeImpersonation = classifyPoliceImpersonationScenario(normalized);
+  if (isInvestigatorBailDemand(normalized)) {
+    return { kind: "legal_impersonation", askedContext: "transfer", scenario: "investigator_bail" };
+  }
   if (policeImpersonation) return policeImpersonation;
 
   if (
@@ -2665,7 +2692,7 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   }
 
   if (
-    /(?:я\s+боюсь|мне\s+страшно|п[оа]м[оа]гите|срочно\s+помогите|мне\s+нужна\s+помощь|я\s+не\s+знаю\s+что\s+делать|я\s+запутал(?:ся|ась)|я\s+волнуюсь|не\s+понимаю,?\s+что\s+происходит|мне\s+плохо|я\s+в\s+панике|help\s+me|i\s+am\s+scared|i\s+don't\s+know\s+what\s+to\s+do|^(?:iltimos\s+)?yordam(?:\s+(?:bering|kerak))?$|menga\s+yordam|yordam(?:\s+(?:bering|kerak))?.{0,80}(?:nima\s+qilishni\s+bilmay|sarosima|qo['’]?rq|xavotir|o['’]?zim\s+hal\s+qila\s+olmay)|(?:iltimos.{0,40})?vaziyatni\s+tushunishga\s+yordam|[её]рдам|qo['’]?rqyapman|nima\s+qilishni\s+bilmay(?:man|\s+qoldim))/iu.test(
+    /(?:я\s+боюсь|мне\s+страшно|п[оа]м[оа]гите|срочно\s+помогите|мне\s+нужна\s+помощь|я\s+не\s+знаю\s+что\s+делать|я\s+запутал(?:ся|ась)|я\s+волнуюсь|не\s+понимаю,?\s+что\s+происходит|мне\s+плохо|я\s+в\s+панике|help\s+me|i\s+am\s+scared|i\s+don't\s+know\s+what\s+to\s+do|^(?:iltimos\s+)?yordam(?:\s+(?:bering|kerak))?$|menga\s+yordam|yordam(?:\s+(?:bering|kerak))?.{0,80}(?:nima\s+qilishni\s+bilmay|sarosima|qo['’]?rq|xavotir|o['’]?zim\s+hal\s+qila\s+olmay)|(?:iltimos.{0,40})?vaziyatni\s+tushunishga\s+yordam|^(?:илтимос\s+)?[её]рдам(?:\s+(?:беринг|керак))?$|менга\s+[её]рдам|[её]рдам\s+(?:беринг|керак)|qo['’]?rqyapman|nima\s+qilishni\s+bilmay(?:man|\s+qoldim))/iu.test(
       normalized,
     )
   ) {
@@ -2676,17 +2703,20 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   // Must come before the generic scam-concern block so the victim gets the
   // dedicated "do not pay, payment does not delete anything" guidance.
   if (
-    /(?:опублику|вылож[иау]|разошл|разосл|распростран|солью|сольют|слить|скинут?\s+всем|отправ(?:ит|ят|лю)\s+(?:всем|друзьям|родным|близким|контактам)|tarqat|e['’]?lon\s+qil|таркат)[\s\S]{0,80}(?:фото|видео|переписк|интим|голы|скрин|(?<!\p{L})(?:rasm|surat|расм|сурат)(?!\p{L}))|(?:фото|видео|переписк|интим|(?<!\p{L})(?:rasm|surat|расм|сурат)(?!\p{L}))[\s\S]{0,80}(?:опублику|вылож|разошл|разосл|распростран|солью|сольют|всем\s+контакт|друзьям|родным|tarqat|e['’]?lon|таркат)/iu.test(
+    /(?:опубликов|опублику|вылож[иау]|разошл|разосл|распростран|солью|сольют|слить|скинут?\s+всем|отправ(?:ит|ят|лю)\s+(?:всем|друзьям|родным|близким|контактам)|tarqat|e['’]?lon\s+qil|oshkor\s+qil|таркат)[\s\S]{0,80}(?:фото|видео|переписк|интим|голы|скрин|yozishma|(?<!\p{L})(?:rasm|surat|расм|сурат)(?!\p{L}))|(?:фото|видео|переписк|интим|yozishma|(?<!\p{L})(?:rasm|surat|расм|сурат)(?!\p{L}))[\s\S]{0,80}(?:опубликов|опублику|вылож|разошл|разосл|распростран|солью|сольют|всем\s+контакт|друзьям|родным|tarqat|e['’]?lon|oshkor\s+qil|таркат)/iu.test(
       normalized,
     ) ||
     hasExplicitBlackmailLabel(normalized) ||
-    /(?:compromising\s+(?:photos?|videos?|materials?|images?)|(?:компромат|компрометирующ|kompromat).{0,100}(?:фото|видео|переписк|материал|rasm|surat|photo|video|image)|(?:фото|видео|переписк|rasm|surat|photo|video|image).{0,100}(?:компромат|компрометирующ|kompromat|compromising)|(?:threaten(?:s|ed|ing)?|say(?:s)?\s+they(?:'ll|\s+will)).{0,70}(?:send|share|post|leak|publish).{0,60}(?:private|intimate|nude|personal)\s+(?:photos?|videos?|pictures?|images?)|(?:send|share|post|leak|publish).{0,45}(?:my\s+)?(?:private|intimate|nude|personal)\s+(?:photos?|videos?|pictures?|images?).{0,60}(?:contacts?|family|friends?|unless\s+i\s+pay))/iu.test(
+    /(?:compromising\s+(?:photos?|videos?|materials?|images?)|(?:компромат|компрометирующ|kompromat).{0,100}(?:фото|видео|переписк|материал|rasm|surat|photo|video|image|tanish|yubor)|(?:фото|видео|переписк|rasm|surat|photo|video|image).{0,100}(?:компромат|компрометирующ|kompromat|compromising)|(?:threaten(?:s|ed|ing)?|say(?:s)?\s+they(?:'ll|\s+will)).{0,70}(?:send|share|post|leak|publish).{0,60}(?:private|intimate|nude|personal)\s+(?:photos?|videos?|pictures?|images?|chat|messages?)|(?:send|share|post|leak|publish).{0,45}(?:my\s+)?(?:private|intimate|nude|personal)\s+(?:photos?|videos?|pictures?|images?|chat|messages?).{0,60}(?:contacts?|family|friends?|unless\s+i\s+pay))/iu.test(
       normalized,
     ) ||
     /(?<!\p{L})(?:rasm(?:lar)?(?:im|ing|i|imiz|ingiz|lari)?(?:ni|ga|da|dan)?|surat(?:lar)?(?:im|ing|i|imiz|ingiz|lari)?(?:ni|ga|da|dan)?)(?!\p{L})[\s\S]{0,80}(?:tarqat\p{L}*|e['’]?lon\s+qil\p{L}*)[\s\S]{0,60}(?:deb|aks\s+holda|bo['’]?lmasa)[\s\S]{0,50}(?<!\p{L})pul\p{L}{0,8}(?!\p{L})[\s\S]{0,35}(?:so['’]?ra\p{L}*|talab\s+qil\p{L}*)/iu.test(
       normalized,
     ) ||
-    /(?:требу(?:ет|ют)|просят|хотят|talab\s+qil)[\s\S]{0,40}(?:ден[ьи]?г|пул|pul|оплат|перевод)[\s\S]{0,80}(?:иначе|а\s+то|не\s+то|aks\s+holda|bo['’]?lmasa)[\s\S]{0,100}(?:опублику|разошл|разосл|вылож|расскаж|tarqat|e['’]?lon|таркат)|(?:иначе|а\s+то|aks\s+holda|bo['’]?lmasa)[\s\S]{0,60}(?:опублику|разошл|разосл|вылож|расскаж|tarqat|e['’]?lon|таркат)/iu.test(
+    /(?<!\p{L})pul\p{L}{0,8}(?!\p{L})[\s\S]{0,35}(?:o['’]?tkazmasam|to['’]?lamasam|bermasam)[\s\S]{0,60}(?:rasm|surat)\p{L}*[\s\S]{0,50}(?:tarqat\p{L}*|e['’]?lon\s+qil\p{L}*|oshkor\s+qil\p{L}*)/iu.test(
+      normalized,
+    ) ||
+    /(?:требу(?:ет|ют)|просят|хотят|talab\s+qil)[\s\S]{0,40}(?:ден[ьи]?г|пул|pul|оплат|перевод)[\s\S]{0,80}(?:иначе|а\s+то|не\s+то|aks\s+holda|bo['’]?lmasa)[\s\S]{0,100}(?:опубликов|опублику|разошл|разосл|вылож|расскаж|tarqat|e['’]?lon|oshkor\s+qil|таркат)|(?:иначе|а\s+то|aks\s+holda|bo['’]?lmasa)[\s\S]{0,60}(?:опубликов|опублику|разошл|разосл|вылож|расскаж|tarqat|e['’]?lon|oshkor\s+qil|таркат)/iu.test(
       normalized,
     )
   ) {
@@ -2713,7 +2743,7 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
     /(?:kartamdan|hisobimdan|картамдан|хисобимдан|ҳисобимдан)[\s\S]{0,50}(?:pul|пул)[\s\S]{0,50}(?:yech|olishdi|ket|еч|олишди|кет)/iu.test(
       normalized,
     ) ||
-    /(?:как|можно\s+ли|поможет\s+ли|получится\s+ли|реально\s+ли|kak)\s+[\s\S]{0,30}?(?:вернуть|vernut)\s+(?:ден[ьи]?г\p{L}*|перевод|средства|dengi)|pulni\s+(?:qanday\s+)?qaytar|(?:get|got)\s+(?:my\s+)?money\s+back/iu.test(
+    /(?:как|можно\s+ли|поможет\s+ли|получится\s+ли|реально\s+ли|kak)\s+[\s\S]{0,30}?(?:вернуть|vernut)\s+(?:ден[ьи]?г\p{L}*|перевод|средства|dengi)|pulni\s+qanday\s+qaytar|pulni\s+qaytar\p{L}*\s+(?:bo['’]?ladimi|mumkinmi)|(?:how\s+(?:do|can)\s+i\s+|can\s+i\s+)get\s+(?:my\s+)?money\s+back/iu.test(
       normalized,
     )
   ) {
@@ -2804,7 +2834,7 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   }
 
   if (
-    /(?:куда\s+(?:звонить|обращаться|писать)|как\s+(?:пожаловаться|заявить|сообщить)|куда\s+пожаловаться|полици[яю]|милици[яю]|102|cyber\s*police|киберполици|shikoyat|politsiyaga\s+qanday|qayerga\s+(?:murojaat|shikoyat)|where\s+(?:do\s+i\s+)?report|how\s+(?:do\s+i\s+)?report).{0,100}(?:обман|мошен|скам|номер|деньг|перев|код|ald|firib|scam|fraud)?/iu.test(
+    /(?:куда\s+(?:звонить|обращаться|писать)|как\s+(?:пожаловаться|заявить|сообщить)|куда\s+пожаловаться|полици[яю]|милици[яю]|102|cyber\s*police|киберполици|shikoyat(?!\s+shakl)|politsiyaga\s+qanday|qayerga\s+(?:murojaat|shikoyat)|where\s+(?:do\s+i\s+)?report|how\s+(?:do\s+i\s+)?report).{0,100}(?:обман|мошен|скам|номер|деньг|перев|код|ald|firib|scam|fraud)?/iu.test(
       normalized,
     )
   ) {
@@ -3157,18 +3187,21 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   }
 
   if (
-    /(?:люблю|скучаю|дорог|родн|(?<!\p{L})знаком\p{L}*|отношен|невест|жених|девушк|парен|интернет).{0,140}(?:деньг|перевед|помоги|билет|виза|лечение|инвест|крипт|депозит)/iu.test(
+    !/(?:угрожа|шантаж|компромат|вымог|tahdid|kompromat|shantaj|threaten|blackmail|extort)/iu.test(
+      normalized,
+    ) &&
+    (/(?:люблю|скучаю|дорог|родн|(?<!\p{L})знаком\p{L}*|отношен|невест|жених|девушк|парен|интернет).{0,140}(?:деньг|перевед|помоги|билет|виза|лечение|инвест|крипт|депозит)/iu.test(
       normalized,
     ) ||
-    /(?:деньг|перевед|помоги|билет|виза|лечение|инвест|крипт|депозит).{0,140}(?:люблю|скучаю|дорог|родн|(?<!\p{L})знаком\p{L}*|отношен|невест|жених|девушк|парен|интернет)/iu.test(
-      normalized,
-    ) ||
-    /(?:sevgi|sog['’]?indim|aziz|(?<!\p{L})tanish(?!\p{L})|munosabat).{0,140}(?:pul|yordam|chipta|viza|davolanish|invest|kripto)/iu.test(
-      normalized,
-    ) ||
-    /(?:love|miss|dear|dating|relationship|girl|boyfriend|girlfriend).{0,140}(?:money|transfer|ticket|visa|treatment|invest|crypto|deposit)/iu.test(
-      normalized,
-    )
+      /(?:деньг|перевед|помоги|билет|виза|лечение|инвест|крипт|депозит).{0,140}(?:люблю|скучаю|дорог|родн|(?<!\p{L})знаком\p{L}*|отношен|невест|жених|девушк|парен|интернет)/iu.test(
+        normalized,
+      ) ||
+      /(?:sevgi|sog['’]?indim|aziz|(?<!\p{L})tanish(?!\p{L})|munosabat).{0,140}(?:pul|yordam|chipta|viza|davolanish|invest(?!igat)|kripto)/iu.test(
+        normalized,
+      ) ||
+      /(?:\b(?:love|miss|dear|dating|relationship|girl|boyfriend|girlfriend)\b).{0,140}(?:money|transfer|ticket|visa|treatment|invest(?!igat)|crypto|deposit)/iu.test(
+        normalized,
+      ))
   ) {
     return { kind: "romance_money", askedContext: "transfer" };
   }
@@ -3194,13 +3227,13 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   }
 
   if (
-    /(?:мне|меня|со\s+мной|menga|meni|me)?.{0,80}(?:предлага(?:ют|ет)|зов(?:ут|ет)|приглаша(?:ют|ет)|совет(?:уют|ует)|обеща(?:ют|ет)|aytishyap|taklif).{0,120}(?:инвест|крипт|crypto|ton|wallet|бирж|трейд|trading|доход|прибыл|сигнал|depozit|daromad|foyda)/iu.test(
+    /(?:мне|меня|со\s+мной|menga|meni|me)?.{0,80}(?:предлага(?:ют|ет)|зов(?:ут|ет)|приглаша(?:ют|ет)|совет(?:уют|ует)|обеща(?:ют|ет)|aytishyap|taklif).{0,120}(?:инвест|крипт|crypto|(?<!\p{L})ton(?!\p{L})|wallet|бирж|трейд|trading|доход|прибыл|сигнал|depozit|daromad|foyda)/iu.test(
       normalized,
     ) ||
-    /(?:канал|чат|групп|channel|chat|group).{0,100}(?:инвест|крипт|crypto|ton|wallet|бирж|трейд|trading|доход|прибыл|сигнал|signal)/iu.test(
+    /(?:канал|чат|групп|channel|chat|group).{0,100}(?:инвест|крипт|crypto|(?<!\p{L})ton(?!\p{L})|wallet|бирж|трейд|trading|доход|прибыл|сигнал|signal)/iu.test(
       normalized,
     ) ||
-    /(?:инвест|крипт|crypto|ton|wallet|бирж|трейд|trading|доход|прибыл|сигнал).{0,100}(?:канал|чат|групп|channel|chat|group|депозит|влож|пополни|пополнить|deposit)/iu.test(
+    /(?:инвест|крипт|crypto|(?<!\p{L})ton(?!\p{L})|wallet|бирж|трейд|trading|доход|прибыл|сигнал).{0,100}(?:канал|чат|групп|channel|chat|group|депозит|влож|пополни|пополнить|deposit)/iu.test(
       normalized,
     )
   ) {
@@ -3420,6 +3453,18 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
 }
 
 export function buildVictimIntentKeyboard(lang: Lang, match: VictimIntentMatch): InlineKeyboard {
+  if (match.scenario === "investigator_bail") {
+    const cyrl = lang === "uz" && match.bailCyrillic;
+    return [
+      [{ text: bailCopy(lang, cyrl).paid, callback_data: BAIL_PAID }],
+      [
+        {
+          text: cyrl ? "Янги текширув" : bt("btn_check_another", lang),
+          callback_data: CB.checkAnother,
+        },
+      ],
+    ];
+  }
   if (match.kind === "report_question" || match.kind === "scammer_recontact") {
     return [
       [{ text: bt("btn_quick_report", lang), callback_data: CB.report }],
@@ -3570,6 +3615,7 @@ const VICTIM_SCENARIO_TEXT: Partial<Record<VictimScenario, Record<Lang, string>>
 };
 
 export function buildVictimIntentText(match: VictimIntentMatch, lang: Lang): string {
+  if (match.scenario === "investigator_bail") return bailCopy(lang, match.bailCyrillic).text;
   const scenarioText = match.scenario ? VICTIM_SCENARIO_TEXT[match.scenario]?.[lang] : undefined;
   if (scenarioText) return scenarioText;
 

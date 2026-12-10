@@ -1,5 +1,7 @@
 # API
 
+- Telegram callback `bail:paid` is valid only for the current bail prompt. It opens transfer recovery; it does not create a report or expose an HTTP endpoint.
+
 Telegram closed-pilot hardening (local): `job:back` edits a `job:only`/`job:fee` reply back to its bound vacancy prompt; `bank:nothing` retains `bankQuestion` so a mis-tapped user can choose another bank answer on the same prompt. No new public endpoint, schema change, or runtime external LLM call (`scripts/run-hybrid-model-benchmark.ts` is an offline-by-default developer CLI gated by `--live --confirm-synthetic-only`).
 
 Telegram BOT-07: `job:only`, `job:fee`, `job:paid` answer a vacancy question in its originating chat and message. Exact typed answers work while it is current. No new external API or automatic alerts.

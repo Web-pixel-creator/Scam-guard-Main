@@ -1,5 +1,7 @@
 # File Map
 
+- Telegram investigator/bail demand: `src/lib/telegram/investigator-bail.ts` owns matching and localized prevention copy; the behavioral CheckList exercises the paid-button transition.
+
 Synthetic hybrid benchmark (local, offline by default): `src/lib/telegram/__qa__/hybrid-benchmark-corpus.ts` (72 fictional RU/UZ-Lat/UZ-Cyr/EN dialogues, zero PII), `hybrid-benchmark-schema.ts` (strict fact-only JSON contract, fail-closed parser, privacy audit, 4-metric scorer), `hybrid-benchmark-baseline.test.ts` (Vitest deterministic gate), and `scripts/run-hybrid-model-benchmark.ts` (opt-in model comparison CLI).
 
 Telegram BOT-07 (local): `explicit-sos-request.ts` matches a whole SOS follow-up. `job-offer-dialogue.ts` contains local vacancy copy and parsing; `job-offer-question.server.ts` owns the prompt and answers.

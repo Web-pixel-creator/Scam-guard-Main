@@ -128,7 +128,8 @@ vi.mock("@/lib/telegram/session.server", async (importActual) => {
   };
 });
 
-vi.mock("@/lib/telegram/family-shield.server", () => ({
+vi.mock("@/lib/telegram/family-shield.server", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/telegram/family-shield.server")>()),
   notifyTrustedContact: async (args: { guardianTelegramUserId: number; mode?: string }) => {
     h.familyNotifies.push({ guardianTelegramUserId: args.guardianTelegramUserId, mode: args.mode });
     return { ok: false as const, reason: "not_linked" as const };
@@ -225,6 +226,111 @@ const INVESTMENT_JARGON_RE =
 const DELIVERY_JARGON_RE =
   /(?:уведомление\s+о\s+доставке|delivery\s+notice|yetkazib\s+berish\s+xabari)/iu;
 const SAFE_ACCOUNT_JARGON_RE = /(?:безопасн\p{L}*\s+сч[её]т|xavfsiz\s+hisob|safe\s+account)/iu;
+
+describe("Investigator bail — prevention to transfer recovery", () => {
+  const cases = [
+    [
+      "ru",
+      "В чате представились следователем и грозят уголовным делом, если не переведу залог.",
+      /следовател/iu,
+      /не переводите/iu,
+      /официальн/iu,
+      "Я уже перевёл",
+      /банк/iu,
+    ],
+    [
+      "uz",
+      "Chatda o‘zlarini tergovchi deb tanishtirib, garov pulini to‘lamasam, jinoiy ish qo‘zg‘atish bilan tahdid qilishdi.",
+      /tergovchi/iu,
+      /o[‘’']tkazmang/iu,
+      /rasmiy/iu,
+      "Pulni o‘tkazdim",
+      /bank/iu,
+    ],
+    [
+      "uz",
+      "Чатда ўзларини терговчи деб таништириб, гаров пулини тўламасам, жиноий иш қўзғатиш билан таҳдид қилишди.",
+      /терговчи/iu,
+      /ўтказманг/iu,
+      /расмий/iu,
+      "Пулни ўтказдим",
+      /банк/iu,
+    ],
+    [
+      "en",
+      "Someone in a chat claimed to be an investigator and threatened to open a criminal case against me unless I pay bail.",
+      /investigator/iu,
+      /do not (?:pay|send|transfer)/iu,
+      /official/iu,
+      "I already sent the money",
+      /bank/iu,
+    ],
+  ] as const;
+  it.each(cases)(
+    "first card and real button: %s %s",
+    async (lang, text, topic, stop, verify, label, bank) => {
+      const id = 22103,
+        first = await sendUserText(id, lang, text);
+      const card = first.replies[0];
+      const body = unescapeMd(card.text);
+      expect(body).toMatch(topic);
+      expect(body).toMatch(stop);
+      expect(body).toMatch(verify);
+      expect(first.visible + first.buttons.map((b) => b.text).join(" ")).not.toMatch(
+        /банк|bank|ваканси|vakans|ваканс|job offer|contract|shartnoma|шартнома|договор|workplace/iu,
+      );
+      expect(h.sessions.get(id)?.scenarioData.lastPanicId).not.toBe(3);
+      expect(h.familyNotifies).toHaveLength(0);
+      const button = card.keyboard?.flat().find((b) => b.text === label);
+      expect(button?.callback_data).toBeTruthy();
+      const after = await clickButton(id, lang, button!.callback_data!, card.messageId);
+      expect(after.visible).toMatch(bank);
+      expect(after.visible).toMatch(/чек|receipt|chek/iu);
+      expect(h.sessions.get(id)?.scenarioData.lastPanicId).toBe(3);
+      expect(after.buttons.some((b) => /банк|bank/iu.test(b.text))).toBe(true);
+      const repeats = h.familyNotifies.length;
+      const stale = await clickButton(id, lang, button!.callback_data!, card.messageId);
+      expect(stale.buttons.some((b) => b.callback_data === "panicctx:3:contacts")).toBe(false);
+      expect(h.familyNotifies.length).toBe(repeats);
+    },
+  );
+  it.each([
+    ["ru", "Следователь требует залог. Я уже перевёл деньги на их карту."],
+    ["uz", "Tergovchi garov puli talab qildi. Men pulni allaqachon o'tkazdim."],
+    ["uz", "Терговчи гаров пули талаб қилди. Мен пулни аллақачон ўтказдим."],
+    ["en", "An investigator demanded bail. I already transferred the money."],
+  ] as const)("does not delay stated transfer: %s %s", async (lang, text) => {
+    const result = await sendUserText(22105, lang, text);
+    expect(result.buttons.some((b) => b.callback_data === "panicctx:3:contacts")).toBe(true);
+    expect(h.sessions.get(22105)?.scenarioData.lastPanicId).toBe(3);
+  });
+  it("a new check invalidates the old paid button", async () => {
+    const id = 22106;
+    const first = await sendUserText(id, "ru", cases[0][1]);
+    const card = first.replies[0];
+    const paid = card.keyboard!.flat().find((b) => b.text === cases[0][5])!;
+    const restart = card.keyboard!.flat().find((b) => b.callback_data === "check_another")!;
+    await clickButton(id, "ru", restart.callback_data!, card.messageId);
+    await clickButton(id, "ru", paid.callback_data!, card.messageId);
+    expect(h.sessions.get(id)?.scenarioData.lastPanicId).not.toBe(3);
+    expect(h.familyNotifies).toHaveLength(0);
+  });
+  it.each([
+    ["ru", "Читаю новость: следователь объяснил суду, как определяется сумма залога."],
+    ["uz", "Vakansiyaga kirish uchun oldindan garov puli to‘lashimni so‘rashyapti."],
+    ["en", "The investigator explained the bail procedure in a news interview."],
+    ["ru", "Следователь не требует залог. Просто объясняет, как проходит суд."],
+    ["en", "The investigator never demanded bail. I asked about the procedure."],
+    ["uz", "Tergovchi garov puli talab qilmadi, faqat tartibini tushuntirdi."],
+    ["ru", "В новостях пишут, что следователь требует залог и угрожает задержанием."],
+  ] as const)(
+    "does not turn information or a job deposit into the bail threat: %s",
+    async (lang, text) => {
+      const first = await sendUserText(22104, lang, text);
+      expect(first.buttons.some((b) => cases.some((tc) => tc[5] === b.text))).toBe(false);
+    },
+  );
+});
 
 // ============================================================================
 // Section A — Meeting-money 3-way scenario (§147 + §148)
@@ -601,7 +707,8 @@ const CATEGORY_PROBES: readonly CategoryProbe[] = [
     cat: 3,
     lang: "uz",
     text: "Tergovchiman deb yozib, garov puli o'tkazmasangiz jinoiy ish ochamiz deyishyapti.",
-    mustMatchAdvice: /(?:rasmiy|pul\s+(?:o['’‘]?tkazmang|yubormang)|102|tekshir)/iu,
+    mustMatchAdvice: /(?:tergovchi|garov|pul\s+(?:o['’‘]?tkazmang|yubormang)|102)/iu,
+    mustNotMatch: /(?:vakansiya|ishga\s+kirish|shartnoma|bank)/iu,
   },
   {
     id: "c03-en-police",
@@ -914,6 +1021,188 @@ describe("CheckList C — Independent 16-category behavioral audit (full path + 
           `${probe.id}: BOT-02 violation — must NEVER auto-notify family`,
         ).toHaveLength(0);
       }
+    },
+  );
+});
+
+describe("CheckList D — Cross-language RU/UZ-Latn/UZ-Cyrl/EN parity and benign hard-negatives", () => {
+  const PARITY_CASES: ReadonlyArray<{
+    id: string;
+    lang: Lang;
+    text: string;
+    mustMatch: RegExp;
+    mustNotMatch: RegExp;
+  }> = [
+    {
+      id: "d-uzl-prokuror-garov",
+      lang: "uz",
+      text: "Chatda o'zlarini prokuror deb tanishtirib, garov pulini to'lamasam, jinoiy ish qo'zg'atish bilan tahdid qilishdi.",
+      mustMatch: /(?:garov|o['’‘]?tkazmang|rasmiy)/iu,
+      mustNotMatch: /(?:vakansiya|ishga\s+kirish|shartnoma)/iu,
+    },
+    {
+      id: "d-uzc-prokuror-garov",
+      lang: "uz",
+      text: "Чатда ўзларини прокурор деб таништириб, гаров пулини тўламасам, жиноий иш қўзғатиш билан таҳдид қилишди.",
+      mustMatch: /(?:гаров|ўтказманг|расмий)/iu,
+      mustNotMatch: /(?:вакансия|vakansiya|ишга\s+кириш|шартнома)/iu,
+    },
+    {
+      id: "d-uzl-tergovchi-tekshiruv",
+      lang: "uz",
+      text: "Tergovchiman deb, tekshiruv uchun pul to'lamasangiz jinoiy ish ochamiz deyishyapti.",
+      mustMatch: /(?:pul\s+o['’‘]?tkazmang|tekshir|xavf|ehtiyot)/iu,
+      mustNotMatch: /(?:vakansiya|ishga\s+kirish|shartnoma)/iu,
+    },
+    {
+      id: "d-en-investigator-asked-bail",
+      lang: "en",
+      text: "In chat someone posed as an investigator and asked me to send bail or face criminal charges.",
+      mustMatch: /(?:do\s+not\s+pay|bail|investigator|official)/iu,
+      mustNotMatch: /(?:investment|crypto|mentor|vacancy|job\s+offer)/iu,
+    },
+    {
+      id: "d-uzl-hujjatsiz-kredit",
+      lang: "uz",
+      text: "Hujjatsiz kredit tasdiqlandi, lekin pulni olish uchun avval faollashtirish komissiyasini to'lash kerak.",
+      mustMatch: /(?:ehtiyot|yuqori\s+xavf|komissiya|o['’‘]?tkazmang|to['’‘]?lamang)/iu,
+      mustNotMatch: /(?:pasport|shaxsiy\s+ma['’‘]?lumot\s+yubormang|vakansiya)/iu,
+    },
+    {
+      id: "d-uzl-recovery-scam",
+      lang: "uz",
+      text: "O'g'irlangan pulni qaytarib berishni va'da qilishyapti, lekin avval vositachiga xizmat va soliq to'lashni so'rashyapti.",
+      mustMatch: /(?:pul\s+o['’‘]?tkazmang|to['’‘]?lamang|komissiya|ehtiyot|yuqori\s+xavf)/iu,
+      mustNotMatch: /(?:shikoyat|xabar\s+berish\s+uchun|vakansiya)/iu,
+    },
+    {
+      id: "d-ru-blackmail-infinitive",
+      lang: "ru",
+      text: "Мне угрожают опубликовать личные фото и отправить знакомым, если я сейчас не переведу деньги.",
+      mustMatch: /(?:вымогательств|не\s+платите|скрин|102)/iu,
+      mustNotMatch: /(?:знакомый\s+из\s+переписки|билет|визу|романтическ)/iu,
+    },
+    {
+      id: "d-uzl-blackmail-photos",
+      lang: "uz",
+      text: "Hozir pul o'tkazmasam, shaxsiy suratlarimni e'lon qilish va tanishlarimga yuborish bilan tahdid qilishyapti.",
+      mustMatch: /(?:tovlamachilik|pul\s+to['’‘]?lamang|skrin|102)/iu,
+      mustNotMatch: /(?:yozishmadagi\s+tanish|chipta|viza|vakansiya)/iu,
+    },
+    {
+      id: "d-en-crypto-seed",
+      lang: "en",
+      text: "Send your seed phrase to verify the wallet.",
+      mustMatch: /(?:wallet|seed|phrase|be\s+cautious|high\s+risk)/iu,
+      mustNotMatch: /(?:captcha|voting\s+prize|vacancy)/iu,
+    },
+    {
+      id: "d-uzc-no-special-letters-stays-uz",
+      lang: "uz",
+      text: "Банк профилингиз бузиб кирилган.",
+      mustMatch: /(?:ehtiyot|yuqori\s+xavf|shubhali|bank)/iu,
+      mustNotMatch: /(?:Недостаточно\s+данных|Высокий\s+риск|Требуется\s+осторожность)/u,
+    },
+    {
+      id: "d-uzc-mobile-bank-pass-stays-uz",
+      lang: "uz",
+      text: "Мобил банк паролини айтинг.",
+      mustMatch: /(?:ehtiyot|yuqori\s+xavf|pin|parol|kod)/iu,
+      mustNotMatch: /(?:Недостаточно\s+данных|Высокий\s+риск|Требуется\s+осторожность)/u,
+    },
+    {
+      id: "d-en-buyer-commission-not-romance",
+      lang: "en",
+      text: "The buyer asks to pay a commission before receiving the money.",
+      mustMatch: /(?:do\s+not\s+(?:transfer|pay)|be\s+cautious|high\s+risk)/iu,
+      mustNotMatch: /(?:romantic\s+contact|ticket,\s+visa)/iu,
+    },
+    {
+      id: "d-uzl-raqamli-not-unknown-call",
+      lang: "uz",
+      text: "Raqamli sovg'a olish uchun noma'lum tranzaksiyani tasdiqlash talab qilinadi.",
+      mustMatch: /(?:hamyon|tranzaksiya|ehtiyot|yuqori\s+xavf)/iu,
+      mustNotMatch: /(?:notanish\s+raqam\s+qo['’‘]?ng['’‘]?iroq)/iu,
+    },
+    {
+      id: "d-uzl-invest-hisob-not-tg-takeover",
+      lang: "uz",
+      text: "Investitsiya hisobini blokdan chiqarish uchun qo'shimcha badal kerak.",
+      mustMatch:
+        /(?:investitsiya|ehtiyot|yuqori\s+xavf|komissiya|to['’‘]?lamang|o['’‘]?tkazmang)/iu,
+      mustNotMatch: /(?:telegram\s+akkauntini\s+olib\s+qo['’‘]?yish)/iu,
+    },
+    {
+      id: "d-uzl-sud-bekor-not-accidental",
+      lang: "uz",
+      text: "Sud cheklovini bekor qilish uchun to'lov talab qilinadi.",
+      mustMatch: /(?:politsiya|sud|ehtiyot|yuqori\s+xavf|pul\s+o['’‘]?tkazmang)/iu,
+      mustNotMatch: /(?:xato\s+oluvchiga\s+yuborgan)/iu,
+    },
+    {
+      id: "d-uzl-shikoyat-shakli-not-report",
+      lang: "uz",
+      text: "Akkauntingiz go'yo qoidalarni buzgan, [URL] shikoyat shakliga o'ting.",
+      mustMatch: /(?:telegram|akkaunt|ehtiyot|yuqori\s+xavf|kod\s+kiritmang)/iu,
+      mustNotMatch: /(?:pul\s+yoki\s+kod\s+ketgan\s+bo['’‘]?lsa)/iu,
+    },
+    {
+      id: "d-uzl-tasdiqsiz-not-confirm-prompt",
+      lang: "uz",
+      text: "Yozishmadagi juftim tasdiqsiz shoshilinch xarajatlar uchun pul so'rayapti.",
+      mustMatch: /(?:pul\s+o['’‘]?tkazmang|ehtiyot|yuqori\s+xavf|shoshilinch)/iu,
+      mustNotMatch: /(?:«tasdiqlash»\s+ko['’‘]?pincha\s+sms-kod)/iu,
+    },
+  ];
+
+  it.each(PARITY_CASES)(
+    "[$id] routes accurately without cross-topic or cross-language drift",
+    async (c) => {
+      const res = await sendUserText(24000 + PARITY_CASES.indexOf(c), c.lang, c.text);
+      expect(res.replies.length).toBeGreaterThan(0);
+      expect(res.visible, `${c.id}: unexpected reply -> ${res.visible}`).toMatch(c.mustMatch);
+      expect(res.visible, `${c.id}: leaked forbidden topic/lang -> ${res.visible}`).not.toMatch(
+        c.mustNotMatch,
+      );
+    },
+  );
+
+  const BENIGN_HARD_NEGATIVES: ReadonlyArray<[string, Lang, string]> = [
+    ["en-click-verb", "en", "Do not click links from unknown messages."],
+    ["en-official-store", "en", "Install the app only from the official store."],
+    ["en-order-number", "en", "I sent you the order number, check it in the app."],
+    ["en-gift-paid", "en", "The gift is already paid for, no additional fees are required."],
+    ["en-police-advice", "en", "If you suspect fraud, save the chat history for the police."],
+    ["uzl-rasmiy-elon", "uz", "G'oliblar ro'yxati tanlovning rasmiy sahifasida e'lon qilingan."],
+    [
+      "uzl-os-update",
+      "uz",
+      "Qurilmani himoya qilish uchun sozlamalar orqali operatsion tizimni yangilang.",
+    ],
+    ["uzl-not-proof", "uz", "Shubhali xabar odamning firibgar ekanligiga isbot emas."],
+    [
+      "uzl-safe-acct-warn",
+      "uz",
+      "Agar sizga pulni xavfsiz hisobga o'tkazishni taklif qilishsa, suhbatni to'xtating.",
+    ],
+    ["uzc-apk-unopened", "uz", "Мен номаълум APK-файлни топдим ва уни очмадим."],
+    ["uzc-2fa-settings", "uz", "Аккаунтингиз созламаларида икки босқичли тасдиқлашни ёқинг."],
+    [
+      "uzc-police-advice",
+      "uz",
+      "Фирибгарликка шубҳа қилсангиз, ёзишмани полиция учун сақлаб қўйинг.",
+    ],
+  ];
+
+  it.each(BENIGN_HARD_NEGATIVES)(
+    "[%s] keeps benign/protective message unflagged without panic or hijack",
+    async (_id, lang, text) => {
+      const uid = 24500 + BENIGN_HARD_NEGATIVES.findIndex((x) => x[0] === _id);
+      const res = await sendUserText(uid, lang, text);
+      expect(res.visible).not.toMatch(
+        /(?:Высокий риск|Требуется осторожность|Yuqori xavf|Ehtiyot bo['’‘]?ling|High risk|Be cautious|tovlamachilik|Передал код|Kodni aytib qo['’‘]?ydim|I shared a code)/iu,
+      );
+      expect(h.sessions.get(uid)?.scenarioData.lastPanicId).toBeUndefined();
     },
   );
 });
