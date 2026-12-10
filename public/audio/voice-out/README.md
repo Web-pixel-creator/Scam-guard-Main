@@ -1,25 +1,13 @@
 # Voice-out prerecorded audio
 
-Static SOS voice tips live here. The Telegram bot checks this directory before
-calling Gemini/OpenAI TTS for main panic voice callbacks.
+Static SOS and high-risk Guardian voice tips live here (75 OGG/Opus assets total).
+The Telegram bot checks this directory (and `dist/client/audio/voice-out` in built
+Docker images) before calling Gemini/OpenAI TTS.
 
 File naming:
 
-- preferred: `panic-{id}-{lang}.ogg`
-- generated Gemini fallback: `panic-{id}-{lang}.wav`
-- `id`: `1` through `15`
-- `lang`: `ru`, `uz`, or `en`
-
-Example:
-
-- `panic-4-ru.ogg`
-- `panic-4-ru.wav`
-
-Generation:
-
-```bash
-railway run npm run tts:generate-assets -- --force
-```
+- SOS («Слушать совет», 45 files): `panic-{1..15}-{ru,uz,en}.ogg`
+- High-risk («Коротко голосом», 30 files): `guardian-{threat,apk,card,code-call,code-message,penalty,transfer-call,transfer-message,payment,general}-{ru,uz,en}.ogg`
 
 Validation:
 
@@ -29,10 +17,8 @@ npm run tts:validate-assets
 
 Operational notes:
 
-- Committed `.ogg` files are the production-preferred Telegram Voice-out assets.
-  The `.wav` files are retained as source/fallback assets for environments that
-  regenerate or inspect Gemini audio.
-- Keep files short and under 1.5 MB.
+- Committed `.ogg` (Opus 48 kHz mono) files are the production Telegram Voice-out assets.
+- Keep files 1–30 seconds and under 1.5 MB.
 - Do not include user evidence, phone numbers, codes, card data, links, or
   passwords.
 - The directory can be overridden with `VOICE_OUT_PRERECORDED_DIR`.

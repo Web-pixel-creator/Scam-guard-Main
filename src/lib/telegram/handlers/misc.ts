@@ -156,6 +156,7 @@ import {
   buildPanicVoiceOutText,
   parseVoiceOutCallback,
   parseVoiceOutPanicCallback,
+  resolveGuardianVoiceOutKey,
   sendVoiceOutResponse,
   VOICE_OUT_CB,
 } from "@/lib/telegram/voice-out.server";
@@ -916,6 +917,7 @@ export async function handleCallback(
         ctx.messageId === undefined
           ? null
           : resolveReplyCheckContext(ctx.session.scenarioData, ctx.messageId);
+      const guardianKey = resolveGuardianVoiceOutKey(guardian ?? undefined);
       const delivery = await sendVoiceOutResponse({
         chatId: ctx.chatId,
         userId: ctx.userId,
@@ -923,6 +925,7 @@ export async function handleCallback(
         text: buildGuardianVoiceOutText(guardian ?? undefined, lang),
         keyboard: guardian ? buildGuardianAngelKeyboard(lang, guardian) : undefined,
         callbackQueryId,
+        prerecorded: guardianKey ? { kind: "guardian", guardianKey } : undefined,
       });
       await rememberDeliveredGuardianResult(ctx, delivery.messageId, snapshot, guardian);
       return;
