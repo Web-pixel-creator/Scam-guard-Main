@@ -181,7 +181,7 @@ describe.each(["ru", "uz", "en"] as const)("User-facing screens in %s", (lang) =
       buildFamilyPinnedCardKeyboard(lang),
       buildFamilyInviteKeyboard("https://t.me/example_qa_bot?start=example", lang),
       buildTrustedConsentKeyboard(lang, "test-family"),
-      buildTrustedAlertKeyboard(lang, "test-family"),
+      buildTrustedAlertKeyboard(lang, "test-family", "00000000-0000-4000-8000-000000000001"),
     ])
       controls(rows);
   });

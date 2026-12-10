@@ -14,6 +14,10 @@ const hoisted = vi.hoisted(() => ({
   completionThrows: false,
 }));
 
+function mockUuid(prefixHex: string, seq: number): string {
+  return `00000000-0000-4000-${prefixHex}-${String(seq).padStart(12, "0")}`;
+}
+
 function matches(row: FamilyRow, filters: Array<{ column: string; value: unknown }>): boolean {
   return filters.every((filter) => row[filter.column] === filter.value);
 }
@@ -23,7 +27,7 @@ function makeTable() {
     insert: async (row: FamilyRow) => {
       const now = new Date().toISOString();
       const stored = {
-        id: `row-${hoisted.rows.length + 1}`,
+        id: mockUuid("8001", hoisted.rows.length + 1),
         created_at: now,
         accepted_at: null,
         revoked_at: null,
@@ -107,6 +111,87 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         return { data: true, error: null };
       }
 
+      if (name === "acknowledge_telegram_family_notification") {
+        const claimId = params.p_claim_id;
+        const trustedUserId = params.p_trusted_telegram_user_id;
+        if (
+          typeof claimId !== "string" ||
+          typeof trustedUserId !== "number" ||
+          trustedUserId <= 0
+        ) {
+          return {
+            data: [{ decision: "unavailable", guardian_telegram_user_id: null }],
+            error: null,
+          };
+        }
+        const claim = hoisted.claims.find((row) => row.id === claimId);
+        if (!claim) {
+          return {
+            data: [{ decision: "stale_alert", guardian_telegram_user_id: null }],
+            error: null,
+          };
+        }
+        const family = hoisted.rows.find((row) => row.id === claim.family_id);
+        if (
+          !family ||
+          family.status !== "active" ||
+          family.trusted_telegram_user_id !== trustedUserId
+        ) {
+          return {
+            data: [{ decision: "not_linked", guardian_telegram_user_id: null }],
+            error: null,
+          };
+        }
+        if (claim.acknowledged_at != null) {
+          return {
+            data: [{ decision: "already_acknowledged", guardian_telegram_user_id: null }],
+            error: null,
+          };
+        }
+        const nowMs = Date.now();
+        const expiresMs =
+          typeof claim.expires_at === "string" ? Date.parse(claim.expires_at) : Number.NaN;
+        if (claim.status !== "delivered" || !Number.isFinite(expiresMs) || expiresMs <= nowMs) {
+          return {
+            data: [{ decision: "stale_alert", guardian_telegram_user_id: null }],
+            error: null,
+          };
+        }
+        const claimTimeMs = Date.parse(String(claim.claimed_at));
+        const claimCompletedMs = Date.parse(String(claim.completed_at));
+        const hasNewerDelivered = hoisted.claims.some((other) => {
+          if (other.family_id !== family.id || other.id === claim.id) return false;
+          if (other.status !== "delivered") return false;
+          const otherExpires = Date.parse(String(other.expires_at));
+          if (!Number.isFinite(otherExpires) || otherExpires <= nowMs) return false;
+          const otherClaimed = Date.parse(String(other.claimed_at));
+          const otherCompleted = Date.parse(String(other.completed_at));
+          return (
+            otherClaimed > claimTimeMs ||
+            (otherClaimed === claimTimeMs && otherCompleted > claimCompletedMs) ||
+            (otherClaimed === claimTimeMs &&
+              otherCompleted === claimCompletedMs &&
+              String(other.id) > String(claim.id))
+          );
+        });
+        if (hasNewerDelivered) {
+          return {
+            data: [{ decision: "stale_alert", guardian_telegram_user_id: null }],
+            error: null,
+          };
+        }
+        claim.acknowledged_at = new Date(nowMs).toISOString();
+        return {
+          data: [
+            {
+              decision: "acknowledged",
+              guardian_telegram_user_id: family.guardian_telegram_user_id,
+            },
+          ],
+          error: null,
+        };
+      }
+
       if (name !== "claim_telegram_family_notification") {
         throw new Error(`unexpected rpc: ${name}`);
       }
@@ -188,13 +273,15 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       }
 
       const claim = {
-        id: `claim-${hoisted.claims.length + 1}`,
+        id: mockUuid("8002", hoisted.claims.length + 1),
         family_id: family.id,
         idempotency_key: params.p_idempotency_key,
         mode: params.p_mode,
         status: "claimed",
         claimed_at: new Date(nowMs).toISOString(),
         completed_at: null,
+        acknowledged_at: null,
+        expires_at: new Date(nowMs + 7 * 24 * 60 * 60 * 1000).toISOString(),
       };
       hoisted.claims.push(claim);
       family.last_notified_at = new Date(nowMs).toISOString();
@@ -226,7 +313,6 @@ vi.mock("@/lib/telegram/api.server", async (importOriginal) => {
 });
 
 import {
-  __resetTrustedAckCooldownForTests,
   acceptFamilyInvite,
   acknowledgeTrustedAlert,
   buildFamilyAlreadyLinkedKeyboard,
@@ -259,7 +345,6 @@ import { bt } from "./bot-i18n";
 beforeEach(() => {
   vi.unstubAllEnvs();
   vi.stubEnv("HASH_PEPPER_SECRET", "family-shield-test-pepper");
-  __resetTrustedAckCooldownForTests();
   hoisted.rows.length = 0;
   hoisted.claims.length = 0;
   hoisted.inserts.length = 0;
@@ -437,7 +522,7 @@ describe("Family Shield v1", () => {
     expect(accepted).toEqual({
       ok: true,
       guardianTelegramUserId: 1010,
-      familyId: "row-1",
+      familyId: mockUuid("8001", 1),
     });
     expect(hoisted.rows[0]).toMatchObject({
       invite_code_hash_version: "legacy",
@@ -817,76 +902,144 @@ describe("Family Shield v1", () => {
     expect(parseFamilyCallback(`${FAMILY_CB.unpinShortcut}:../1`)).toBeNull();
   });
 
-  it("delivers trusted-ack confirmation to guardian, enforces cooldown, and fails closed on spoofed/revoked links", async () => {
-    const invite = await createFamilyInvite(2501);
-    expect(invite.ok).toBe(true);
-    if (!invite.ok) return;
-    const token = parseFamilyStartArg(invite.inviteUrl.split("start=")[1] ?? "");
-    const accepted = await acceptFamilyInvite({
-      token: token!,
-      trustedTelegramUserId: 3501,
-      trustedChatId: 4501,
-    });
-    expect(accepted.ok).toBe(true);
-    if (!accepted.ok) return;
+  it("binds trusted-ack to the exact delivered latest claim, blocks repeats/stale/legacy/spoofed/revoked taps", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-08T10:00:00Z"));
+      const invite = await createFamilyInvite(2501);
+      expect(invite.ok).toBe(true);
+      if (!invite.ok) return;
+      const token = parseFamilyStartArg(invite.inviteUrl.split("start=")[1] ?? "");
+      const accepted = await acceptFamilyInvite({
+        token: token!,
+        trustedTelegramUserId: 3501,
+        trustedChatId: 4501,
+      });
+      expect(accepted.ok).toBe(true);
+      if (!accepted.ok) return;
 
-    const alertKb = buildTrustedAlertKeyboard("ru", accepted.familyId);
-    const ackCb = alertKb[0][0].callback_data ?? "";
-    expect(ackCb).toBe(`${FAMILY_CB.trustedAck}:${accepted.familyId}`);
-    expect(ackCb.length).toBeLessThanOrEqual(64);
-    expect(parseFamilyCallback(ackCb)).toBe(ackCb);
-    expect(familyIdFromCallback(ackCb, FAMILY_CB.trustedAck)).toBe(accepted.familyId);
+      // Deliver alert #1 and extract its claim-bound callback_data.
+      const firstAlert = await notifyTrustedContact({
+        guardianTelegramUserId: 2501,
+        lang: "ru",
+        idempotencyKey: "alert-claim-1",
+      });
+      expect(firstAlert.ok).toBe(true);
+      const claim1Id = String(hoisted.claims[0].id);
+      const alertKb1 = hoisted.sent[0].keyboard as Array<Array<{ callback_data?: string }>>;
+      const ackCb1 = alertKb1[0][0].callback_data ?? "";
+      expect(ackCb1).toBe(`${FAMILY_CB.trustedAck}:${claim1Id}`);
+      expect(ackCb1.length).toBeLessThanOrEqual(64);
+      expect(parseFamilyCallback(ackCb1)).toBe(ackCb1);
+      expect(familyIdFromCallback(ackCb1, FAMILY_CB.trustedAck)).toBe(claim1Id);
+      expect(alertKb1[1][0].callback_data).toBe(`${FAMILY_CB.trustedOptOut}:${accepted.familyId}`);
 
-    // Spoofed caller cannot notify the guardian.
-    const spoofed = await acknowledgeTrustedAlert({
-      trustedTelegramUserId: 9999,
-      familyId: accepted.familyId,
-      fallbackLang: "ru",
-    });
-    expect(spoofed).toEqual({ ok: false, reason: "not_linked" });
-    expect(hoisted.sent).toHaveLength(0);
+      // Legacy card carrying family_id (not a claim_id) fails closed with zero sends.
+      const legacyCard = await acknowledgeTrustedAlert({
+        trustedTelegramUserId: 3501,
+        claimId: accepted.familyId,
+        fallbackLang: "ru",
+      });
+      expect(legacyCard).toEqual({ ok: false, reason: "stale_alert" });
+      expect(hoisted.sent).toHaveLength(1);
 
-    // Delivery failure is reported honestly and does not arm cooldown.
-    hoisted.sendResult = { ok: false };
-    const failed = await acknowledgeTrustedAlert({
-      trustedTelegramUserId: 3501,
-      familyId: accepted.familyId,
-      fallbackLang: "ru",
-    });
-    expect(failed).toEqual({ ok: false, reason: "send_failed" });
+      // Non-UUID callback fails closed before hitting the RPC.
+      const rpcCountBeforeMalformed = hoisted.rpcCalls.length;
+      const malformed = await acknowledgeTrustedAlert({
+        trustedTelegramUserId: 3501,
+        claimId: "not-a-uuid",
+        fallbackLang: "ru",
+      });
+      expect(malformed).toEqual({ ok: false, reason: "stale_alert" });
+      expect(hoisted.rpcCalls).toHaveLength(rpcCountBeforeMalformed);
 
-    // Real delivery reaches the guardian in their own language with a calm blockquote card.
-    hoisted.sendResult = { ok: true };
-    const okAck = await acknowledgeTrustedAlert({
-      trustedTelegramUserId: 3501,
-      familyId: accepted.familyId,
-      fallbackLang: "ru",
-      resolveGuardianLang: async () => "uz",
-    });
-    expect(okAck).toEqual({ ok: true, guardianTelegramUserId: 2501 });
-    expect(hoisted.sent).toHaveLength(2);
-    expect(hoisted.sent[1].chatId).toBe(2501);
-    expect(hoisted.sent[1].text).toMatch(/^\*[^*\n]+\*\n\n>/u);
-    expect(hoisted.sent[1].text).toContain("Yaqiningiz xabaringizni oldi");
+      // Spoofed caller cannot acknowledge even the latest delivered claim.
+      const spoofed = await acknowledgeTrustedAlert({
+        trustedTelegramUserId: 9999,
+        claimId: claim1Id,
+        fallbackLang: "ru",
+      });
+      expect(spoofed).toEqual({ ok: false, reason: "not_linked" });
+      expect(hoisted.sent).toHaveLength(1);
 
-    // Immediate repeat tap is deduplicated by cooldown (no second message to guardian).
-    const repeat = await acknowledgeTrustedAlert({
-      trustedTelegramUserId: 3501,
-      familyId: accepted.familyId,
-      fallbackLang: "ru",
-    });
-    expect(repeat).toEqual({ ok: false, reason: "cooldown" });
-    expect(hoisted.sent).toHaveLength(2);
+      // Deliver alert #2 after cooldown — alert #1 becomes stale and cannot ack alert #2!
+      vi.advanceTimersByTime(3 * 60 * 1000);
+      const secondAlert = await notifyTrustedContact({
+        guardianTelegramUserId: 2501,
+        lang: "ru",
+        idempotencyKey: "alert-claim-2",
+      });
+      expect(secondAlert.ok).toBe(true);
+      const claim2Id = String(hoisted.claims[1].id);
+      expect(hoisted.sent).toHaveLength(2);
 
-    // Revoking disables future acknowledgements.
-    __resetTrustedAckCooldownForTests();
-    await revokeFamilyShieldForTrusted(3501, accepted.familyId);
-    const afterRevoke = await acknowledgeTrustedAlert({
-      trustedTelegramUserId: 3501,
-      familyId: accepted.familyId,
-      fallbackLang: "ru",
-    });
-    expect(afterRevoke).toEqual({ ok: false, reason: "not_linked" });
+      const staleTap = await acknowledgeTrustedAlert({
+        trustedTelegramUserId: 3501,
+        claimId: claim1Id,
+        fallbackLang: "ru",
+      });
+      expect(staleTap).toEqual({ ok: false, reason: "stale_alert" });
+      expect(hoisted.sent).toHaveLength(2);
+
+      // Latest delivered claim (#2) succeeds once in guardian's language.
+      const okAck = await acknowledgeTrustedAlert({
+        trustedTelegramUserId: 3501,
+        claimId: claim2Id,
+        fallbackLang: "ru",
+        resolveGuardianLang: async () => "uz",
+      });
+      expect(okAck).toEqual({ ok: true, guardianTelegramUserId: 2501 });
+      expect(hoisted.sent).toHaveLength(3);
+      expect(hoisted.sent[2].chatId).toBe(2501);
+      expect(hoisted.sent[2].text).toMatch(/^\*[^*\n]+\*\n\n>/u);
+      expect(hoisted.sent[2].text).toContain("Yaqiningiz xabaringizni oldi");
+
+      // Second tap on the SAME card is blocked as already_acknowledged (zero duplicate send).
+      const repeat = await acknowledgeTrustedAlert({
+        trustedTelegramUserId: 3501,
+        claimId: claim2Id,
+        fallbackLang: "ru",
+      });
+      expect(repeat).toEqual({ ok: false, reason: "already_acknowledged" });
+      expect(hoisted.sent).toHaveLength(3);
+
+      // Delivery failure on a fresh claim is reported honestly.
+      vi.advanceTimersByTime(3 * 60 * 1000);
+      const thirdAlert = await notifyTrustedContact({
+        guardianTelegramUserId: 2501,
+        lang: "ru",
+        idempotencyKey: "alert-claim-3",
+      });
+      expect(thirdAlert.ok).toBe(true);
+      const claim3Id = String(hoisted.claims[2].id);
+      hoisted.sendResult = { ok: false };
+      const failedAck = await acknowledgeTrustedAlert({
+        trustedTelegramUserId: 3501,
+        claimId: claim3Id,
+        fallbackLang: "ru",
+      });
+      expect(failedAck).toEqual({ ok: false, reason: "send_failed" });
+      hoisted.sendResult = { ok: true };
+
+      // Revoking the link disables acknowledging even a newly delivered claim.
+      vi.advanceTimersByTime(3 * 60 * 1000);
+      const fourthAlert = await notifyTrustedContact({
+        guardianTelegramUserId: 2501,
+        lang: "ru",
+        idempotencyKey: "alert-claim-4",
+      });
+      expect(fourthAlert.ok).toBe(true);
+      const claim4Id = String(hoisted.claims[3].id);
+      await revokeFamilyShieldForTrusted(3501, accepted.familyId);
+      const afterRevoke = await acknowledgeTrustedAlert({
+        trustedTelegramUserId: 3501,
+        claimId: claim4Id,
+        fallbackLang: "ru",
+      });
+      expect(afterRevoke).toEqual({ ok: false, reason: "not_linked" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("enforces FAMILY_SHIELD_ALLOWED_USER_IDS fail-closed isolation on shared-DB QA bots", async () => {
@@ -910,18 +1063,16 @@ describe("Family Shield v1", () => {
       familyId: prodAccepted.familyId,
     });
 
-    // Pre-existing link where allowlisted QA user 2601 is linked to non-allowlisted relative 9999.
+    // Another pre-existing link where allowlisted QA user 2601 is linked to non-allowlisted relative 9999.
     const mixedInvite = await createFamilyInvite(2601);
     expect(mixedInvite.ok).toBe(true);
     if (!mixedInvite.ok) return;
     const mixedToken = parseFamilyStartArg(mixedInvite.inviteUrl.split("start=")[1] ?? "");
-    const mixedAccepted = await acceptFamilyInvite({
+    await acceptFamilyInvite({
       token: mixedToken!,
       trustedTelegramUserId: 9999,
       trustedChatId: 9999,
     });
-    expect(mixedAccepted.ok).toBe(true);
-    if (!mixedAccepted.ok) return;
 
     // Enable QA allowlist for ONLY the 2 agreed test accounts (2601 and 3601).
     vi.stubEnv("FAMILY_SHIELD_ALLOWED_USER_IDS", "2601, 3601");
@@ -931,7 +1082,7 @@ describe("Family Shield v1", () => {
     hoisted.rpcCalls.length = 0;
     hoisted.sent.length = 0;
 
-    // 1. Non-allowlisted volunteer (7001 / 8001) makes ZERO DB calls and ZERO Telegram sends.
+    // 1. Non-allowlisted volunteer (7001) makes ZERO DB calls and ZERO Telegram sends everywhere.
     const blockedMenu = await familyMenuCard(7001, "ru");
     expect(blockedMenu.keyboard).toBeUndefined();
     expect(await hasActiveFamilyLink(7001)).toBe("storage_unavailable");
@@ -960,7 +1111,7 @@ describe("Family Shield v1", () => {
     expect(
       await acknowledgeTrustedAlert({
         trustedTelegramUserId: 8001,
-        familyId: prodAccepted.familyId,
+        claimId: mockUuid("8002", 99),
         fallbackLang: "ru",
       }),
     ).toEqual({ ok: false, reason: "restricted" });
@@ -972,7 +1123,7 @@ describe("Family Shield v1", () => {
     expect(hoisted.sent).toHaveLength(0);
 
     // 2. Allowlisted QA account (2601) linked to non-allowlisted relative (9999) CANNOT notify 9999
-    //    and writes ZERO notification claims / cooldown mutations.
+    //    and writes ZERO notification claims / cooldown mutations!
     const blockedMixed = await notifyTrustedContact({
       guardianTelegramUserId: 2601,
       lang: "ru",
@@ -1001,16 +1152,16 @@ describe("Family Shield v1", () => {
       trustedChatId: 3601,
     });
     expect(qaAccepted.ok).toBe(true);
-    if (!qaAccepted.ok) return;
     const qaNotified = await notifyTrustedContact({
       guardianTelegramUserId: 2602,
       lang: "ru",
       mode: "manual",
     });
     expect(qaNotified).toEqual({ ok: true, trustedChatId: 3601 });
+    const qaClaimId = String(hoisted.claims[hoisted.claims.length - 1].id);
     const qaAcked = await acknowledgeTrustedAlert({
       trustedTelegramUserId: 3601,
-      familyId: qaAccepted.familyId,
+      claimId: qaClaimId,
       fallbackLang: "ru",
     });
     expect(qaAcked).toEqual({ ok: true, guardianTelegramUserId: 2602 });

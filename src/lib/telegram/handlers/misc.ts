@@ -619,9 +619,9 @@ async function handleFamilyCallback(data: string, ctx: HandlerCtx): Promise<bool
     return true;
   }
 
-  const trustedAckFamilyId = familyIdFromCallback(action, FAMILY_CB.trustedAck);
-  if (action === FAMILY_CB.trustedAck || trustedAckFamilyId) {
-    if (!trustedAckFamilyId) {
+  const trustedAckClaimId = familyIdFromCallback(action, FAMILY_CB.trustedAck);
+  if (action === FAMILY_CB.trustedAck || trustedAckClaimId) {
+    if (!trustedAckClaimId) {
       await sendMessage({
         chatId: ctx.chatId,
         text: formatFamilyStatusCard(lang, "family_trusted_ack_legacy"),
@@ -630,7 +630,7 @@ async function handleFamilyCallback(data: string, ctx: HandlerCtx): Promise<bool
     }
     const acked = await acknowledgeTrustedAlert({
       trustedTelegramUserId: ctx.userId,
-      familyId: trustedAckFamilyId,
+      claimId: trustedAckClaimId,
       fallbackLang: lang,
       resolveGuardianLang: async (guardianUserId) => (await loadSession(guardianUserId)).lang,
     });
@@ -639,8 +639,10 @@ async function handleFamilyCallback(data: string, ctx: HandlerCtx): Promise<bool
         chatId: ctx.chatId,
         text: formatFamilyStatusCard(lang, "family_trusted_ack_ok"),
       });
-    } else if (acked.reason === "cooldown") {
+    } else if (acked.reason === "already_acknowledged") {
       await sendI18n(ctx.chatId, "family_trusted_ack_cooldown", lang);
+    } else if (acked.reason === "stale_alert") {
+      await sendI18n(ctx.chatId, "family_trusted_ack_stale", lang);
     } else if (acked.reason === "not_linked") {
       await sendI18n(ctx.chatId, "family_trusted_opt_out_empty", lang);
     } else if (acked.reason === "restricted") {

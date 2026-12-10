@@ -1136,6 +1136,11 @@ export const bot_dict: BotDict = {
     uz: "Yaqiningizga aloqada ekaningiz allaqachon yetkazilgan. Unga saqlangan raqam orqali qo'ng'iroq qiling.",
     en: "We already let your trusted person know you are on it. Call them on a saved number.",
   },
+  family_trusted_ack_stale: {
+    ru: "Этот сигнал уже неактуален. Если хотите проверить, как дела у близкого, позвоните ему по сохранённому номеру.",
+    uz: "Bu signal endi dolzarb emas. Yaqiningizning holidan xabar olmoqchi bo'lsangiz, unga saqlangan raqam orqali qo'ng'iroq qiling.",
+    en: "This alert is no longer active. If you want to check in on your trusted person, call them on a saved number.",
+  },
   family_trusted_ack_failed: {
     ru: "Не удалось передать ответ через бот. Позвоните близкому сами по сохранённому номеру.",
     uz: "Bot orqali javob yuborib bo'lmadi. Yaqiningizga o'zingiz saqlangan raqam orqali qo'ng'iroq qiling.",
