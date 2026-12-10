@@ -289,9 +289,16 @@ describe("telegram Voice-out / TTS", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
-  it("does not play the superseded bank code recording or buy a replacement", async () => {
+  it("plays the updated bank code recording from disk with matching caption and zero TTS calls", async () => {
+    delete process.env.VOICE_OUT_PRERECORDED_DIR;
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_TTS_API_KEY;
+    delete process.env.GEMINI_TTS_API_KEY;
+    delete process.env["Gemini TTS"];
+    hoisted.rateLimitResult = { ok: false, retryAfterSec: 3600 };
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
+
     await sendVoiceOutResponse({
       chatId: 4442,
       userId: 4442,
@@ -299,10 +306,56 @@ describe("telegram Voice-out / TTS", () => {
       text: buildPanicVoiceOutText(1, "ru"),
       prerecorded: { kind: "panic", panicId: 1 },
     });
-    expect(hoisted.sentAudio).toHaveLength(0);
+
     expect(checkSharedRateLimit).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(hoisted.sentMessages).toHaveLength(1);
+    expect(hoisted.sentMessages).toHaveLength(0);
+    expect(hoisted.sentAudio).toEqual([
+      expect.objectContaining({
+        chatId: 4442,
+        filename: "panic-1-ru.ogg",
+        mimeType: "audio/ogg",
+        caption: expect.stringContaining("Сейчас позвоните в свой банк"),
+      }),
+    ]);
+  });
+
+  it("plays prerecorded high-risk Guardian OGG audio from disk at zero TTS cost", async () => {
+    delete process.env.VOICE_OUT_PRERECORDED_DIR;
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_TTS_API_KEY;
+    delete process.env.GEMINI_TTS_API_KEY;
+    delete process.env["Gemini TTS"];
+    hoisted.rateLimitResult = { ok: false, retryAfterSec: 3600 };
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const snapshot = {
+      level: "high_risk" as const,
+      type: "text" as const,
+      reasons: ["asks_for_sms_code" as const, "asks_not_to_hang_up" as const],
+      at: "2026-12-10T12:00:00.000Z",
+    };
+
+    await sendVoiceOutResponse({
+      chatId: 4443,
+      userId: 4443,
+      lang: "uz",
+      text: buildGuardianVoiceOutText(snapshot, "uz"),
+      prerecorded: { kind: "guardian", guardianKey: "code-call" },
+    });
+
+    expect(checkSharedRateLimit).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(hoisted.sentMessages).toHaveLength(0);
+    expect(hoisted.sentAudio).toEqual([
+      expect.objectContaining({
+        chatId: 4443,
+        filename: "guardian-code-call-uz.ogg",
+        mimeType: "audio/ogg",
+        caption: expect.stringContaining("Kod aytmang"),
+      }),
+    ]);
   });
 
   it("prefers prerecorded OGG panic audio over WAV fallback", async () => {
@@ -667,7 +720,10 @@ describe("telegram Voice-out / TTS", () => {
       expect.objectContaining({
         chatId: 30,
         keyboard: [
-          [{ text: "Full plan", callback_data: "guardian:full_plan" }],
+          [
+            { text: "Voice", callback_data: "voiceout:guardian" },
+            { text: "Full plan", callback_data: "guardian:full_plan" },
+          ],
           [{ text: "Static SOS voice", callback_data: "voiceout:panic:4" }],
         ],
       }),

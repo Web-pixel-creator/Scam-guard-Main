@@ -61,10 +61,24 @@ type GeminiTtsConfig = {
 
 type TtsConfig = OpenAiTtsConfig | GeminiTtsConfig;
 
-export type VoiceOutPrerecordedRef = {
-  kind: "panic";
-  panicId: PanicScenarioId;
-};
+export const GUARDIAN_VOICE_OUT_KEYS = [
+  "threat",
+  "apk",
+  "card",
+  "code-call",
+  "code-message",
+  "penalty",
+  "transfer-call",
+  "transfer-message",
+  "payment",
+  "general",
+] as const;
+
+export type GuardianVoiceOutKey = (typeof GUARDIAN_VOICE_OUT_KEYS)[number];
+
+export type VoiceOutPrerecordedRef =
+  | { kind: "panic"; panicId: PanicScenarioId }
+  | { kind: "guardian"; guardianKey: GuardianVoiceOutKey };
 
 const VOICE_OUT_DAILY_LIMIT = 5;
 const VOICE_OUT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -77,7 +91,10 @@ const DEFAULT_TTS_MODEL = "gpt-4o-mini-tts";
 const DEFAULT_TTS_VOICE = "alloy";
 const DEFAULT_GEMINI_TTS_MODEL = "gemini-3.1-flash-tts-preview";
 const DEFAULT_GEMINI_TTS_VOICE = "Kore";
-const DEFAULT_PRERECORDED_VOICE_OUT_DIR = path.join("public", "audio", "voice-out");
+const DEFAULT_PRERECORDED_VOICE_OUT_DIRS = [
+  path.join("public", "audio", "voice-out"),
+  path.join("dist", "client", "audio", "voice-out"),
+] as const;
 const PRERECORDED_VOICE_EXTENSIONS = [
   { ext: "ogg", mimeType: "audio/ogg" },
   { ext: "oga", mimeType: "audio/ogg" },
@@ -130,99 +147,81 @@ function textByLang<T>(lang: Lang, values: Record<Lang, T>): T {
   return values[lang];
 }
 
-// Transcripts of the shipped audio files. Keep captions honest until those files are replaced.
-function recordedPanicTranscript(panicId: PanicScenarioId, lang: Lang): string {
-  const ru: Record<PanicScenarioId, string> = {
-    1: "Я рядом. Сейчас позвоните в банк по официальному номеру и скажите: я сообщил SMS-код, заблокируйте карту и онлайн-банк. После звонка смените пароли с другого устройства.",
+// Approved spoken transcripts for all 15 SOS voice-out recordings (panic-1..15).
+export function buildPanicVoiceOutText(panicId: PanicScenarioId, lang: Lang): string {
+  if (panicId === 1) return bankCodeSpokenStep(lang);
+
+  const ru: Record<Exclude<PanicScenarioId, 1>, string> = {
     2: "Включите авиарежим и выключите Wi-Fi. Не открывайте банковское приложение на этом телефоне. Возьмите другой телефон и позвоните в банк по номеру на карте.",
-    3: "Я рядом. Позвоните в банк и попросите заморозить или оспорить перевод. Не делайте возвратный перевод. Сохраните чек, чат и время операции.",
-    4: "Я рядом. Заблокируйте карту немедленно, даже если списаний пока нет. Проверьте операции и смените пароль банка с другого устройства.",
-    5: "Я рядом. Зайдите в Telegram с другого устройства, завершите неизвестные сеансы и включите двухэтапный пароль. Предупредите близких, что от вашего имени могут просить деньги.",
-    6: "Я рядом. Завершите звонок одной фразой: я сам перезвоню по официальному номеру. Не называйте код, PIN, CVV, пароль или данные карты.",
-    7: "Я рядом. Не платите и не отправляйте новые фото или видео. Сохраните доказательства, заблокируйте угрожающего и позовите взрослого или близкого человека.",
-    8: "Я рядом. Остановите переводы и не берите кредиты в переписке. Попросите близкого посмотреть переписку со стороны и проверьте фото через обратный поиск.",
-    9: "Я рядом. Не платите за удаление публикации: это часто приводит к новым требованиям. Сохраните доказательства, заблокируйте угрожающего и обратитесь в поддержку платформы.",
-    10: "Я рядом. Ты не виноват или не виновата. Ничего не отправляй и не плати. Покажи переписку взрослому, которому доверяешь.",
-    11: "Я рядом. Не отправляйте деньги только потому, что голос похож на близкого. Завершите звонок и перезвоните человеку по сохранённому номеру.",
-    12: "Я рядом. Не платите за трудоустройство, форму, обучение или активацию. Не отправляйте паспорт и карту. Сохраните переписку и проверьте работодателя отдельно.",
-    13: "Я рядом. Не оплачивайте доставку или пополнение по ссылке из сообщения. Откройте сервис вручную через официальное приложение или сайт.",
-    14: "Я рядом. Не подключайте кошелёк, не вводите seed-фразу и не платите комиссию за подарок или вывод. Закройте страницу и сохраните скрин.",
-    15: "Я рядом. Госвыплаты и гранты не оформляют через случайные чаты. Не вводите карту, паспорт или код. Проверяйте только через официальный сайт или приложение.",
+    3: "Позвоните в банк и попросите заморозить или оспорить перевод. Не делайте возвратный перевод. Сохраните чек, чат и время операции.",
+    4: "Заблокируйте карту немедленно, даже если списаний пока нет. Проверьте операции и смените пароль банка с другого устройства.",
+    5: "Зайдите в Telegram с другого устройства, завершите неизвестные сеансы и включите двухэтапный пароль. Предупредите близких, что от вашего имени могут просить деньги.",
+    6: "Завершите звонок одной фразой: я сам перезвоню по официальному номеру. Не называйте код, PIN, CVV, пароль или данные карты.",
+    7: "Не платите и не отправляйте новые фото или видео. Сохраните доказательства, заблокируйте угрожающего и позовите взрослого или близкого человека.",
+    8: "Остановите переводы и не берите кредиты в переписке. Попросите близкого посмотреть переписку со стороны и проверьте фото через обратный поиск.",
+    9: "Не платите за удаление публикации: это часто приводит к новым требованиям. Сохраните доказательства, заблокируйте угрожающего и обратитесь в поддержку платформы.",
+    10: "Ты не виноват или не виновата. Ничего не отправляй и не плати. Покажи переписку взрослому, которому доверяешь.",
+    11: "Не отправляйте деньги только потому, что голос похож на близкого. Завершите звонок и перезвоните человеку по сохранённому номеру.",
+    12: "Не платите за трудоустройство, форму, обучение или активацию. Не отправляйте паспорт и карту. Сохраните переписку и проверьте работодателя отдельно.",
+    13: "Не оплачивайте доставку или пополнение по ссылке из сообщения. Откройте сервис вручную через официальное приложение или сайт.",
+    14: "Не подключайте кошелёк, не вводите seed-фразу и не платите комиссию за подарок или вывод. Закройте страницу и сохраните скрин.",
+    15: "Госвыплаты и гранты не оформляют через случайные чаты. Не вводите карту, паспорт или код. Проверяйте только через официальный сайт или приложение.",
   };
 
-  const uz: Record<PanicScenarioId, string> = {
-    1: "Men yoningizdaman. Bankka rasmiy raqam orqali qo'ng'iroq qiling: SMS-kod berdim, karta va onlayn-bankni bloklang. Keyin parollarni boshqa qurilmadan almashtiring.",
+  const uz: Record<Exclude<PanicScenarioId, 1>, string> = {
     2: "Parvoz rejimini yoqing va Wi-Fi’ni o‘chiring. Bu telefonda bank ilovasini ochmang. Boshqa telefondan kartangizdagi bank raqamiga qo‘ng‘iroq qiling.",
-    3: "Men yoningizdaman. Bankka qo'ng'iroq qilib o'tkazmani muzlatish yoki qaytarishni so'rang. Qaytarish uchun yana pul yubormang.",
-    4: "Men yoningizdaman. Kartani darhol bloklang. Operatsiyalarni tekshiring va bank parolini boshqa qurilmadan almashtiring.",
-    5: "Men yoningizdaman. Telegramga boshqa qurilmadan kiring, noma'lum seanslarni tugating va ikki bosqichli parolni yoqing.",
-    6: "Men yoningizdaman. Qo'ng'iroqni tugating: men o'zim rasmiy raqamga qayta qo'ng'iroq qilaman. Kod, PIN, CVV yoki karta ma'lumotini aytmang.",
-    7: "Men yoningizdaman. Pul to'lamang va yangi foto yoki video yubormang. Dalillarni saqlang va ishonchli kattani chaqiring.",
-    8: "Men yoningizdaman. Pul yuborishni to'xtating va kredit olmang. Yaqiningizdan yozishmani chetdan ko'rib berishni so'rang.",
-    9: "Men yoningizdaman. Nashrni o'chirish uchun pul to'lamang. Dalillarni saqlang, tahdid qiluvchini bloklang va platforma yordamiga yozing.",
-    10: "Men yoningizdaman. Sen aybdor emassan. Hech narsa yuborma va to'lama. Yozishmani ishonchli kattaga ko'rsat.",
-    11: "Men yoningizdaman. Ovoz yaqin insonnikiga o'xshasa ham, pul yubormang. Qo'ng'iroqni tugating va saqlangan raqamga qayta qo'ng'iroq qiling.",
-    12: "Men yoningizdaman. Ishga kirish, forma, o'qish yoki aktivatsiya uchun pul to'lamang. Pasport va karta yubormang.",
-    13: "Men yoningizdaman. Yetkazib berish yoki to'ldirishni xabardagi havola orqali to'lamang. Servisni rasmiy ilova yoki sayt orqali oching.",
-    14: "Men yoningizdaman. Wallet ulamang, seed-frazani kiritmang va sovg'a yoki yechish uchun komissiya to'lamang.",
-    15: "Men yoningizdaman. Davlat to'lovi yoki grant tasodifiy chat orqali rasmiylashtirilmaydi. Karta, pasport yoki kod kiritmang.",
+    3: "Bankka qo'ng'iroq qilib o'tkazmani muzlatish yoki qaytarishni so'rang. Qaytarish uchun yana pul yubormang.",
+    4: "Kartani darhol bloklang. Operatsiyalarni tekshiring va bank parolini boshqa qurilmadan almashtiring.",
+    5: "Telegramga boshqa qurilmadan kiring, noma'lum seanslarni tugating va ikki bosqichli parolni yoqing.",
+    6: "Qo'ng'iroqni tugating: men o'zim rasmiy raqamga qayta qo'ng'iroq qilaman. Kod, PIN, CVV yoki karta ma'lumotini aytmang.",
+    7: "Pul to'lamang va yangi foto yoki video yubormang. Dalillarni saqlang va ishonchli kattani chaqiring.",
+    8: "Pul yuborishni to'xtating va kredit olmang. Yaqiningizdan yozishmani chetdan ko'rib berishni so'rang.",
+    9: "Nashrni o'chirish uchun pul to'lamang. Dalillarni saqlang, tahdid qiluvchini bloklang va platforma yordamiga yozing.",
+    10: "Sen aybdor emassan. Hech narsa yuborma va to'lama. Yozishmani ishonchli kattaga ko'rsat.",
+    11: "Ovoz yaqin insonnikiga o'xshasa ham, pul yubormang. Qo'ng'iroqni tugating va saqlangan raqamga qayta qo'ng'iroq qiling.",
+    12: "Ishga kirish, forma, o'qish yoki aktivatsiya uchun pul to'lamang. Pasport va karta yubormang.",
+    13: "Yetkazib berish yoki to'ldirishni xabardagi havola orqali to'lamang. Servisni rasmiy ilova yoki sayt orqali oching.",
+    14: "Wallet ulamang, seed-frazani kiritmang va sovg'a yoki yechish uchun komissiya to'lamang.",
+    15: "Davlat to'lovi yoki grant tasodifiy chat orqali rasmiylashtirilmaydi. Karta, pasport yoki kod kiritmang.",
   };
 
-  const en: Record<PanicScenarioId, string> = {
-    1: "I am with you. Call the bank on an official number and say: I shared an SMS code, please block my card and online banking. Then change passwords from another device.",
+  const en: Record<Exclude<PanicScenarioId, 1>, string> = {
     2: "Turn on airplane mode and switch off Wi-Fi. Don’t open your banking app on this phone. Use another phone to call the bank at the number on your card.",
-    3: "I am with you. Call the bank and ask to freeze or dispute the transfer. Do not make a return transfer. Save the receipt and chat.",
-    4: "I am with you. Block the card immediately, even if no money is gone yet. Check transactions and change the bank password from another device.",
-    5: "I am with you. Open Telegram from another device, terminate unknown sessions and enable two-step verification. Warn close contacts.",
-    6: "I am with you. End the call with one phrase: I will call back using the official number. Do not say codes, PIN, CVV, password or card data.",
-    7: "I am with you. Do not pay and do not send new photos or videos. Save evidence, block the threat, and call a trusted adult or close person.",
-    8: "I am with you. Stop transfers and do not take loans in chat. Ask someone trusted to review the conversation and check photos separately.",
-    9: "I am with you. Do not pay to remove a publication; that often leads to more demands. Save evidence, block the threat and contact platform support.",
-    10: "I am with you. You are not at fault. Send nothing and pay nothing. Show the conversation to a trusted adult.",
-    11: "I am with you. Do not send money just because the voice sounds familiar. End the call and call the person back using a saved number.",
-    12: "I am with you. Do not pay for a job, uniform, training or activation. Do not send passport or card data. Verify the employer separately.",
-    13: "I am with you. Do not pay delivery or top-up through a message link. Open the service manually through the official app or website.",
-    14: "I am with you. Do not connect a wallet, enter a seed phrase, or pay a fee for a gift or withdrawal. Close the page and save a screenshot.",
-    15: "I am with you. Government benefits and grants are not arranged through random chats. Do not enter card, passport or code data.",
+    3: "Call the bank and ask to freeze or dispute the transfer. Do not make a return transfer. Save the receipt and chat.",
+    4: "Block the card immediately, even if no money is gone yet. Check transactions and change the bank password from another device.",
+    5: "Open Telegram from another device, terminate unknown sessions and enable two-step verification. Warn close contacts.",
+    6: "End the call with one phrase: I will call back using the official number. Do not say codes, PIN, CVV, password or card data.",
+    7: "Do not pay and do not send new photos or videos. Save evidence, block the threat, and call a trusted adult or close person.",
+    8: "Stop transfers and do not take loans in chat. Ask someone trusted to review the conversation and check photos separately.",
+    9: "Do not pay to remove a publication; that often leads to more demands. Save evidence, block the threat and contact platform support.",
+    10: "You are not at fault. Send nothing and pay nothing. Show the conversation to a trusted adult.",
+    11: "Do not send money just because the voice sounds familiar. End the call and call the person back using a saved number.",
+    12: "Do not pay for a job, uniform, training or activation. Do not send passport or card data. Verify the employer separately.",
+    13: "Do not pay delivery or top-up through a message link. Open the service manually through the official app or website.",
+    14: "Do not connect a wallet, enter a seed phrase, or pay a fee for a gift or withdrawal. Close the page and save a screenshot.",
+    15: "Government benefits and grants are not arranged through random chats. Do not enter card, passport or code data.",
   };
 
   return textByLang(lang, { ru, uz, en })[panicId];
 }
 
-export function buildPanicVoiceOutText(panicId: PanicScenarioId, lang: Lang): string {
-  if (panicId === 1) return bankCodeSpokenStep(lang);
-  return recordedPanicTranscript(panicId, lang).replace(
-    /^(?:Я рядом|Men yoningizdaman|I am with you)\.\s*/u,
-    "",
-  );
-}
-
-export function buildGuardianVoiceOutText(
+export function resolveGuardianVoiceOutKey(
   snapshot: VoiceOutGuardianSnapshot | undefined,
-  lang: Lang,
-): string | null {
+): GuardianVoiceOutKey | null {
   if (!snapshot) return null;
   const reasons = new Set(snapshot.reasons);
   if (
     reasons.has("threatens_physical_violence") ||
     reasons.has("authority_coerced_dangerous_act")
   ) {
-    return textByLang(lang, {
-      ru: "Не отвечайте на угрозу и не соглашайтесь на встречу или опасное требование. Перейдите в безопасное место и позвоните 102.",
-      uz: "Tahdidga javob bermang, uchrashuvga yoki xavfli talabga rozi bo'lmang. Xavfsiz joyga o'tib, 102 ga qo'ng'iroq qiling.",
-      en: "Do not reply to the threat or agree to meet or carry out a dangerous demand. Move somewhere safe and call 102.",
-    });
+    return "threat";
   }
   if (
     snapshot.type === "apk" ||
     reasons.has("asks_to_install_apk") ||
     reasons.has("apk_download_link")
   ) {
-    return textByLang(lang, {
-      ru: "Не устанавливайте приложение. Если уже установили, включите авиарежим и выключите Wi-Fi. Не открывайте банковское приложение на этом телефоне. Позвоните в банк с другого телефона.",
-      uz: "Ilovani o‘rnatmang. Agar o‘rnatgan bo‘lsangiz, parvoz rejimini yoqing va Wi-Fi’ni o‘chiring. Bu telefonda bank ilovasini ochmang. Bankka boshqa telefondan qo‘ng‘iroq qiling.",
-      en: "Don’t install the app. If you already have, turn on airplane mode and switch off Wi-Fi. Don’t open your banking app on this phone. Call your bank from another phone.",
-    });
+    return "apk";
   }
   if (
     !reasons.has("asks_not_to_hang_up") &&
@@ -230,67 +229,99 @@ export function buildGuardianVoiceOutText(
       reasons.has("requests_card_digits") ||
       reasons.has("requests_personal_data"))
   ) {
-    return textByLang(lang, {
-      ru: "Не вводите данные карты или код из SMS по чужой ссылке. Закройте сообщение или страницу. Если вы уже ввели данные карты, позвоните в свой банк по номеру на карте.",
-      uz: "Karta ma’lumotlarini yoki SMS kodini begona havolada kiritmang. Xabar yoki sahifani yoping. Agar karta ma’lumotlarini kiritib qo‘ygan bo‘lsangiz, kartadagi raqam orqali bankingizga qo‘ng‘iroq qiling.",
-      en: "Don’t enter card details or SMS codes through a link you were sent. Close the message or page. If you already entered card details, call your bank using the number on your card.",
-    });
+    return "card";
   }
   if (
     reasons.has("asks_for_sms_code") ||
     reasons.has("asks_for_otp") ||
     reasons.has("impersonates_bank")
   ) {
-    if (reasons.has("asks_not_to_hang_up")) {
-      return textByLang(lang, {
-        ru: "Не называйте код. Завершите разговор и перезвоните в банк только по номеру из приложения, карты или официального сайта.",
-        uz: "Kod aytmang. Suhbatni tugating va bankka faqat ilova, karta yoki rasmiy saytdagi raqam orqali qo'ng'iroq qiling.",
-        en: "Do not say the code. End the conversation and call the bank only through the app, card, or official website.",
-      });
-    }
-    return textByLang(lang, {
-      ru: "Не называйте код и не вводите его по чужой ссылке. Проверьте обращение сами — откройте приложение банка или позвоните по номеру на карте.",
-      uz: "Kod aytmang va uni begona havolada kiritmang. Xabarni o‘zingiz tekshiring — bank ilovasini oching yoki kartadagi raqamga qo‘ng‘iroq qiling.",
-      en: "Do not share the code or enter it through a link you were sent. Check it yourself by opening your banking app or calling the number on your card.",
-    });
+    return reasons.has("asks_not_to_hang_up") ? "code-call" : "code-message";
   }
   if (reasons.has("fake_penalty_points_erasure")) {
-    return textByLang(lang, {
-      ru: "Не переводите деньги за удаление штрафных баллов. Проверьте баллы только через официальный портал или самостоятельно найденный контакт МВД.",
-      uz: "Jarima ballarini o'chirish uchun pul o'tkazmang. Ballarni faqat rasmiy portal yoki o'zingiz topgan IIB aloqasi orqali tekshiring.",
-      en: "Do not pay to erase penalty points. Verify them only through the official portal or a police contact you find yourself.",
-    });
+    return "penalty";
   }
   if (reasons.has("asks_for_money_transfer")) {
-    if (reasons.has("asks_not_to_hang_up")) {
-      return textByLang(lang, {
-        ru: "Не переводите деньги по просьбе из разговора. Завершите разговор и независимо проверьте получателя и причину платежа.",
-        uz: "Suhbatdagi so'rov bo'yicha pul o'tkazmang. Suhbatni tugatib, oluvchi va to'lov sababini mustaqil tekshiring.",
-        en: "Do not transfer money because of a call request. End the conversation and independently verify the recipient and payment reason.",
-      });
-    }
-    return textByLang(lang, {
-      ru: "Не переводите деньги по просьбе из сообщения. Не отвечайте на давление и независимо проверьте получателя и причину платежа.",
-      uz: "Xabardagi so'rov bo'yicha pul o'tkazmang. Bosimga javob bermang, oluvchi va to'lov sababini mustaqil tekshiring.",
-      en: "Do not transfer money because of a message request. Ignore the pressure and independently verify the recipient and payment reason.",
-    });
+    return reasons.has("asks_not_to_hang_up") ? "transfer-call" : "transfer-message";
   }
   if (
     snapshot.type === "payment" ||
     reasons.has("payment_before_service") ||
     reasons.has("fake_delivery_payment")
   ) {
-    return textByLang(lang, {
+    return "payment";
+  }
+  return "general";
+}
+
+export function buildGuardianVoiceOutTextByKey(key: GuardianVoiceOutKey, lang: Lang): string {
+  const byKey: Record<GuardianVoiceOutKey, Record<Lang, string>> = {
+    threat: {
+      ru: "Не отвечайте на угрозу и не соглашайтесь на встречу или опасное требование. Перейдите в безопасное место и позвоните 102.",
+      uz: "Tahdidga javob bermang, uchrashuvga yoki xavfli talabga rozi bo'lmang. Xavfsiz joyga o'tib, 102 ga qo'ng'iroq qiling.",
+      en: "Do not reply to the threat or agree to meet or carry out a dangerous demand. Move somewhere safe and call 102.",
+    },
+    apk: {
+      ru: "Не устанавливайте приложение. Если уже установили, включите авиарежим и выключите Wi-Fi. Не открывайте банковское приложение на этом телефоне. Позвоните в банк с другого телефона.",
+      uz: "Ilovani o‘rnatmang. Agar o‘rnatgan bo‘lsangiz, parvoz rejimini yoqing va Wi-Fi’ni o‘chiring. Bu telefonda bank ilovasini ochmang. Bankka boshqa telefondan qo‘ng‘iroq qiling.",
+      en: "Don’t install the app. If you already have, turn on airplane mode and switch off Wi-Fi. Don’t open your banking app on this phone. Call your bank from another phone.",
+    },
+    card: {
+      ru: "Не вводите данные карты или код из SMS по чужой ссылке. Закройте сообщение или страницу. Если вы уже ввели данные карты, позвоните в свой банк по номеру на карте.",
+      uz: "Karta ma’lumotlarini yoki SMS kodini begona havolada kiritmang. Xabar yoki sahifani yoping. Agar karta ma’lumotlarini kiritib qo‘ygan bo‘lsangiz, kartadagi raqam orqali bankingizga qo‘ng‘iroq qiling.",
+      en: "Don’t enter card details or SMS codes through a link you were sent. Close the message or page. If you already entered card details, call your bank using the number on your card.",
+    },
+    "code-call": {
+      ru: "Не называйте код. Завершите разговор и перезвоните в банк только по номеру из приложения, карты или официального сайта.",
+      uz: "Kod aytmang. Suhbatni tugating va bankka faqat ilova, karta yoki rasmiy saytdagi raqam orqali qo'ng'iroq qiling.",
+      en: "Do not say the code. End the conversation and call the bank only through the app, card, or official website.",
+    },
+    "code-message": {
+      ru: "Не называйте код и не вводите его по чужой ссылке. Проверьте обращение сами — откройте приложение банка или позвоните по номеру на карте.",
+      uz: "Kod aytmang va uni begona havolada kiritmang. Xabarni o‘zingiz tekshiring — bank ilovasini oching yoki kartadagi raqamga qo‘ng‘iroq qiling.",
+      en: "Do not share the code or enter it through a link you were sent. Check it yourself by opening your banking app or calling the number on your card.",
+    },
+    penalty: {
+      ru: "Не переводите деньги за удаление штрафных баллов. Проверьте баллы только через официальный портал или самостоятельно найденный контакт МВД.",
+      uz: "Jarima ballarini o'chirish uchun pul o'tkazmang. Ballarni faqat rasmiy portal yoki o'zingiz topgan IIB aloqasi orqali tekshiring.",
+      en: "Do not pay to erase penalty points. Verify them only through the official portal or a police contact you find yourself.",
+    },
+    "transfer-call": {
+      ru: "Не переводите деньги по просьбе из разговора. Завершите разговор и независимо проверьте получателя и причину платежа.",
+      uz: "Suhbatdagi so'rov bo'yicha pul o'tkazmang. Suhbatni tugatib, oluvchi va to'lov sababini mustaqil tekshiring.",
+      en: "Do not transfer money because of a call request. End the conversation and independently verify the recipient and payment reason.",
+    },
+    "transfer-message": {
+      ru: "Не переводите деньги по просьбе из сообщения. Не отвечайте на давление и независимо проверьте получателя и причину платежа.",
+      uz: "Xabardagi so'rov bo'yicha pul o'tkazmang. Bosimga javob bermang, oluvchi va to'lov sababini mustaqil tekshiring.",
+      en: "Do not transfer money because of a message request. Ignore the pressure and independently verify the recipient and payment reason.",
+    },
+    payment: {
       ru: "Не платите по ссылке из сообщения. Если уже отправили деньги, позвоните в свой банк по номеру на карте и спросите, можно ли остановить перевод.",
       uz: "Xabardagi havola orqali to‘lamang. Agar pul yuborgan bo‘lsangiz, kartadagi raqam orqali bankingizga qo‘ng‘iroq qiling va o‘tkazmani to‘xtatish mumkinmi, deb so‘rang.",
       en: "Don’t pay through the link in the message. If you already sent money, call your bank using the number on your card and ask whether the transfer can be stopped.",
-    });
-  }
-  return textByLang(lang, {
-    ru: "Остановитесь на минуту: не отправляйте код, карту, деньги, файлы или пароль. Сохраните переписку и выберите один безопасный шаг.",
-    uz: "Bir daqiqaga to'xtang: kod, karta, pul, fayl yoki parol yubormang. Yozishmani saqlang va bitta xavfsiz qadamni tanlang.",
-    en: "Pause for a minute: do not send codes, card data, money, files, or passwords. Save the chat and take one safe step.",
-  });
+    },
+    general: {
+      ru: "Остановитесь на минуту: не отправляйте код, карту, деньги, файлы или пароль. Сохраните переписку и выберите один безопасный шаг.",
+      uz: "Bir daqiqaga to'xtang: kod, karta, pul, fayl yoki parol yubormang. Yozishmani saqlang va bitta xavfsiz qadamni tanlang.",
+      en: "Pause for a minute: do not send codes, card data, money, files, or passwords. Save the chat and take one safe step.",
+    },
+  };
+  return textByLang(lang, byKey[key]);
+}
+
+export function buildGuardianVoiceOutText(
+  snapshot: VoiceOutGuardianSnapshot | undefined,
+  lang: Lang,
+): string | null {
+  const key = resolveGuardianVoiceOutKey(snapshot);
+  return key ? buildGuardianVoiceOutTextByKey(key, lang) : null;
+}
+
+function prerecordedVoiceOutTranscript(ref: VoiceOutPrerecordedRef, lang: Lang): string {
+  return ref.kind === "panic"
+    ? buildPanicVoiceOutText(ref.panicId, lang)
+    : buildGuardianVoiceOutTextByKey(ref.guardianKey, lang);
 }
 
 function isGeminiLikeBaseUrl(baseUrl: string): boolean {
@@ -397,9 +428,16 @@ function releaseVoiceOutRequest(key: string): void {
   recentVoiceOutRequests.delete(key);
 }
 
-function prerecordedVoiceOutBaseDir(): string {
+function prerecordedVoiceOutCandidateDirs(): string[] {
   const configured = process.env.VOICE_OUT_PRERECORDED_DIR?.trim();
-  return configured ? configured : path.join(process.cwd(), DEFAULT_PRERECORDED_VOICE_OUT_DIR);
+  if (configured) return [configured];
+  return DEFAULT_PRERECORDED_VOICE_OUT_DIRS.map((rel) => path.join(process.cwd(), rel));
+}
+
+function prerecordedVoiceOutBasename(ref: VoiceOutPrerecordedRef, lang: Lang): string {
+  return ref.kind === "panic"
+    ? `panic-${ref.panicId}-${lang}`
+    : `guardian-${ref.guardianKey}-${lang}`;
 }
 
 async function loadPrerecordedVoiceOut(
@@ -408,24 +446,27 @@ async function loadPrerecordedVoiceOut(
 ): Promise<VoiceOutResult | null> {
   if (!ref) return null;
 
-  for (const candidate of PRERECORDED_VOICE_EXTENSIONS) {
-    const filename = `${ref.kind}-${ref.panicId}-${lang}.${candidate.ext}`;
-    const filePath = path.join(prerecordedVoiceOutBaseDir(), filename);
-    try {
-      const info = await stat(filePath);
-      if (!info.isFile() || info.size <= 0 || info.size > MAX_AUDIO_BYTES) continue;
+  const base = prerecordedVoiceOutBasename(ref, lang);
+  for (const dir of prerecordedVoiceOutCandidateDirs()) {
+    for (const candidate of PRERECORDED_VOICE_EXTENSIONS) {
+      const filename = `${base}.${candidate.ext}`;
+      const filePath = path.join(dir, filename);
+      try {
+        const info = await stat(filePath);
+        if (!info.isFile() || info.size <= 0 || info.size > MAX_AUDIO_BYTES) continue;
 
-      const bytes = await readFile(filePath);
-      return {
-        ok: true,
-        bytes: new Uint8Array(bytes),
-        mimeType: candidate.mimeType,
-        filename,
-      };
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === "ENOENT" || code === "ENOTDIR") continue;
-      console.error("voice-out prerecorded load failed", filename, code ?? "unknown");
+        const bytes = await readFile(filePath);
+        return {
+          ok: true,
+          bytes: new Uint8Array(bytes),
+          mimeType: candidate.mimeType,
+          filename,
+        };
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "ENOENT" || code === "ENOTDIR") continue;
+        console.error("voice-out prerecorded load failed", filename, code ?? "unknown");
+      }
     }
   }
 
@@ -476,7 +517,6 @@ function buildVoiceOutCaption(lang: Lang, text: string): string {
 
 function isProviderOnlyVoiceOutCallback(callbackData: string | undefined): boolean {
   if (!callbackData) return false;
-  if (callbackData === VOICE_OUT_CB.guardian) return true;
   const panicCallback = parseVoiceOutPanicCallback(callbackData);
   return panicCallback !== null && panicCallback.action !== null;
 }
@@ -733,28 +773,6 @@ export async function sendVoiceOutResponse(args: {
   callbackQueryId?: string;
   prerecorded?: VoiceOutPrerecordedRef;
 }): Promise<{ messageId?: number }> {
-  // The shipped bank-code clip predates the approved card. Do not substitute
-  // it (or invoke a paid provider) until a matching recording is available.
-  if (
-    args.prerecorded?.panicId === 1 &&
-    recordedPanicTranscript(1, args.lang) !== buildPanicVoiceOutText(1, args.lang)
-  ) {
-    if (args.callbackQueryId !== undefined) await answerCallbackQuery(args.callbackQueryId);
-    const delivery = await sendMessage({
-      chatId: args.chatId,
-      text: escapeMarkdownV2(
-        textByLang(args.lang, {
-          ru: "Для этого совета пока нет новой записи.",
-          uz: "Bu maslahatning yangi ovozli yozuvi hali yo‘q.",
-          en: "There isn’t an updated recording for this advice yet.",
-        }) +
-          "\n\n" +
-          buildPanicVoiceOutText(1, args.lang),
-      ),
-      keyboard: args.keyboard,
-    });
-    return delivery.messageId === undefined ? {} : { messageId: delivery.messageId };
-  }
   if (!args.text) {
     if (args.callbackQueryId !== undefined) {
       await answerCallbackQuery(args.callbackQueryId);
@@ -800,7 +818,7 @@ export async function sendVoiceOutResponse(args: {
         buildVoiceOutCaption(
           args.lang,
           recording && args.prerecorded
-            ? recordedPanicTranscript(args.prerecorded.panicId, args.lang)
+            ? prerecordedVoiceOutTranscript(args.prerecorded, args.lang)
             : args.text,
         ),
       ),
@@ -825,7 +843,7 @@ export async function sendVoiceOutResponse(args: {
               uz: "Hozir ovoz mavjud emas. Maslahat:",
               en: "Audio is unavailable. Here’s the advice:",
             }),
-            buildPanicVoiceOutText(args.prerecorded.panicId, args.lang),
+            prerecordedVoiceOutTranscript(args.prerecorded, args.lang),
           ].join("\n\n")
         : buildVoiceOutFallbackText(args.lang, fallbackResult),
     ),

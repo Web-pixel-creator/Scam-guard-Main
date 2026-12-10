@@ -2,7 +2,11 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
 import type { Lang } from "@/lib/i18n";
-import { buildPanicVoiceOutText } from "@/lib/telegram/voice-out.server";
+import {
+  buildGuardianVoiceOutTextByKey,
+  buildPanicVoiceOutText,
+  GUARDIAN_VOICE_OUT_KEYS,
+} from "@/lib/telegram/voice-out.server";
 
 const VOICE_OUT_DIR = path.join(process.cwd(), "public", "audio", "voice-out");
 const PANIC_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const;
@@ -53,17 +57,16 @@ function oggOpusDurationSec(bytes: Uint8Array): number {
   return Number(lastGranule) / 48_000;
 }
 
-function validateScript(id: (typeof PANIC_IDS)[number], lang: Lang): void {
-  const script = buildPanicVoiceOutText(id, lang);
-  if (script.length === 0) fail(`empty script panic-${id}-${lang}`);
+function validateScriptText(label: string, script: string): void {
+  if (script.length === 0) fail(`empty script ${label}`);
   if (script.length > MAX_SCRIPT_CHARS) {
-    fail(`script too long panic-${id}-${lang}: ${script.length} chars`);
+    fail(`script too long ${label}: ${script.length} chars`);
   }
   if (/https?:\/\/|www\.|@[A-Za-z0-9_]{3,}/i.test(script)) {
-    fail(`script contains link or handle panic-${id}-${lang}`);
+    fail(`script contains link or handle ${label}`);
   }
   if (/\b(?:\d[\s-]?){4,}\b/u.test(script)) {
-    fail(`script contains a long digit run panic-${id}-${lang}`);
+    fail(`script contains a long digit run ${label}`);
   }
 }
 
@@ -88,8 +91,17 @@ async function main(): Promise<void> {
 
   for (const id of PANIC_IDS) {
     for (const lang of LANGS) {
-      validateScript(id, lang);
+      validateScriptText(`panic-${id}-${lang}`, buildPanicVoiceOutText(id, lang));
       const filename = `panic-${id}-${lang}.ogg`;
+      if (!files.has(filename)) fail(`missing ${filename}`);
+      rows.push({ filename, ...(await validateOggAsset(filename)) });
+    }
+  }
+
+  for (const key of GUARDIAN_VOICE_OUT_KEYS) {
+    for (const lang of LANGS) {
+      validateScriptText(`guardian-${key}-${lang}`, buildGuardianVoiceOutTextByKey(key, lang));
+      const filename = `guardian-${key}-${lang}.ogg`;
       if (!files.has(filename)) fail(`missing ${filename}`);
       rows.push({ filename, ...(await validateOggAsset(filename)) });
     }
