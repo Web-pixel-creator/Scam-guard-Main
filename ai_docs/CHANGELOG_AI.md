@@ -1,5 +1,7 @@
 # Changelog (AI memory)
 
+- 2026-12-10 — Documented QA investigator/bail prevention, the scoped acknowledgement, and reuse of transfer recovery across RU, UZ (both scripts) and EN.
+
 2026-12-06, closed-pilot prep (local): added mis-tap recovery (`job:back` on `job:only`/`job:fee`, retained `bankQuestion` on `bank:nothing`, dedicated expired-question copy); closed `BOT-03..06` (short buyer payment QR, live-call card disclosure, non-install download guidance, card-entry risk rule `CARD_DATA_ASK_RE` + Guardian Angel card priority + TTS summary); fixed Uzbek auto-detection for short action phrases on RU sessions; added a blind 72-case synthetic RU/UZ-Lat/UZ-Cyr/EN benchmark (**71/72**, `0` hallucinations, `0` missed actions) and an offline-by-default CLI runner. Deterministic bot only (`$0` LLM API spend).
 
 2026-12-06, BOT-07: keep explicit SOS continuations across RU, UZ (Latin/Cyrillic) and EN; don't misread a new story as a request for old bank instructions. Local vacancy question distinguishes an offer, a fee request, and actual payment. No model integration.

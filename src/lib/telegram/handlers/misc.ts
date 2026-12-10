@@ -101,6 +101,8 @@ import {
 } from "@/lib/telegram/session.server";
 import type { HandlerCtx, OutOfScopeKind } from "@/lib/telegram/router";
 import type { Lang } from "@/lib/i18n";
+import { BAIL_PAID } from "../investigator-bail";
+import { VICTIM_FOLLOW_UP_CONTEXT_WINDOW_MS } from "../victim-intent";
 import { getMetaIntentResponse, type MetaIntent } from "@/lib/meta-intent";
 import {
   canonicalMetaIntentId,
@@ -776,6 +778,38 @@ export async function handleCallback(
   const codeAnswer = codeAnswerFromCallback(data);
   if (data === "job:back") {
     if (!(await reopenJobQuestion(ctx))) {
+      await sendMessage({
+        chatId: ctx.chatId,
+        text: escapeMarkdownV2(buildExpiredQuestionButtonText(lang)),
+        keyboard: [newCheckRow(lang)],
+      });
+    }
+    return;
+  }
+  if (data === BAIL_PAID) {
+    const { lastVictimIntent: q, ...remaining } = ctx.session.scenarioData;
+    const prompt = q?.bailPrompt;
+    const at = Date.parse(q?.at ?? "");
+    const age = Date.now() - at;
+    if (
+      !ctx.foreignDraft &&
+      ctx.session.scenario === "none" &&
+      q?.scenario === "investigator_bail" &&
+      prompt &&
+      prompt.messageId === ctx.messageId &&
+      age >= 0 &&
+      age < VICTIM_FOLLOW_UP_CONTEXT_WINDOW_MS &&
+      !(Date.parse(remaining.lastCheck?.at ?? "") >= at) &&
+      !(Date.parse(remaining.lastPanicAt ?? "") >= at)
+    ) {
+      await sendPanicRoute(
+        { ...ctx, session: { ...ctx.session, lang: prompt.lang, scenarioData: remaining } },
+        3,
+        undefined,
+        undefined,
+        q.bailCyrillic,
+      );
+    } else {
       await sendMessage({
         chatId: ctx.chatId,
         text: escapeMarkdownV2(buildExpiredQuestionButtonText(lang)),

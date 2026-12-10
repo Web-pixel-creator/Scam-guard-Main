@@ -128,7 +128,8 @@ vi.mock("@/lib/telegram/session.server", async (importActual) => {
   };
 });
 
-vi.mock("@/lib/telegram/family-shield.server", () => ({
+vi.mock("@/lib/telegram/family-shield.server", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/telegram/family-shield.server")>()),
   notifyTrustedContact: async (args: { guardianTelegramUserId: number; mode?: string }) => {
     h.familyNotifies.push({ guardianTelegramUserId: args.guardianTelegramUserId, mode: args.mode });
     return { ok: false as const, reason: "not_linked" as const };
@@ -225,6 +226,111 @@ const INVESTMENT_JARGON_RE =
 const DELIVERY_JARGON_RE =
   /(?:уведомление\s+о\s+доставке|delivery\s+notice|yetkazib\s+berish\s+xabari)/iu;
 const SAFE_ACCOUNT_JARGON_RE = /(?:безопасн\p{L}*\s+сч[её]т|xavfsiz\s+hisob|safe\s+account)/iu;
+
+describe("Investigator bail — prevention to transfer recovery", () => {
+  const cases = [
+    [
+      "ru",
+      "В чате представились следователем и грозят уголовным делом, если не переведу залог.",
+      /следовател/iu,
+      /не переводите/iu,
+      /официальн/iu,
+      "Я уже перевёл",
+      /банк/iu,
+    ],
+    [
+      "uz",
+      "Chatda o‘zlarini tergovchi deb tanishtirib, garov pulini to‘lamasam, jinoiy ish qo‘zg‘atish bilan tahdid qilishdi.",
+      /tergovchi/iu,
+      /o[‘’']tkazmang/iu,
+      /rasmiy/iu,
+      "Pulni o‘tkazdim",
+      /bank/iu,
+    ],
+    [
+      "uz",
+      "Чатда ўзларини терговчи деб таништириб, гаров пулини тўламасам, жиноий иш қўзғатиш билан таҳдид қилишди.",
+      /терговчи/iu,
+      /ўтказманг/iu,
+      /расмий/iu,
+      "Пулни ўтказдим",
+      /банк/iu,
+    ],
+    [
+      "en",
+      "Someone in a chat claimed to be an investigator and threatened to open a criminal case against me unless I pay bail.",
+      /investigator/iu,
+      /do not (?:pay|send|transfer)/iu,
+      /official/iu,
+      "I already sent the money",
+      /bank/iu,
+    ],
+  ] as const;
+  it.each(cases)(
+    "first card and real button: %s %s",
+    async (lang, text, topic, stop, verify, label, bank) => {
+      const id = 22103,
+        first = await sendUserText(id, lang, text);
+      const card = first.replies[0];
+      const body = unescapeMd(card.text);
+      expect(body).toMatch(topic);
+      expect(body).toMatch(stop);
+      expect(body).toMatch(verify);
+      expect(first.visible + first.buttons.map((b) => b.text).join(" ")).not.toMatch(
+        /банк|bank|ваканси|vakans|ваканс|job offer|contract|shartnoma|шартнома|договор|workplace/iu,
+      );
+      expect(h.sessions.get(id)?.scenarioData.lastPanicId).not.toBe(3);
+      expect(h.familyNotifies).toHaveLength(0);
+      const button = card.keyboard?.flat().find((b) => b.text === label);
+      expect(button?.callback_data).toBeTruthy();
+      const after = await clickButton(id, lang, button!.callback_data!, card.messageId);
+      expect(after.visible).toMatch(bank);
+      expect(after.visible).toMatch(/чек|receipt|chek/iu);
+      expect(h.sessions.get(id)?.scenarioData.lastPanicId).toBe(3);
+      expect(after.buttons.some((b) => /банк|bank/iu.test(b.text))).toBe(true);
+      const repeats = h.familyNotifies.length;
+      const stale = await clickButton(id, lang, button!.callback_data!, card.messageId);
+      expect(stale.buttons.some((b) => b.callback_data === "panicctx:3:contacts")).toBe(false);
+      expect(h.familyNotifies.length).toBe(repeats);
+    },
+  );
+  it.each([
+    ["ru", "Следователь требует залог. Я уже перевёл деньги на их карту."],
+    ["uz", "Tergovchi garov puli talab qildi. Men pulni allaqachon o'tkazdim."],
+    ["uz", "Терговчи гаров пули талаб қилди. Мен пулни аллақачон ўтказдим."],
+    ["en", "An investigator demanded bail. I already transferred the money."],
+  ] as const)("does not delay stated transfer: %s %s", async (lang, text) => {
+    const result = await sendUserText(22105, lang, text);
+    expect(result.buttons.some((b) => b.callback_data === "panicctx:3:contacts")).toBe(true);
+    expect(h.sessions.get(22105)?.scenarioData.lastPanicId).toBe(3);
+  });
+  it("a new check invalidates the old paid button", async () => {
+    const id = 22106;
+    const first = await sendUserText(id, "ru", cases[0][1]);
+    const card = first.replies[0];
+    const paid = card.keyboard!.flat().find((b) => b.text === cases[0][5])!;
+    const restart = card.keyboard!.flat().find((b) => b.callback_data === "check_another")!;
+    await clickButton(id, "ru", restart.callback_data!, card.messageId);
+    await clickButton(id, "ru", paid.callback_data!, card.messageId);
+    expect(h.sessions.get(id)?.scenarioData.lastPanicId).not.toBe(3);
+    expect(h.familyNotifies).toHaveLength(0);
+  });
+  it.each([
+    ["ru", "Читаю новость: следователь объяснил суду, как определяется сумма залога."],
+    ["uz", "Vakansiyaga kirish uchun oldindan garov puli to‘lashimni so‘rashyapti."],
+    ["en", "The investigator explained the bail procedure in a news interview."],
+    ["ru", "Следователь не требует залог. Просто объясняет, как проходит суд."],
+    ["en", "The investigator never demanded bail. I asked about the procedure."],
+    ["uz", "Tergovchi garov puli talab qilmadi, faqat tartibini tushuntirdi."],
+    ["ru", "В новостях пишут, что следователь требует залог и угрожает задержанием."],
+  ] as const)(
+    "does not turn information or a job deposit into the bail threat: %s",
+    async (lang, text) => {
+      const first = await sendUserText(22104, lang, text);
+      expect(first.buttons.some((b) => cases.some((tc) => tc[5] === b.text))).toBe(false);
+    },
+  );
+});
 
 // ============================================================================
 // Section A — Meeting-money 3-way scenario (§147 + §148)

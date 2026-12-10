@@ -11,6 +11,7 @@ import { normalizeIntentTextForMatching } from "@/lib/telegram/intent-text-norma
 import { stripScenarioLeadIns } from "@/lib/telegram/conversation-wrapper";
 import { resolveTelegramTextLanguage } from "@/lib/telegram/inline-query-language";
 import { transliterateRuLatin } from "@/lib/telegram/ru-translit";
+import { BAIL_PAID, bailCopy, isInvestigatorBailDemand } from "./investigator-bail";
 import { isAccidentalOutgoingTransferIntent } from "@/lib/telegram/text-panic-intent";
 import { uzbekLatinMatchingVariant } from "@/lib/risk/uz-cyrillic-translit";
 import { findVerifiedContact } from "@/lib/risk/verified-contacts";
@@ -105,6 +106,7 @@ export const ALL_VICTIM_SCENARIOS = [
   "photo_extortion",
   "neighbor_video_malware",
   "police_impersonation",
+  "investigator_bail",
   "penalty_points_cancellation",
   "prize_fee",
   "qr_login",
@@ -124,6 +126,7 @@ export type VictimScenario = (typeof ALL_VICTIM_SCENARIOS)[number];
 
 export interface VictimIntentMatch {
   kind: VictimIntentKind;
+  bailCyrillic?: true;
   askedContext?: AskedContextKind;
   /** Narrow, evidence-backed presentation topic; canonical intent/side effects stay unchanged. */
   scenario?: VictimScenario;
@@ -136,6 +139,7 @@ export interface VictimFollowUpContext extends VictimIntentMatch {
   jobOfferMessageId?: number;
   /** Only for a pending meeting-money clarification; Telegram message ID, never chat text. */
   meetingMoneyMessageId?: number;
+  bailPrompt?: { messageId: number; lang: Lang };
 }
 
 export type VictimGuidanceFollowUpAction =
@@ -925,6 +929,7 @@ function classifyVictimIntentWithTranslit(normalized: string): VictimIntentMatch
   const uzbekLatin = uzbekLatinMatchingVariant(normalized);
   if (uzbekLatin !== null) {
     const uzbekMatch = classifyNormalizedVictimIntent(uzbekLatin);
+    if (uzbekMatch?.scenario === "investigator_bail") return { ...uzbekMatch, bailCyrillic: true };
     if (uzbekMatch) return uzbekMatch;
   }
   // Do not reinterpret a complete Uzbek-Latin sentence as Russian typed on a
@@ -1064,6 +1069,9 @@ function activeVictimFollowUpContext(value: unknown, now: Date): VictimFollowUpC
     ALL_VICTIM_SCENARIOS.includes(candidate.scenario as VictimScenario)
   ) {
     match.scenario = candidate.scenario as VictimScenario;
+    if (match.scenario === "investigator_bail" && candidate.bailCyrillic === true) {
+      match.bailCyrillic = true;
+    }
   }
   return match;
 }
@@ -2441,6 +2449,9 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
   // and broad official-message routes, which would otherwise discard the
   // named РУВД/ОВД/МВД (or IIB/police) context.
   const policeImpersonation = classifyPoliceImpersonationScenario(normalized);
+  if (isInvestigatorBailDemand(normalized)) {
+    return { kind: "legal_impersonation", askedContext: "transfer", scenario: "investigator_bail" };
+  }
   if (policeImpersonation) return policeImpersonation;
 
   if (
@@ -3420,6 +3431,18 @@ function classifyNormalizedVictimIntent(normalized: string): VictimIntentMatch |
 }
 
 export function buildVictimIntentKeyboard(lang: Lang, match: VictimIntentMatch): InlineKeyboard {
+  if (match.scenario === "investigator_bail") {
+    const cyrl = lang === "uz" && match.bailCyrillic;
+    return [
+      [{ text: bailCopy(lang, cyrl).paid, callback_data: BAIL_PAID }],
+      [
+        {
+          text: cyrl ? "Янги текширув" : bt("btn_check_another", lang),
+          callback_data: CB.checkAnother,
+        },
+      ],
+    ];
+  }
   if (match.kind === "report_question" || match.kind === "scammer_recontact") {
     return [
       [{ text: bt("btn_quick_report", lang), callback_data: CB.report }],
@@ -3570,6 +3593,7 @@ const VICTIM_SCENARIO_TEXT: Partial<Record<VictimScenario, Record<Lang, string>>
 };
 
 export function buildVictimIntentText(match: VictimIntentMatch, lang: Lang): string {
+  if (match.scenario === "investigator_bail") return bailCopy(lang, match.bailCyrillic).text;
   const scenarioText = match.scenario ? VICTIM_SCENARIO_TEXT[match.scenario]?.[lang] : undefined;
   if (scenarioText) return scenarioText;
 

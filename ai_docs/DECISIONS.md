@@ -1,5 +1,7 @@
 # Decisions
 
+- Investigator/bail guidance keeps a threat separate from a completed payment. Reuse the existing transfer SOS after an explicit report; do not add a bank or employment claim to the prevention card.
+
 Architecture and product decisions. Prepend newest entries; keep them short and
 use a new unique id.
 

@@ -688,7 +688,7 @@ async function sendVictimIntentGuidance(
   });
   if (!delivery?.ok) return;
 
-  await rememberVictimGuidance(ctx, match, preserveEmergencyContext);
+  await rememberVictimGuidance(ctx, match, preserveEmergencyContext, delivery.messageId);
   if (AUTO_NOTIFY_VICTIM_INTENTS.has(match.kind)) {
     await maybeAutoNotifyTrustedContact(ctx);
   }
@@ -717,8 +717,12 @@ async function rememberVictimGuidance(
   ctx: HandlerCtx,
   match: VictimIntentMatch,
   preserveEmergencyContext = false,
+  messageId?: number,
 ): Promise<void> {
   const nextContext = buildVictimFollowUpContext(match);
+  if (nextContext?.scenario === "investigator_bail" && messageId !== undefined) {
+    nextContext.bailPrompt = { messageId, lang: ctx.session.lang };
+  }
   const {
     guardian: _previousGuardian,
     lastCheck: _previousCheck,
@@ -1462,7 +1466,7 @@ export async function handleCheck(
     victimGuidanceFollowUp?.action === "next_steps" &&
     hasRecentEmergencyContext(ctx.session.scenarioData);
   if (victimGuidanceFollowUp !== null && !deferVictimNextStepsToEmergency) {
-    await sendMessage({
+    const followUpDelivery = await sendMessage({
       chatId: ctx.chatId,
       text: contractReplyText(
         canonicalVictimIntentId(victimGuidanceFollowUp.context.kind),
@@ -1470,6 +1474,14 @@ export async function handleCheck(
       ),
       keyboard: buildVictimIntentKeyboard(lang, victimGuidanceFollowUp.context),
     });
+    if (followUpDelivery?.ok && victimGuidanceFollowUp.context.scenario === "investigator_bail") {
+      await rememberVictimGuidance(
+        ctx,
+        victimGuidanceFollowUp.context,
+        true,
+        followUpDelivery.messageId,
+      );
+    }
     return;
   }
 
@@ -1497,6 +1509,11 @@ export async function handleCheck(
       victimIntent.kind === "accidental_transfer_outgoing");
   if (
     victimIntent !== null &&
+    !(
+      victimIntent.scenario === "investigator_bail" &&
+      completedPanicId !== null &&
+      completedPanicId !== 6
+    ) &&
     shouldVictimIntentOverridePanic(victimIntent) &&
     (!completedCardDisclosure || victimOverridesCompleted)
   ) {

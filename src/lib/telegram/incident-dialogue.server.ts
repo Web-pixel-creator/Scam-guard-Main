@@ -1,4 +1,5 @@
 import type { HandlerCtx } from "./router";
+import { uzSosCopyInCyrillic } from "./investigator-bail";
 import {
   sendMessage,
   editMessageText,
@@ -165,6 +166,7 @@ export async function sendPanicRoute(
   panicId: PanicScenarioId,
   triggerText?: string,
   victimMatch?: VictimIntentMatch,
+  uzCyrillic = false,
 ): Promise<void> {
   const {
     guardian: _previousGuardian,
@@ -209,7 +211,7 @@ export async function sendPanicRoute(
     scenarioStep: 0,
     scenarioData: withSessionChatScope(nextScenarioData, ctx.chatId, ctx.chatType),
   });
-  const delivery = await renderIncident(ctx, panicId, actions, liveCallContext);
+  const delivery = await renderIncident(ctx, panicId, actions, liveCallContext, uzCyrillic);
   if (delivery?.ok !== false) {
     await maybeAutoNotifyTrustedContactForPanic(ctx, panicId);
   }
@@ -307,8 +309,16 @@ function renderIncident(
   id: PanicScenarioId,
   actions: IncidentAction[],
   call?: LiveCallContext,
+  uzCyrillic = false,
 ) {
-  return sendMessage(incidentCard(ctx, id, actions, call));
+  const card = incidentCard(ctx, id, actions, call);
+  if (ctx.session.lang === "uz" && uzCyrillic) {
+    card.text = uzSosCopyInCyrillic(card.text);
+    card.keyboard = card.keyboard.map((row) =>
+      row.map((button) => ({ ...button, text: uzSosCopyInCyrillic(button.text) })),
+    );
+  }
+  return sendMessage(card);
 }
 
 function pendingCodeCard(

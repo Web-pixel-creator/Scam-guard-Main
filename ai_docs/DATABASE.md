@@ -1,5 +1,7 @@
 # Database
 
+- Investigator/bail guidance uses the existing session JSON: prompt message ID, locale/script, scenario and timestamp only. No schema change or message-text field.
+
 BOT-07: no migration. The optional `lastVictimIntent.jobOfferMessageId` inside existing session JSON identifies the pending question; use the context timestamp and chat scope. Do not store the vacancy, salary, employer, or raw reply.
 
 BOT-01/02 (local QA): no migration or new session field. Reuse SOS category 10; no raw threat, age or images are needed for this route. The existing claim/complete mechanism still prevents duplicate alerts. A cooldown/duplicate decision does not establish delivery.
