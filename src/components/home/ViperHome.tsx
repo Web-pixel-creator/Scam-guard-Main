@@ -21,7 +21,7 @@ import { Dots, MetaBar, Pill, Rich } from "@/components/viper/kit";
 import { getPublicStats } from "@/lib/check.functions";
 import { useLang } from "@/lib/lang-context";
 import { getActiveVerifiedContacts } from "@/lib/risk/verified-contacts";
-import { HeroChecker, HeroChips, KindsBand, UrgentPlans, UrgentPlaque } from "./blocks";
+import { HeroChips, HeroGrid, KindsBand, UrgentPlans, UrgentPlaque } from "./blocks";
 import { HOME_COPY } from "./home-copy";
 
 const TELEGRAM_BOT_URL = "https://t.me/scamguard_bot";
@@ -74,7 +74,7 @@ export function ViperHome() {
       {/* HERO — two-tone headline, reassurance and the shared checker card */}
       <section className="vp-hero">
         <span className="vp-shape vp-shape--hero-right" aria-hidden="true" />
-        <div className="vp-shell vp-hero-grid">
+        <HeroGrid>
           <div className="vp-hero-copy">
             <div className="vp-eyebrow">
               <span aria-hidden="true">
@@ -105,9 +105,7 @@ export function ViperHome() {
               <span>{copy.hero.botNote}</span>
             </div>
           </div>
-
-          <HeroChecker />
-        </div>
+        </HeroGrid>
 
         {/* WHAT YOU CAN CHECK — Nubo-style spec cards under the hero */}
         <KindsBand />

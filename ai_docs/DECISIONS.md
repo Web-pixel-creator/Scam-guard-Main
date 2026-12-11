@@ -5,6 +5,15 @@
 Architecture and product decisions. Prepend newest entries; keep them short and
 use a new unique id.
 
+## D-126 - Hero checker: widened result view, calm verdict, morph and tab-only return memory
+
+**Status: local candidate on `local/hero-result-ux-dec11` (2026-12-11); not committed, pushed, merged, or deployed. Awaits owner design review.**
+
+- After a check is sent on screens of 961px and wider, the hero copy steps aside (the H1 stays for screen readers) and the checker spans the row: the visitor's text on the left, the verdict on the right. Narrow screens keep one column. The verdict, its first step and the urgent-steps exit scroll into view once below the sticky header (ported from the reviewed 2026-12-02 phone-QA helper). "Clear" returns to the first layout and focuses the field.
+- Back/Forward to `/` or `/check` restores the last text, verdict, meta answer and breakdown state from JavaScript memory only (`src/lib/check-memory.ts`): no sessionStorage/localStorage/cookies/URL, 30-minute limit, same language only. A fresh visit (link, reload, new tab) starts empty. Restore is keyed by page path plus the router history action, not by TanStack entry keys: plain `#help` anchors create null-state entries with fresh random keys, so an entry-key design (the unmerged 2026-12-02 draft) would wipe the check on the red plaque.
+- Short verdict has one coloured zone, the verdict head band. Findings follow in ink under the existing `why_title` label, then one green step with ink text, then the urgent exit and "Read aloud" as neutral secondary actions (urgent first). Only the verdict text may carry the level colour; the local matrix checks this. The sticky header is opaque so scrolled text no longer shows through it.
+- Motion: on screens of 961px and wider the layout switch runs in a same-document view transition (`src/lib/hero-morph.ts`). The card frame grows to the left, the form slides as the live element (no cross-fade), the footer stays pinned to the bottom edge and the hero copy fades. The text column keeps its pre-check width, so the visitor's text never re-wraps. Narrow screens, reduced motion and browsers without view transitions switch at once. A new verdict rises in reading order in about 0.5 s; a restored one appears without motion. The result buttons ignore clicks for about 0.6 s, so a double-click on "Check" cannot open the urgent page by accident.
+
 ## D-125 - Deterministic closed pilot without LLM API and synthetic benchmark boundary
 
 **Status: local candidate on `feat/telegram-start-menu-v2` (2026-12-06); not pushed, merged, or deployed.**
