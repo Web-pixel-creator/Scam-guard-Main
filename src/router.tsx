@@ -23,6 +23,9 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    // `html { scroll-behavior: smooth }` is for in-page anchors; Back must show
+    // the place at once instead of gliding there through the whole page.
+    scrollRestorationBehavior: "instant",
     defaultPreloadStaleTime: 0,
     ssr: cspNonce ? { nonce: cspNonce } : undefined,
   });

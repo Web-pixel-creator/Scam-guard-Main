@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   ArrowRight as SignalArrowRight,
+  Check,
   CheckCircle as SignalCheckCircle,
-  Info,
   Sparkle as SignalSparkle,
   SpeakerHigh,
   Stop,
@@ -23,8 +22,9 @@ import {
   type MetaIntentCheckResult,
 } from "@/lib/check.functions";
 import type { CheckResult } from "./RiskResultCard";
-import { ADVICE, REASON_LABELS } from "@/lib/risk/rules";
-import { filterAdvice } from "@/lib/telegram/advice-filter";
+import { Pill } from "@/components/viper/kit";
+import { REASON_LABELS } from "@/lib/risk/rules";
+import { resultSteps } from "@/lib/risk/result-steps";
 import { reportedBankSms } from "@/lib/risk/reported-bank-sms";
 import { displayRiskScore } from "@/lib/risk/display-score";
 import { resultScrollOffset } from "@/lib/check-result-scroll";
@@ -69,10 +69,12 @@ const SIGNAL_COPY = {
     loadingOcr: "Читаем скриншот",
     loadingSub: "Ссылки, давление, просьбы о кодах и переводах",
     resultLabel: "Результат проверки",
-    safe: "Явных признаков обмана нет",
-    suspicious: "Подозрительно — будьте осторожны",
-    highRisk: "Опасно — похоже на обман",
-    unknown: "Недостаточно данных",
+    verdict: {
+      safe: ["Явных признаков обмана нет"],
+      unknown: ["Недостаточно данных"],
+      suspicious: ["Подозрительно", "Будьте осторожны"],
+      high_risk: ["Опасно", "Похоже на обман"],
+    },
     scoreLabel: "Риск: {score} из 100",
     noReasons: "Явных опасных признаков не найдено",
     next: "Что сделать сейчас",
@@ -120,10 +122,12 @@ const SIGNAL_COPY = {
     loadingOcr: "Skrinshot o‘qilmoqda",
     loadingSub: "Havolalar, bosim, kod va pul o‘tkazish so‘rovlari",
     resultLabel: "Tekshiruv natijasi",
-    safe: "Aniq aldov belgilari yo‘q",
-    suspicious: "Shubhali — ehtiyot bo‘ling",
-    highRisk: "Xavfli — aldovga o‘xshaydi",
-    unknown: "Ma’lumot yetarli emas",
+    verdict: {
+      safe: ["Aniq aldov belgilari yo‘q"],
+      unknown: ["Ma’lumot yetarli emas"],
+      suspicious: ["Shubhali", "Ehtiyot bo‘ling"],
+      high_risk: ["Xavfli", "Aldovga o‘xshaydi"],
+    },
     scoreLabel: "Xavf: {score} / 100",
     noReasons: "Aniq xavf belgilari topilmadi",
     next: "Hozir nima qilish kerak",
@@ -170,10 +174,12 @@ const SIGNAL_COPY = {
     loadingOcr: "Reading the screenshot",
     loadingSub: "Links, pressure, requests for codes and transfers",
     resultLabel: "Check result",
-    safe: "No clear scam signs",
-    suspicious: "Suspicious — be careful",
-    highRisk: "Danger — likely a scam",
-    unknown: "Not enough data",
+    verdict: {
+      safe: ["No clear scam signs"],
+      unknown: ["Not enough data"],
+      suspicious: ["Suspicious", "Be careful"],
+      high_risk: ["Danger", "Likely a scam"],
+    },
     scoreLabel: "Risk: {score} / 100",
     noReasons: "No clear danger signals found",
     next: "What to do now",
@@ -240,6 +246,7 @@ export function CheckInput({
   onSnapshot,
   onCleared,
   outcomeIdle,
+  resultTool,
   children,
 }: {
   defaultValue?: string;
@@ -254,6 +261,8 @@ export function CheckInput({
   onCleared?: () => void;
   /** Shown in the result column while it has nothing else to show. */
   outcomeIdle?: ReactNode;
+  /** One more quiet action beside "Read aloud" (the breakdown toggle). */
+  resultTool?: ReactNode;
   /** More result content under the short verdict (the full breakdown). */
   children?: ReactNode;
 }) {
@@ -280,7 +289,7 @@ export function CheckInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const resultPanelRef = useRef<HTMLDivElement>(null);
   const adviceRef = useRef<HTMLDivElement>(null);
-  const urgentRef = useRef<HTMLAnchorElement>(null);
+  const urgentRef = useRef<HTMLDivElement>(null);
   const onSnapshotRef = useRef(onSnapshot);
   const [checkRevision] = useState(() => ({ value: 0 }));
   const [ocrLifecycle] = useState(() => createWebOcrLifecycle());
@@ -548,38 +557,18 @@ export function CheckInput({
   const charCount = value.trim().length;
 
   const copy = SIGNAL_COPY[lang];
-  const visualLevel = result?.level ?? "unknown";
-  const signalResultClass = {
-    safe: "signal-result-safe",
-    unknown: "signal-result-neutral",
-    suspicious: "signal-result-warn",
-    high_risk: "signal-result-danger",
-  }[visualLevel];
-  const levelLabel = result
-    ? {
-        safe: copy.safe,
-        unknown: copy.unknown,
-        suspicious: copy.suspicious,
-        high_risk: copy.highRisk,
-      }[result.level]
-    : "";
+  const verdictTitle: readonly string[] = result ? copy.verdict[result.level] : [];
+  const isUrgentResult = result?.level === "high_risk" || result?.level === "suspicious";
   const mappedReasons = result
     ? result.reasons.slice(0, 2).map((reason) => REASON_LABELS[reason][lang])
     : [];
-  const resultReasons = mappedReasons.length > 0 ? mappedReasons : [copy.noReasons];
-  const ReasonIcon =
-    visualLevel === "safe" ? SignalCheckCircle : visualLevel === "unknown" ? Info : WarningCircle;
-  const nextAction = result
-    ? (filterAdvice(result.level, result.reasons, lang, {
-        reportedBankSms: result.reportedBankSms,
-      })[0] ?? ADVICE[result.level][lang][0])
-    : "";
-  const displayScore = result ? displayRiskScore(result.score) : 0;
+  // "No clear signs" is already the whole safe verdict; do not repeat it.
+  const resultReasons =
+    mappedReasons.length > 0 || result?.level === "safe" ? mappedReasons : [copy.noReasons];
+  const nextAction = result ? resultSteps(result, lang)[0] : "";
+  const displayScore = result && result.level !== "unknown" ? displayRiskScore(result.score) : null;
   const scoreText =
-    result && result.level !== "unknown"
-      ? copy.scoreLabel.replace("{score}", String(displayScore))
-      : null;
-  const isUrgentResult = result?.level === "high_risk" || result?.level === "suspicious";
+    displayScore === null ? null : copy.scoreLabel.replace("{score}", String(displayScore));
   const hasContentToClear =
     value.length > 0 ||
     result !== null ||
@@ -630,9 +619,10 @@ export function CheckInput({
     }
     setSpeechNotice(null);
     const parts = [
-      levelLabel,
+      ...verdictTitle,
       scoreText ?? "",
       ...resultReasons,
+      result.explanation ?? "",
       `${copy.next}: ${nextAction}`,
     ].filter(Boolean);
     const utter = new SpeechSynthesisUtterance(parts.join(". "));
@@ -811,7 +801,7 @@ export function CheckInput({
             loading || ocrLoading
               ? "result-loading"
               : result
-                ? `result-result ${signalResultClass}${result === restored?.result ? " result-instant" : ""}`
+                ? `result-result${result === restored?.result ? " result-instant" : ""}`
                 : error
                   ? "result-error"
                   : "result-idle"
@@ -820,36 +810,44 @@ export function CheckInput({
         >
           {loading || ocrLoading ? (
             <>
-              <div className="loading-state">
-                <span className="loading-ring" />
-                <div>
-                  <strong>{ocrLoading ? copy.loadingOcr : copy.loadingTitle}</strong>
-                  <small>{copy.loadingSub}</small>
+              <div className="vp-verdict vp-verdict--loading">
+                <div className="vp-verdict-top">
+                  <span className="vp-verdict-label">
+                    {ocrLoading ? copy.screenshot : copy.resultLabel}
+                  </span>
                 </div>
+                <p className="vp-verdict-title">
+                  {ocrLoading ? copy.loadingOcr : copy.loadingTitle}
+                </p>
+                <span className="vp-ruler" aria-hidden="true" />
               </div>
-              {/* Holds the verdict's place in the wide layout while it loads. */}
-              <div className="result-skeleton" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-                <span />
+              {/* Holds the findings' place in the wide layout while they load. */}
+              <div className="vp-outcome-wait">
+                <p>{copy.loadingSub}</p>
+                <span aria-hidden="true" />
+                <span aria-hidden="true" />
+                <span aria-hidden="true" />
               </div>
             </>
           ) : result ? (
             <>
-              <div className="result-summary">
-                <span className="risk-icon" aria-hidden="true">
-                  {visualLevel === "safe" ? (
-                    <SignalCheckCircle weight="fill" />
-                  ) : (
-                    <WarningCircle weight="fill" />
-                  )}
-                </span>
-                <div className="result-summary-main">
-                  <span className="result-label">{copy.resultLabel}</span>
-                  <strong>{levelLabel}</strong>
-                  {scoreText && <span className="risk-score">{scoreText}</span>}
+              <div className={`vp-verdict vp-verdict--${result.level}`}>
+                <div className="vp-verdict-top">
+                  <span className="vp-verdict-label">{copy.resultLabel}</span>
+                  {scoreText && <span className="vp-verdict-score">{scoreText}</span>}
                 </div>
+                <h3 className="vp-verdict-title">
+                  {verdictTitle.map((line) => (
+                    <span key={line}>{line}. </span>
+                  ))}
+                </h3>
+                {displayScore !== null && (
+                  <span
+                    className="vp-ruler"
+                    style={{ "--vp-score": `${displayScore}%` } as CSSProperties}
+                    aria-hidden="true"
+                  />
+                )}
               </div>
               {checkedFromShot && result.display && (
                 <p className="vp-checked-snippet">
@@ -863,46 +861,32 @@ export function CheckInput({
                   </strong>
                 </p>
               )}
-              <p className="reason-title">{t("why_title", lang)}</p>
-              <div className="reason-list">
-                {resultReasons.map((reason) => (
-                  <span key={reason}>
-                    <ReasonIcon weight="bold" aria-hidden="true" />
-                    {reason}
-                  </span>
-                ))}
-              </div>
-              <div className="safe-action" ref={adviceRef}>
-                <SignalCheckCircle weight="fill" aria-hidden="true" />
-                <div>
-                  <small>{copy.next}</small>
-                  <strong>{nextAction}</strong>
+              {resultReasons.length > 0 && (
+                <div className="vp-findings">
+                  <h4 className="vp-outcome-label">{t("why_title", lang)}</h4>
+                  <ol>
+                    {resultReasons.map((reason, index) => (
+                      <li key={reason}>
+                        <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                        {reason}
+                      </li>
+                    ))}
+                  </ol>
                 </div>
+              )}
+              <div className="vp-next" ref={adviceRef}>
+                <h4 className="vp-outcome-label">
+                  <Check weight="bold" aria-hidden="true" />
+                  {copy.next}
+                </h4>
+                <p>{nextAction}</p>
               </div>
-              <div className="vp-result-actions">
-                {isUrgentResult && (
-                  <Link to="/emergency" className="vp-result-emergency" ref={urgentRef}>
-                    <WarningCircle weight="fill" aria-hidden="true" />
-                    <span>{copy.urgentAction}</span>
-                    <SignalArrowRight weight="bold" aria-hidden="true" />
-                  </Link>
-                )}
-                <button
-                  type="button"
-                  className="vp-result-speak"
-                  onClick={toggleSpeak}
-                  aria-pressed={speaking}
-                >
-                  <span className="vp-result-speak-icon" aria-hidden="true">
-                    {speaking ? <Stop weight="fill" /> : <SpeakerHigh weight="bold" />}
-                  </span>
-                  <span>{speaking ? copy.stopReading : copy.readAloud}</span>
-                </button>
-              </div>
-              {speechNotice && (
-                <p className="vp-report-speak-note" role="status" aria-live="polite">
-                  {speechNotice}
-                </p>
+              {isUrgentResult && (
+                <div className="vp-result-urgent" ref={urgentRef}>
+                  <Pill to="/emergency" tone="outline">
+                    {copy.urgentAction}
+                  </Pill>
+                </div>
               )}
             </>
           ) : error ? (
@@ -917,6 +901,24 @@ export function CheckInput({
             </div>
           ) : null}
         </div>
+        {result && !loading && (
+          <div className={`vp-result-tools${result === restored?.result ? " result-instant" : ""}`}>
+            <button type="button" onClick={toggleSpeak} aria-pressed={speaking}>
+              {speaking ? (
+                <Stop weight="fill" aria-hidden="true" />
+              ) : (
+                <SpeakerHigh weight="bold" aria-hidden="true" />
+              )}
+              {speaking ? copy.stopReading : copy.readAloud}
+            </button>
+            {resultTool}
+          </div>
+        )}
+        {speechNotice && (
+          <p className="vp-report-speak-note" role="status" aria-live="polite">
+            {speechNotice}
+          </p>
+        )}
         {outcomeIdleNow && outcomeIdle}
         {children}
       </div>

@@ -851,6 +851,11 @@ body:has(.vp-header)::before {
   line-height: 1.1;
   letter-spacing: -0.03em;
 }
+/* Keeps the field's top margin inside the form in both layouts; otherwise the
+   form starts 20px off during the morph. */
+.vp-checker .check-compose {
+  display: flow-root;
+}
 .vp-checker .check-field {
   position: relative;
   margin-top: 20px;
@@ -1184,366 +1189,392 @@ body:has(.vp-header)::before {
   font-size: 13px;
   line-height: 1.45;
 }
-.vp-checker .vp-checked-snippet {
-  margin: 0 0 12px;
-  padding: 8px 12px;
-  border: 1px solid rgba(9, 9, 9, 0.08);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.72);
-  color: var(--vp-muted);
+.vp-checker .result-panel {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.vp-checker .result-panel:not(:empty) {
+  margin-top: 24px;
+}
+.vp-checker .idle-state {
+  justify-content: flex-start;
+  min-height: 0;
+  padding: 22px 24px;
+  border-radius: 20px;
+  background: var(--vp-card);
+  color: var(--vp-ink);
+  font-family: var(--ig-font-display);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.vp-checker .idle-state svg {
+  flex: none;
+  color: var(--vp-accent);
+}
+
+/* Result (D-126): the site's own blocks instead of nested tinted cards. A
+   black verdict slab carries the only level colour, findings are open
+   numbered rows over hairlines, the one step sits on the field's grey, the
+   urgent exit is the standard pill. Sizes follow the column (cqi), because
+   the same result lives in a phone card and in half of the wide checker. */
+.vp-checker .check-outcome {
+  container-type: inline-size;
+}
+/* One left edge for the slab, the rows, the step and the quiet actions. */
+.check-outcome > * {
+  --inset: clamp(20px, 4.4cqi, 28px);
+}
+.vp-verdict {
+  --level: #a9a6a2;
+  padding: var(--inset);
+  border-radius: 20px;
+  background: var(--vp-ink);
+  color: #fff;
+  font-family: var(--ig-font-display);
+}
+.vp-verdict--high_risk {
+  --level: var(--vp-accent);
+}
+.vp-verdict--suspicious {
+  --level: #ffb224;
+}
+.vp-verdict--safe {
+  --level: #3ecf8e;
+}
+.vp-verdict-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
   font-size: 13px;
-  line-height: 1.45;
+  font-weight: 600;
+  line-height: 20px;
+}
+.vp-verdict-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #cfcdca;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.vp-verdict-label::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--level);
+}
+.vp-verdict-score {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vp-checker .vp-verdict-title {
+  margin: clamp(22px, 4.6cqi, 30px) 0 0;
+  color: #fff;
+  font-size: clamp(32px, 8.2cqi, 54px);
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.vp-verdict-title > span {
+  display: block;
+}
+/* Two-beat titles ("Danger. Likely a scam."): the level word is coloured. */
+.vp-verdict-title > span:not(:last-child) {
+  color: var(--level);
+}
+/* Ruler 0–100: ticks up to the score take the level colour. */
+.vp-ruler {
+  --tick: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 8px);
+  position: relative;
+  display: block;
+  height: 16px;
+  margin-top: clamp(22px, 4.4cqi, 30px);
+  background: rgba(255, 255, 255, 0.26);
+  -webkit-mask: var(--tick);
+  mask: var(--tick);
+}
+.vp-ruler::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--vp-score, 0%);
+  background: var(--level);
+}
+/* Phone-wide column: the score becomes the caption under the ruler. */
+@container (max-width: 400px) {
+  .vp-verdict {
+    display: flex;
+    flex-direction: column;
+  }
+  .vp-verdict-top {
+    display: contents;
+  }
+  .vp-verdict-label {
+    font-family: var(--ig-font-display);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+  .vp-verdict-score {
+    order: 1;
+    margin-top: 10px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+}
+.vp-checker .vp-checked-snippet {
+  margin: 18px 0 0;
+  padding-inline: var(--inset);
+  color: var(--vp-muted);
+  font-size: 15px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .vp-checker .vp-checked-snippet strong {
   color: var(--vp-ink);
   font-weight: 600;
 }
-.vp-checker .result-panel {
-  min-height: 0;
-  margin-top: 18px;
-  padding: 18px;
-  border-radius: 16px;
-  box-shadow: none;
-}
-.vp-checker .result-panel.result-idle {
+.vp-checker .vp-outcome-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-.vp-checker .result-panel.result-error,
-.vp-checker .result-panel.result-loading {
-  border: 1px solid #e9e7e4;
-  background: var(--vp-card);
-}
-.vp-checker .idle-state,
-.vp-checker .loading-state {
-  min-height: 64px;
-  justify-content: flex-start;
-  color: var(--vp-muted);
-  font-size: 15px;
-  line-height: 1.5;
-}
-.vp-checker .idle-state svg {
-  flex: none;
-}
-.vp-checker .signal-error-state {
-  color: var(--vp-accent-ink);
-}
-.vp-checker .loading-ring {
-  border-color: #ffd2cb;
-  border-top-color: var(--vp-accent);
-}
-.vp-checker .loading-state small {
-  font-size: 14px;
-}
-/* Holds the verdict's place in the wide layout while the check runs. */
-.vp-checker .result-skeleton {
-  display: none;
-}
-.vp-checker .result-skeleton span {
-  display: block;
-  height: 14px;
-  border-radius: 7px;
-  background: #efede9;
-}
-.vp-checker .result-skeleton span:nth-child(1) {
-  width: 42%;
-}
-.vp-checker .result-skeleton span:nth-child(2) {
-  width: 78%;
-}
-.vp-checker .result-skeleton span:nth-child(3) {
-  width: 66%;
-}
-.vp-checker .result-skeleton span:nth-child(4) {
-  height: 92px;
-  margin-top: 8px;
-  border-radius: 14px;
-}
-
-/* Short verdict (D-126): one coloured zone, the verdict, then findings in
-   plain ink, one green step and quiet secondary actions, so the eye knows
-   where to start. Level colours are variables instead of per-element rules. */
-.vp-checker .result-panel.result-result {
-  --level-ink: var(--vp-accent-ink);
-  --level-icon: #d6391f;
-  --level-soft: #fff1ee;
-  --level-line: #f5d5cd;
-  border: 1px solid #e6e3de;
-  background: var(--vp-white);
-  box-shadow: none;
-}
-.vp-checker .result-panel.signal-result-warn {
-  --level-ink: #8a5300;
-  --level-icon: #b07000;
-  --level-soft: #fff6e0;
-  --level-line: #eedcab;
-}
-.vp-checker .result-panel.signal-result-safe {
-  --level-ink: var(--vp-green);
-  --level-icon: var(--vp-green);
-  --level-soft: #ecf7f1;
-  --level-line: #cce6d8;
-}
-.vp-checker .result-panel.signal-result-neutral {
-  --level-ink: #42423e;
-  --level-icon: #66665f;
-  --level-soft: #f4f3f0;
-  --level-line: #e3e1db;
-}
-.vp-checker .result-result .result-summary {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-  margin: -18px -18px 0;
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--level-line);
-  border-radius: 15px 15px 0 0;
-  background: var(--level-soft);
-}
-.vp-checker .result-summary-main {
-  min-width: 0;
-}
-.vp-checker .result-result .risk-icon {
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--level-line);
-  border-radius: 13px;
-  background: var(--vp-white);
-  color: var(--level-icon);
-}
-.vp-checker .result-result .risk-icon svg {
-  width: 26px;
-  height: 26px;
-}
-.vp-checker .result-result .result-label {
   color: var(--vp-muted-2);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-}
-.vp-checker .result-result .result-summary strong {
-  color: var(--level-ink);
   font-family: var(--ig-font-display);
-  font-size: clamp(22px, 2vw, 27px);
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.025em;
-}
-.vp-checker .result-result .risk-score {
-  display: inline-flex;
-  align-items: center;
-  width: auto;
-  min-height: 0;
-  margin-top: 8px;
-  padding: 3px 10px;
-  border: 1px solid var(--level-line);
-  border-radius: 999px;
-  background: var(--vp-white);
-  color: var(--vp-ink-2);
   font-size: 13px;
-  font-weight: 600;
-  line-height: 1.3;
-  white-space: nowrap;
-}
-.vp-checker .risk-score::before {
-  content: none;
-}
-.vp-checker .result-result .vp-checked-snippet {
-  margin: 14px 0 0;
-}
-.vp-checker .result-result .reason-title {
-  margin: 18px 0 8px;
-  color: var(--vp-muted-2);
-  font-family: var(--ig-font-display);
-  font-size: 12px;
   font-weight: 700;
+  line-height: 20px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.vp-checker .result-result .reason-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  margin: 0 0 16px;
+.vp-findings {
+  margin-top: 24px;
+  padding-inline: var(--inset);
 }
-.vp-checker .result-result .reason-list span {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+.vp-findings ol {
+  margin: 12px 0 0;
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--vp-ink-2);
-  font-size: 15.5px;
+  list-style: none;
+}
+.vp-findings li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 16px;
+  padding: 16px 0;
+  border-top: 1px solid var(--vp-line-2);
+  color: var(--vp-ink);
+  font-family: var(--ig-font-display);
+  font-size: clamp(18px, 3.2cqi, 20px);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.vp-findings li > span {
+  color: var(--vp-muted-2);
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.vp-next {
+  margin-top: 8px;
+  padding: 22px var(--inset) 24px;
+  border-radius: 20px;
+  background: var(--vp-card);
+}
+.vp-verdict + .vp-next,
+.vp-checked-snippet + .vp-next {
+  margin-top: 14px;
+}
+.vp-next .vp-outcome-label svg {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--vp-green);
+  color: #fff;
+}
+.vp-checker .vp-next > p {
+  margin: 12px 0 0;
+  color: var(--vp-ink);
+  font-family: var(--ig-font-display);
+  font-size: clamp(18px, 3.2cqi, 20px);
   font-weight: 600;
   line-height: 1.4;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
-.vp-checker .result-result .reason-list svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
-  color: var(--level-icon);
-}
-.vp-checker .result-result .safe-action {
-  grid-template-columns: 26px minmax(0, 1fr);
-  gap: 12px;
-  padding: 14px 16px;
-  border: 1px solid #cfe6d9;
-  border-radius: 14px;
-  background: #eff8f3;
-  color: var(--vp-green);
-}
-.vp-checker .result-result .safe-action > svg {
-  width: 26px;
-  height: 26px;
-}
-.vp-checker .result-result .safe-action small {
-  color: #2f6b52;
-  font-size: 12px;
-}
-.vp-checker .result-result .safe-action strong {
-  color: var(--vp-ink);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-.vp-result-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.vp-result-urgent {
   margin-top: 12px;
 }
-.vp-result-emergency {
+/* Outlined, so it never competes with the black "Check" pill beside it. */
+.vp-result-urgent .vp-pill {
   display: flex;
+  min-height: 60px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.vp-result-urgent .vp-pill .vp-pill-dot {
+  width: 46px;
+  height: 46px;
+  background: var(--vp-accent);
+  color: #fff;
+}
+.vp-result-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 24px;
+  margin-top: 10px;
+  padding-inline: var(--inset);
+}
+.vp-result-tools button {
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  min-height: 48px;
-  padding: 10px 14px;
-  border: 1px solid #e2dfd9;
-  border-radius: 14px;
-  background: var(--vp-white);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--vp-ink);
   font-family: var(--ig-font-display);
   font-size: 15px;
   font-weight: 600;
-  line-height: 1.3;
-  text-decoration: none;
-  box-sizing: border-box;
-  transition:
-    border-color 160ms ease,
-    background 160ms ease;
-}
-/* Hover stays quiet: after the widening this row can land under a cursor
-   that never moved, and it must not look selected. */
-.vp-result-emergency:hover {
-  border-color: #cfcac3;
-  background: #faf9f8;
-}
-.vp-result-emergency > span {
-  flex: 1;
-  min-width: 0;
-}
-.vp-result-emergency svg {
-  width: 19px;
-  height: 19px;
-  flex: none;
-  transition: transform 160ms ease;
-}
-.vp-result-emergency:hover > svg:last-child {
-  transform: translateX(2px);
-}
-.vp-result-emergency > svg:first-child {
-  color: var(--level-ink, var(--vp-accent-ink));
-}
-.vp-result-speak {
-  display: inline-flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 4px 16px 4px 4px;
-  border: 1px solid #e2dfd9;
-  border-radius: 999px;
-  background: var(--vp-white);
-  color: var(--vp-ink);
-  font-family: var(--ig-font-display);
-  font-size: 14px;
-  font-weight: 600;
   cursor: pointer;
-  box-sizing: border-box;
-  transition:
-    border-color 160ms ease,
-    background 160ms ease,
-    color 160ms ease;
 }
-.vp-result-speak:hover {
-  border-color: #cfcac3;
-  background: #faf9f8;
+.vp-result-tools button:hover,
+.vp-result-tools button[aria-pressed="true"] {
+  color: var(--vp-accent-ink);
 }
-.vp-result-speak[aria-pressed="true"] {
-  border-color: var(--vp-ink);
-  background: var(--vp-ink);
-  color: #fff;
-}
-.vp-result-speak-icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
+.vp-result-tools svg {
+  width: 18px;
+  height: 18px;
   flex: none;
-  border-radius: 50%;
+}
+.vp-details-toggle svg {
+  transition: transform 200ms var(--vp-ease);
+}
+.vp-details-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* Verdict, findings and the step share one screen on small phones too. */
+@container (max-width: 330px) {
+  .vp-checker .vp-verdict-title,
+  .vp-ruler {
+    margin-top: 18px;
+  }
+  .result-panel .vp-findings {
+    margin-top: 18px;
+  }
+  .result-panel .vp-findings ol {
+    margin-top: 8px;
+  }
+  .result-panel .vp-findings li {
+    padding-block: 11px;
+    font-size: 17px;
+  }
+  .vp-next {
+    padding-block: 18px 20px;
+  }
+  .vp-checker .vp-next > p {
+    margin-top: 8px;
+    font-size: 17px;
+  }
+}
+/* The same on short laptop screens. */
+@media (min-width: 961px) and (max-height: 800px) {
+  .vp-checker .vp-verdict-title,
+  .vp-ruler {
+    margin-top: 20px;
+  }
+  .result-panel .vp-findings li {
+    padding-block: 13px;
+  }
+  .vp-next {
+    padding-block: 18px 20px;
+  }
+  .vp-checker .vp-next > p {
+    margin-top: 8px;
+  }
+}
+
+/* The slab is already there while the check runs; only its words change. */
+.vp-outcome-wait {
+  display: none;
+  padding-inline: var(--inset);
+}
+.vp-outcome-wait > p {
+  color: var(--vp-muted);
+  font-family: var(--ig-font-display);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.vp-outcome-wait > span {
+  display: block;
+  height: 56px;
+  margin-top: 14px;
+  border-top: 1px solid var(--vp-line-2);
+}
+.vp-outcome-wait > span + span {
+  margin-top: 0;
+}
+.vp-outcome-wait > span:last-child {
+  height: 132px;
+  margin-inline: calc(-1 * var(--inset));
+  border: 0;
+  border-radius: 20px;
   background: var(--vp-card);
-  color: var(--vp-ink);
-  transition:
-    background 160ms ease,
-    color 160ms ease;
 }
-.vp-result-speak:hover .vp-result-speak-icon {
-  background: var(--vp-ink);
-  color: #fff;
-}
-.vp-result-speak[aria-pressed="true"] .vp-result-speak-icon {
-  background: var(--vp-accent);
-  color: #fff;
-}
-.vp-result-speak-icon svg {
-  width: 16px;
-  height: 16px;
-}
+
 /* A stray second click of a double-click on "Check" must not land on the new
    verdict's buttons before they settle. */
-.vp-checker .result-result:not(.result-instant) > .vp-result-actions {
+.vp-checker .result-result:not(.result-instant) > .vp-result-urgent,
+.vp-checker .vp-result-tools:not(.result-instant) {
   animation: vp-result-arm 600ms step-end both;
 }
-/* A new verdict rises in reading order: verdict, findings, step, actions. */
+/* A new verdict rises in reading order: the ruler fills, then findings, the
+   step and the actions. The slab itself stays put. */
 @media (prefers-reduced-motion: no-preference) {
-  .vp-checker .result-result:not(.result-instant) > * {
+  .vp-checker .result-result:not(.result-instant) > :not(.vp-verdict),
+  .vp-checker .result-result:not(.result-instant) .vp-verdict-title {
     animation: vp-result-rise 360ms var(--vp-ease) both;
   }
   .vp-checker .result-result:not(.result-instant) > :nth-child(2) {
-    animation-delay: 45ms;
+    animation-delay: 60ms;
   }
-  .vp-checker .result-result:not(.result-instant) > :nth-child(3) {
-    animation-delay: 90ms;
+  .vp-checker .result-result:not(.result-instant) > :nth-child(n + 3) {
+    animation-delay: 120ms;
   }
-  .vp-checker .result-result:not(.result-instant) > :nth-child(4) {
-    animation-delay: 135ms;
-  }
-  .vp-checker .result-result:not(.result-instant) > :nth-child(n + 5) {
-    animation-delay: 180ms;
-  }
-  .vp-checker .result-result:not(.result-instant) > .vp-result-actions {
+  .vp-checker .result-result:not(.result-instant) > .vp-result-urgent,
+  .vp-checker .vp-result-tools:not(.result-instant) {
     animation:
       vp-result-rise 360ms var(--vp-ease) 180ms both,
       vp-result-arm 600ms step-end 180ms both;
   }
-  .vp-checker .result-skeleton span {
-    animation: vp-skeleton-pulse 1.4s ease-in-out infinite;
+  .vp-checker .result-result:not(.result-instant) .vp-ruler::after {
+    animation: vp-ruler-fill 700ms var(--vp-ease) 80ms both;
+  }
+  .vp-verdict--loading .vp-ruler::after {
+    width: 22%;
+    background: #fff;
+    animation: vp-ruler-scan 1.3s ease-in-out infinite alternate;
   }
 }
 @keyframes vp-result-rise {
@@ -1560,26 +1591,18 @@ body:has(.vp-header)::before {
     pointer-events: auto;
   }
 }
-@keyframes vp-skeleton-pulse {
-  50% {
-    opacity: 0.5;
+@keyframes vp-ruler-fill {
+  from {
+    width: 0;
   }
 }
-.vp-details-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--vp-ink);
-  font-family: var(--ig-font-display);
-  font-size: 15px;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 5px;
-  cursor: pointer;
+@keyframes vp-ruler-scan {
+  from {
+    left: 0;
+  }
+  to {
+    left: 78%;
+  }
 }
 .vp-details {
   margin-top: 16px;
@@ -1619,27 +1642,50 @@ body:has(.vp-header)::before {
     column-gap: clamp(28px, 3vw, 44px);
     align-items: start;
   }
-  .vp-checker.is-expanded .vp-checker-body > h2 {
-    grid-column: 1 / -1;
+  /* The title belongs to the form; the result takes its own full column. */
+  .vp-checker.is-expanded .vp-checker-body {
+    grid-template-rows: auto 1fr;
   }
   .vp-checker.is-expanded .check-outcome {
-    margin-top: 20px;
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
   .vp-checker.is-expanded .result-panel {
     margin-top: 0;
   }
-  .vp-checker.is-expanded .result-panel.result-loading {
-    background: var(--vp-white);
+  /* A running check already takes the height of a typical risky verdict, so
+     the card grows once, with the morph. Calmer verdicts ease back. */
+  .vp-checker.is-expanded .check-outcome {
+    --vp-reserve: 640px;
+    min-height: 0;
+    transition: min-height 420ms var(--vp-ease);
   }
-  .vp-checker.is-expanded .result-loading .result-skeleton {
-    display: grid;
-    gap: 12px;
-    margin-top: 18px;
+  .vp-checker.is-expanded .check-outcome:has(> .result-loading) {
+    min-height: var(--vp-reserve);
+  }
+  .vp-checker.is-expanded .result-loading .vp-outcome-wait {
+    display: block;
+    margin-top: 26px;
   }
   .vp-checker.is-expanded .vp-outcome-idle {
-    padding: 20px 22px;
-    border: 1.5px dashed #e2dfd9;
-    border-radius: 16px;
+    padding: 24px var(--inset) 10px;
+    border-radius: 20px;
+    background: var(--vp-card);
+  }
+  .vp-checker.is-expanded .vp-get {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vp-checker.is-expanded .vp-get li {
+    padding: 16px 0;
+    border: 0;
+    border-top: 1px solid var(--vp-line-2);
+  }
+  .vp-checker.is-expanded .vp-get strong {
+    font-size: 20px;
+  }
+  .vp-checker.is-expanded .vp-get small {
+    margin-top: 4px;
+    font-size: 16px;
   }
 
   /* Morph between the two layouts (src/lib/hero-morph.ts): the card is one
@@ -1670,7 +1716,7 @@ body:has(.vp-header)::before {
     background: transparent;
     box-shadow: none;
   }
-  /* A spinner under the narrow form would only stretch the first snapshot. */
+  /* A result under the narrow form would only stretch the first snapshot. */
   html[data-vp-morph] .vp-checker:not(.is-expanded) .check-outcome {
     display: none;
   }
@@ -1719,6 +1765,16 @@ html[data-vp-morph]::view-transition-new(vp-checker-foot) {
   inset-inline-start: 0;
   inline-size: auto;
   block-size: auto;
+}
+@media (min-width: 1200px) {
+  .vp-checker.is-expanded .check-outcome {
+    --vp-reserve: 660px;
+  }
+}
+@media (min-width: 1200px) and (min-height: 801px) {
+  .vp-checker.is-expanded .check-outcome {
+    --vp-reserve: 700px;
+  }
 }
 /* Without view transitions the verdict column still eases in. */
 @supports not (view-transition-name: none) {
@@ -1869,9 +1925,6 @@ html[data-vp-morph]::view-transition-new(vp-checker-foot) {
   .vp-get li + li {
     border-left: 0;
     border-top: 1px solid #e8e6e3;
-  }
-  .vp-checker .reason-list {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -4883,121 +4936,64 @@ body:has(.vp-widget)::before {
   font-size: 14px;
 }
 
-/* Detailed breakdown under the checker ("Подробный разбор"). */
+/* Detailed breakdown ("Подробный разбор"): the result column simply goes on. */
 .vp-report {
   display: grid;
-  gap: 18px;
-  padding: 22px;
-  border: 1px solid var(--vp-line-2);
-  border-radius: 20px;
-  background: var(--vp-white);
+  gap: 24px;
   color: var(--vp-ink);
-  --vp-report-ink: var(--vp-ink);
-  --vp-report-soft: var(--vp-card);
 }
-.vp-report--safe {
-  --vp-report-ink: var(--vp-green);
-  --vp-report-soft: var(--vp-green-soft);
+.vp-report .vp-findings {
+  margin: 0;
 }
-.vp-report--suspicious {
-  --vp-report-ink: #9a4a0b;
-  --vp-report-soft: #fff1e2;
+.vp-report .vp-findings li {
+  font-size: 17px;
 }
-.vp-report--high_risk {
-  --vp-report-ink: var(--vp-accent-ink);
-  --vp-report-soft: var(--vp-accent-soft);
+.vp-findings ul {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
 }
-.vp-report-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--vp-line);
+.vp-findings li > svg {
+  align-self: start;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  color: var(--vp-green);
 }
-.vp-report-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--vp-ink);
-  font-family: var(--ig-font-display);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+.vp-report-facts {
+  margin: 0;
+  padding-inline: var(--inset);
 }
-.vp-report-label i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--vp-report-ink);
-}
-.vp-report-label i.is-hot {
-  animation: vp-blink 1.2s ease-in-out infinite;
-}
-.vp-report-score {
-  padding: 5px 12px;
-  border-radius: 100px;
-  background: var(--vp-report-soft);
-  color: var(--vp-report-ink);
-  font-family: var(--ig-font-display);
-  font-size: 14px;
-  font-weight: 700;
-}
-.vp-report-title {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-}
-.vp-report-icon {
+.vp-report-facts > div {
   display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  flex: none;
-  border-radius: 14px;
-  background: var(--vp-report-soft);
-  color: var(--vp-report-ink);
+  grid-template-columns: minmax(96px, 22%) minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--vp-line-2);
+  font-family: var(--ig-font-display);
+  font-size: 16px;
+  line-height: 1.5;
 }
-.vp-report-icon svg {
-  width: 26px;
-  height: 26px;
+.vp-report-facts > div:last-child {
+  border-bottom: 1px solid var(--vp-line-2);
 }
-.vp-report-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  color: #6f6c69;
-  font-size: 14px;
+.vp-report-facts dt {
+  color: var(--vp-muted-2);
   font-weight: 500;
 }
-.vp-report-meta b {
-  color: var(--vp-ink);
+.vp-report-facts dd {
+  min-width: 0;
+  margin: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
-.vp-report-meta .vp-tag {
-  padding: 4px 10px;
-  font-size: 11px;
-}
-.vp-home .vp-report-title h3 {
-  margin-top: 6px;
-  color: var(--vp-ink);
-  font-size: clamp(24px, 2.4vw, 30px);
-  line-height: 1.12;
-  letter-spacing: -0.03em;
+.vp-report-facts b {
+  font-weight: inherit;
 }
 .vp-report-quote {
   margin: 0;
-  padding: 12px 16px;
-  border-radius: 14px 14px 14px 4px;
-  background: var(--vp-card);
-  color: var(--vp-ink-2);
-  font-size: 15px;
-  line-height: 1.55;
+  font-weight: 500;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 .vp-report-quote > span {
   display: -webkit-box;
@@ -5005,109 +5001,61 @@ body:has(.vp-widget)::before {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.vp-report-display {
-  color: var(--vp-ink-2);
-  font-family: var(--ig-font-display);
-  font-size: 17px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.vp-report-speak {
-  justify-self: start;
-}
 .vp-report-speak-note {
-  margin: -8px 0 0;
+  padding-inline: var(--inset);
   color: var(--vp-muted-2);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
 }
-.vp-report-text {
-  color: #4a4847;
-  font-size: 15.5px;
+.vp-home .vp-report-text {
+  padding-inline: var(--inset);
+  color: var(--vp-ink-2);
+  font-size: 16px;
   font-weight: 500;
   line-height: 1.6;
   white-space: pre-line;
 }
-.vp-report-block {
-  padding-top: 16px;
-  border-top: 1px solid var(--vp-line);
-}
-.vp-home .vp-report h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--vp-ink);
-  font-family: var(--ig-font-display);
-  font-size: 15px;
-  font-weight: 700;
-}
-.vp-report-block .vp-numbered {
-  margin-top: 12px;
-}
-.vp-report-advice {
-  padding: 16px 18px;
-  border: 1px solid #bfe3d2;
-  border-radius: 16px;
-  background: #f3faf6;
-}
-.vp-report-advice h4 svg {
-  width: 18px;
-  height: 18px;
-  color: var(--vp-green);
-}
-.vp-report-advice .vp-list {
-  margin-top: 12px;
-}
-.vp-report-advice .vp-list li {
-  color: var(--vp-ink);
-  font-size: 16px;
-}
-.vp-report-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--vp-line);
-  color: #6f6c69;
-  font-size: 14px;
-  font-weight: 600;
-}
-.vp-report-foot .vp-pill {
-  min-height: 50px;
-  padding: 5px 20px 5px 5px;
-  font-size: 15px;
-}
+.vp-report .vp-callout,
 .vp-report-passport {
-  padding: 16px 18px;
-  border: 1px solid var(--vp-line-2);
-  border-radius: 16px;
-  background: #fafaf9;
+  padding: 22px var(--inset) 24px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--vp-card);
+}
+.vp-home .vp-report-passport h3 {
+  margin-top: 18px;
+  font-size: 22px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.vp-report-passport .vp-card-top {
+  border-color: var(--vp-line-2);
 }
 .vp-report-passport-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 20px;
-  margin-top: 14px;
+  gap: 20px 24px;
+  margin-top: 18px;
+}
+.vp-home .vp-report-passport h4 {
+  color: var(--vp-ink);
+  font-size: 16px;
+  font-weight: 700;
 }
 .vp-report-passport-section .vp-list {
   margin-top: 8px;
   gap: 6px;
 }
 .vp-report-passport-section .vp-list li {
-  font-size: 14.5px;
+  font-size: 15px;
 }
 .vp-home .vp-report-passport-section.is-warning h4 {
-  color: #9a4a0b;
+  color: var(--vp-accent-ink);
 }
 .vp-home .vp-report-passport-section.is-safe h4 {
   color: var(--vp-green);
 }
-@media (max-width: 560px) {
-  .vp-report {
-    padding: 18px 16px;
-  }
+@container (max-width: 480px) {
   .vp-report-passport-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -5390,15 +5338,12 @@ body:has(.vp-widget)::before {
   .vp-checker .upload-button,
   .vp-checker .clear-button,
   .vp-checker .vp-ocr-remove,
-  .vp-result-speak,
-  .vp-result-speak-icon,
-  .vp-result-emergency,
-  .vp-result-emergency svg {
+  .vp-details-toggle svg,
+  .vp-checker.is-expanded .check-outcome {
     transition: none;
   }
   .vp-spin,
-  .vp-status[data-state="loading"] i,
-  .vp-report-label i.is-hot {
+  .vp-status[data-state="loading"] i {
     animation: none;
   }
 }

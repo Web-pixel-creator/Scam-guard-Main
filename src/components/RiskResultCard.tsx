@@ -1,16 +1,8 @@
-import {
-  Question,
-  SealCheck,
-  ShieldCheck,
-  ShieldWarning,
-  SpeakerHigh,
-  Stop,
-  Warning,
-} from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { Check, SealCheck, Warning } from "@phosphor-icons/react";
 import { useLang } from "@/lib/lang-context";
 import { t } from "@/lib/i18n";
-import { ADVICE, REASON_LABELS, type ReasonCode, type RiskLevel } from "@/lib/risk/rules";
+import { REASON_LABELS, type ReasonCode, type RiskLevel } from "@/lib/risk/rules";
+import { resultSteps } from "@/lib/risk/result-steps";
 import type { PhoneIntelligencePassport } from "@/lib/risk/phone-intelligence";
 import type { PhoneReputationSummary } from "@/lib/risk/phone-reputation";
 import {
@@ -18,10 +10,8 @@ import {
   type RiskPassportSection,
   type RiskPassportSummary,
 } from "@/lib/risk/risk-passport";
-import { filterAdvice } from "@/lib/telegram/advice-filter";
 import type { BankSmsKind } from "@/lib/risk/reported-bank-sms";
-import { Callout, Pill, PillButton } from "@/components/viper/kit";
-import { displayRiskScore } from "@/lib/risk/display-score";
+import { Callout, Pill } from "@/components/viper/kit";
 
 export type CheckResult = {
   reportedBankSms?: BankSmsKind | null; // UI-only hint from the submitted revision; no raw text.
@@ -45,26 +35,6 @@ export type CheckResult = {
   phoneReputation?: PhoneReputationSummary | null;
 };
 
-type LevelStyle = {
-  icon: typeof ShieldCheck;
-  key: string;
-  tag: "low" | "medium" | "high" | "critical";
-};
-
-const TAG_LABELS: Record<RiskLevel, { ru: string; uz: string; en: string }> = {
-  safe: { ru: "Безопасно", uz: "Xavfsiz", en: "Safe" },
-  unknown: { ru: "Неизвестно", uz: "Noma’lum", en: "Unknown" },
-  suspicious: { ru: "Подозрительно", uz: "Shubhali", en: "Watch" },
-  high_risk: { ru: "Обман", uz: "Aldov", en: "Scam" },
-};
-
-const LEVEL_STYLES: Record<RiskLevel, LevelStyle> = {
-  safe: { icon: ShieldCheck, key: "risk_safe", tag: "low" },
-  unknown: { icon: Question, key: "risk_unknown", tag: "medium" },
-  suspicious: { icon: Warning, key: "risk_suspicious", tag: "high" },
-  high_risk: { icon: ShieldWarning, key: "risk_high", tag: "critical" },
-};
-
 const TYPE_LABELS: Record<string, { ru: string; uz: string; en: string }> = {
   phone: { ru: "Телефон", uz: "Telefon", en: "Phone" },
   telegram: { ru: "Telegram", uz: "Telegram", en: "Telegram" },
@@ -75,11 +45,32 @@ const TYPE_LABELS: Record<string, { ru: string; uz: string; en: string }> = {
   unknown: { ru: "Запрос", uz: "So‘rov", en: "Input" },
 };
 
-const SPEECH_UNAVAILABLE = {
-  ru: "Озвучивание недоступно в этом браузере.",
-  uz: "Bu brauzerda ovoz chiqarib o‘qish ishlamaydi.",
-  en: "Read aloud is unavailable in this browser.",
+const COPY = {
+  ru: {
+    type: "Тип",
+    checked: "Проверяли",
+    reports: "Жалобы",
+    moreReasons: "Ещё признаки",
+    moreSteps: "Что ещё сделать",
+  },
+  uz: {
+    type: "Turi",
+    checked: "Tekshirildi",
+    reports: "Shikoyatlar",
+    moreReasons: "Yana belgilar",
+    moreSteps: "Yana nima qilish kerak",
+  },
+  en: {
+    type: "Type",
+    checked: "Checked",
+    reports: "Reports",
+    moreReasons: "More signs",
+    moreSteps: "What else to do",
+  },
 } as const;
+
+/** The short verdict above the breakdown already shows this many reasons. */
+const SHOWN_REASONS = 2;
 
 const PASSPORT_CONTEXT_REASON_CODES = new Set<ReasonCode>([
   "valid_uz_phone",
@@ -88,135 +79,46 @@ const PASSPORT_CONTEXT_REASON_CODES = new Set<ReasonCode>([
   "new_telegram_account",
 ]);
 
+/**
+ * "Detailed breakdown" under the short verdict: only what the verdict does not
+ * show yet (what was checked, context, further signs and steps).
+ */
 export function RiskResultCard({ result }: { result: CheckResult }) {
   const { lang } = useLang();
-  const s = LEVEL_STYLES[result.level];
-  const Icon = s.icon;
-  const contextualAdvice = filterAdvice(result.level, result.reasons, lang, {
-    reportedBankSms: result.reportedBankSms,
-  });
-  const fallbackAdvice = ADVICE[result.level][lang].slice(
-    0,
-    result.level === "safe" || result.level === "unknown" ? 2 : 3,
-  );
-  const advice = contextualAdvice.length > 0 ? contextualAdvice : fallbackAdvice;
-  const isHot = result.level === "high_risk" || result.level === "suspicious";
-  const isUnknown = result.level === "unknown";
+  const copy = COPY[lang];
   const typeLabel = TYPE_LABELS[result.type]?.[lang] ?? result.type;
-  const displayScore = displayRiskScore(result.score);
   const passport = buildRiskPassportSummary(result, lang);
-  const title = passport?.title ?? t(s.key as never, lang);
-  const reasonsToShow = passport
-    ? result.reasons.filter((reason) => !PASSPORT_CONTEXT_REASON_CODES.has(reason))
-    : result.reasons;
-
-  // "Read aloud" — Web Speech API. Cleans up on unmount and on result/lang change.
-  const [speaking, setSpeaking] = useState(false);
-  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
-  useEffect(() => {
-    setSpeaking(false);
-    setSpeechNotice(null);
-    return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, [result, lang]);
-
-  const speak = () => {
-    if (
-      typeof window === "undefined" ||
-      !("speechSynthesis" in window) ||
-      typeof SpeechSynthesisUtterance === "undefined"
-    ) {
-      setSpeechNotice(SPEECH_UNAVAILABLE[lang]);
-      return;
-    }
-    if (speaking) {
-      window.speechSynthesis.cancel();
-      setSpeaking(false);
-      return;
-    }
-    setSpeechNotice(null);
-    const verdict = t(s.key as never, lang);
-    const whatToDo = { ru: "Что делать:", uz: "Nima qilish kerak:", en: "What to do:" }[lang];
-    const parts = [
-      `${TAG_LABELS[result.level][lang]}. ${verdict}.`,
-      result.explanation ?? "",
-      `${whatToDo} ${advice.join(". ")}`,
-    ].filter(Boolean);
-    const utter = new SpeechSynthesisUtterance(parts.join(" "));
-    utter.lang = { ru: "ru-RU", uz: "uz-UZ", en: "en-US" }[lang];
-    utter.rate = 0.95;
-    utter.onend = () => setSpeaking(false);
-    utter.onerror = (event) => {
-      setSpeaking(false);
-      if (event.error !== "canceled" && event.error !== "interrupted") {
-        setSpeechNotice(SPEECH_UNAVAILABLE[lang]);
-      }
-    };
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utter);
-    setSpeaking(true);
-  };
-
-  const scoreLabel = isUnknown
-    ? {
-        ru: "Оценка риска · Недостаточно данных",
-        uz: "Xavf bahosi · Ma’lumot yetarli emas",
-        en: "Risk score · Insufficient data",
-      }[lang]
-    : `${{ ru: "Оценка", uz: "Baho", en: "Score" }[lang]} · ${displayScore} / 100`;
+  const moreReasons = result.reasons
+    .slice(SHOWN_REASONS)
+    .filter((reason) => !passport || !PASSPORT_CONTEXT_REASON_CODES.has(reason));
+  const moreSteps = resultSteps(result, lang).slice(1);
 
   return (
-    <div className={`vp-report vp-report--${result.level}`}>
-      <div className="vp-report-head">
-        <span className="vp-report-label">
-          <i aria-hidden="true" className={isHot ? "is-hot" : undefined} />
-          {{ ru: "Результат", uz: "Natija", en: "Result" }[lang]}
-        </span>
-        <span className="vp-report-score">{scoreLabel}</span>
-      </div>
-
-      <div className="vp-report-title">
-        <span className="vp-report-icon" aria-hidden="true">
-          <Icon weight="fill" />
-        </span>
+    <div className="vp-report">
+      <dl className="vp-report-facts">
         <div>
-          <p className="vp-report-meta">
-            {{ ru: "Тип:", uz: "Turi:", en: "Type:" }[lang]} <b>{typeLabel}</b>
-            <span className={`vp-tag vp-tag--${s.tag}`}>{TAG_LABELS[result.level][lang]}</span>
-          </p>
-          <h3>{title}</h3>
+          <dt>{copy.type}</dt>
+          <dd>
+            <b>{typeLabel}</b>
+          </dd>
         </div>
-      </div>
-
-      {result.type === "text" || result.type === "payment" ? (
-        <blockquote className="vp-report-quote">
-          <span>{result.display}</span>
-        </blockquote>
-      ) : (
-        <p className="vp-report-display" translate="no">
-          {result.display}
-        </p>
-      )}
-
-      <PillButton
-        tone="outline"
-        className="vp-pill--small vp-report-speak"
-        onClick={speak}
-        aria-pressed={speaking}
-        icon={speaking ? <Stop weight="fill" /> : <SpeakerHigh weight="fill" />}
-      >
-        {speaking
-          ? { ru: "Остановить чтение", uz: "O‘qishni to‘xtatish", en: "Stop reading" }[lang]
-          : { ru: "Прочитать вслух", uz: "Ovoz chiqarib o‘qish", en: "Read aloud" }[lang]}
-      </PillButton>
-      {speechNotice && (
-        <p className="vp-report-speak-note" role="status" aria-live="polite">
-          {speechNotice}
-        </p>
-      )}
+        <div>
+          <dt>{copy.checked}</dt>
+          <dd>
+            {result.type === "text" || result.type === "payment" ? (
+              <blockquote className="vp-report-quote">
+                <span>{result.display}</span>
+              </blockquote>
+            ) : (
+              <span translate="no">{result.display}</span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{copy.reports}</dt>
+          <dd>{Math.max(0, result.knownReports)}</dd>
+        </div>
+      </dl>
 
       {passport && <RiskPassportPanel passport={passport} />}
 
@@ -294,44 +196,37 @@ export function RiskResultCard({ result }: { result: CheckResult }) {
         </Callout>
       )}
 
-      {reasonsToShow.length > 0 && (
-        <div className="vp-report-block">
-          <h4>{t("why_title", lang)}</h4>
-          <ol className="vp-numbered">
-            {reasonsToShow.map((reason, index) => (
+      {moreReasons.length > 0 && (
+        <div className="vp-findings">
+          <h4 className="vp-outcome-label">{copy.moreReasons}</h4>
+          <ol start={SHOWN_REASONS + 1}>
+            {moreReasons.map((reason, index) => (
               <li key={reason}>
-                <span aria-hidden="true">{index + 1}</span>
-                <span>{REASON_LABELS[reason]?.[lang] ?? reason}</span>
+                <span aria-hidden="true">{String(SHOWN_REASONS + index + 1).padStart(2, "0")}</span>
+                {REASON_LABELS[reason]?.[lang] ?? reason}
               </li>
             ))}
           </ol>
         </div>
       )}
 
-      <div className="vp-report-advice">
-        <h4>
-          <ShieldCheck weight="fill" aria-hidden="true" />
-          {t("what_to_do", lang)}
-        </h4>
-        <ul className="vp-list vp-list--check">
-          {advice.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="vp-report-foot">
-        <span>
-          {{ ru: "Жалобы", uz: "Shikoyatlar", en: "Reports" }[lang]} ·{" "}
-          {result.knownReports > 0 ? result.knownReports : "0"}
-        </span>
-        <div className="vp-actions">
-          {isHot && <Pill to="/emergency">{t("emergency_cta", lang)}</Pill>}
-          <Pill to="/report" tone={isHot ? "outline" : "dark"}>
-            {t("report_btn", lang)}
-          </Pill>
+      {moreSteps.length > 0 && (
+        <div className="vp-findings">
+          <h4 className="vp-outcome-label">{copy.moreSteps}</h4>
+          <ul>
+            {moreSteps.map((step) => (
+              <li key={step}>
+                <Check weight="bold" aria-hidden="true" />
+                {step}
+              </li>
+            ))}
+          </ul>
         </div>
-      </div>
+      )}
+
+      <Pill to="/report" tone="outline">
+        {t("report_btn", lang)}
+      </Pill>
     </div>
   );
 }
@@ -341,8 +236,8 @@ function RiskPassportPanel({ passport }: { passport: RiskPassportSummary }) {
     <div className="vp-report-passport" aria-label={passport.title}>
       <div className="vp-card-top">
         <span>{passport.eyebrow}</span>
-        <span className="vp-tag">{passport.kind}</span>
       </div>
+      <h3>{passport.title}</h3>
       <div className="vp-report-passport-grid">
         {passport.sections.map((section, index) => (
           <RiskPassportSectionBlock section={section} key={`${section.id}-${index}`} />

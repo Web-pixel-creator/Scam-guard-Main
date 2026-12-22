@@ -18,6 +18,8 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import { RiskResultCard, type CheckResult } from "@/components/RiskResultCard";
+import { resultSteps } from "@/lib/risk/result-steps";
+import { REASON_LABELS } from "@/lib/risk/rules";
 
 const BASE_RESULT: CheckResult = {
   type: "payment",
@@ -60,5 +62,21 @@ describe("RiskResultCard", () => {
     expect(paymentHtml).toMatch(
       /<blockquote class="vp-report-quote"><span>[\s\S]*?<\/span><\/blockquote>/,
     );
+  });
+
+  it.each(["ru", "uz", "en"] as const)("adds only what the short verdict omits (%s)", (lang) => {
+    mockLang.value = lang;
+    const reasons = ["asks_for_sms_code", "impersonates_bank", "uses_urgency"] as const;
+    const result: CheckResult = { ...BASE_RESULT, reasons: [...reasons] };
+    const html = renderToStaticMarkup(<RiskResultCard result={result} />);
+    const [firstStep, ...otherSteps] = resultSteps(result, lang);
+
+    expect(html).not.toContain(REASON_LABELS.asks_for_sms_code[lang]);
+    expect(html).not.toContain(REASON_LABELS.impersonates_bank[lang]);
+    expect(html).toContain(REASON_LABELS.uses_urgency[lang]);
+    expect(html).not.toContain(firstStep);
+    expect(otherSteps.length).toBeGreaterThan(0);
+    for (const step of otherSteps) expect(html).toContain(step.replaceAll("'", "&#x27;"));
+    expect(html).not.toContain('href="/emergency"');
   });
 });

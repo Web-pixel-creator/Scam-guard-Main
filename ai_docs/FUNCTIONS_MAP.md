@@ -45,12 +45,16 @@ Signatures and intent only. See file paths for source.
 - `CheckInput()` starts empty with localized example chips, stages screenshots
   locally without invoking OCR until explicit consent (`issueOcrTicket` →
   `ocrExtract`), ignores stale check settlements via revision checks, and renders
-  first-action advice via `filterAdvice(..., { reportedBankSms })`. It accepts an
+  the first step from `resultSteps(result, lang)` (`src/lib/risk/result-steps.ts`,
+  `filterAdvice(..., { reportedBankSms })` with general advice as fallback). It accepts an
   `initial` snapshot (restored after Back, shown without scrolling), reports
   `onSubmitStart`/`onSnapshot`/`onCleared`, renders input and outcome columns
   (`.check-compose` / `.check-outcome`) and scrolls a new verdict, its first step
   and the urgent exit into view once via `resultScrollOffset()`
   (`src/lib/check-result-scroll.ts`).
+- `RiskResultCard({ result })` is the breakdown under the short verdict: checked
+  input, reports, passport/directory context, reasons after the first two and
+  `resultSteps()` after the first one. It never repeats the verdict (`D-126`).
 - `HeroGrid({ children })` (`src/components/home/blocks.tsx`) wraps the `/` and
   `/check` hero copy and checker; after a check is sent it adds `is-result` /
   `is-expanded` (wide screens: copy steps aside, text and verdict side by side,

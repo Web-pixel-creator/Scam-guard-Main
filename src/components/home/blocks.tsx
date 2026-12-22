@@ -3,6 +3,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowRight,
+  CaretDown,
   ChatText,
   Check,
   Image as ImageIcon,
@@ -133,24 +134,23 @@ function HeroChecker({
               </div>
             ) : null
           }
+          resultTool={
+            <button
+              type="button"
+              className="vp-details-toggle"
+              aria-expanded={detailsOpen}
+              aria-controls="check-details"
+              onClick={() => setDetailsOpen((open) => !open)}
+            >
+              {detailsOpen ? copy.hideDetails : copy.details}
+              <CaretDown weight="bold" aria-hidden="true" />
+            </button>
+          }
         >
-          {result && (
-            <>
-              <button
-                type="button"
-                className="vp-details-toggle"
-                aria-expanded={detailsOpen}
-                aria-controls="check-details"
-                onClick={() => setDetailsOpen((open) => !open)}
-              >
-                {detailsOpen ? copy.hideDetails : copy.details}
-              </button>
-              {detailsOpen && (
-                <div className="vp-details" id="check-details">
-                  <RiskResultCard result={result} />
-                </div>
-              )}
-            </>
+          {result && detailsOpen && (
+            <div className="vp-details" id="check-details">
+              <RiskResultCard result={result} />
+            </div>
           )}
         </CheckInput>
       </div>
