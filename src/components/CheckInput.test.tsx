@@ -47,19 +47,19 @@ describe("CheckInput unknown verdict safety", () => {
   it.each([
     [
       "ru",
-      "По этому тексту нельзя сказать точно, безопасно ли это",
+      "Пока нельзя сказать точно, безопасно ли это",
       "Явных опасных признаков не найдено",
       "Уже отправили код или деньги? Срочные шаги",
     ],
     [
       "uz",
-      "Bu matn bo‘yicha xavfsiz yoki xavfli ekanini aniq aytib bo‘lmaydi",
+      "Xavfsiz yoki xavfli ekanini hozircha aniq aytib bo‘lmaydi",
       "Aniq xavf belgilari topilmadi",
       "Kod yoki pul yuborib qo‘ydingizmi? Shoshilinch qadamlar",
     ],
     [
       "en",
-      "This text alone is not enough to confirm whether it is safe",
+      "We can’t say for sure yet whether this is safe",
       "No clear danger signals found",
       "Already sent a code or money? Urgent steps",
     ],
