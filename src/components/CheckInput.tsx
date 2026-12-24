@@ -76,7 +76,7 @@ const SIGNAL_COPY = {
       high_risk: ["Опасно", "Похоже на обман"],
     },
     scoreLabel: "Риск: {score} из 100",
-    noReasons: "Явных опасных признаков не найдено",
+    noReasons: "По этому тексту нельзя сказать точно, безопасно ли это",
     next: "Что сделать сейчас",
     readAloud: "Прочитать вслух",
     stopReading: "Остановить чтение",
@@ -129,7 +129,7 @@ const SIGNAL_COPY = {
       high_risk: ["Xavfli", "Aldovga o‘xshaydi"],
     },
     scoreLabel: "Xavf: {score} / 100",
-    noReasons: "Aniq xavf belgilari topilmadi",
+    noReasons: "Bu matn bo‘yicha xavfsiz yoki xavfli ekanini aniq aytib bo‘lmaydi",
     next: "Hozir nima qilish kerak",
     readAloud: "Ovoz chiqarib o‘qish",
     stopReading: "O‘qishni to‘xtatish",
@@ -181,7 +181,7 @@ const SIGNAL_COPY = {
       high_risk: ["Danger", "Likely a scam"],
     },
     scoreLabel: "Risk: {score} / 100",
-    noReasons: "No clear danger signals found",
+    noReasons: "This text alone is not enough to confirm whether it is safe",
     next: "What to do now",
     readAloud: "Read aloud",
     stopReading: "Stop reading",
@@ -558,7 +558,8 @@ export function CheckInput({
 
   const copy = SIGNAL_COPY[lang];
   const verdictTitle: readonly string[] = result ? copy.verdict[result.level] : [];
-  const isUrgentResult = result?.level === "high_risk" || result?.level === "suspicious";
+  const showUrgentAction =
+    result?.level === "high_risk" || result?.level === "suspicious" || result?.level === "unknown";
   const mappedReasons = result
     ? result.reasons.slice(0, 2).map((reason) => REASON_LABELS[reason][lang])
     : [];
@@ -881,7 +882,7 @@ export function CheckInput({
                 </h4>
                 <p>{nextAction}</p>
               </div>
-              {isUrgentResult && (
+              {showUrgentAction && (
                 <div className="vp-result-urgent" ref={urgentRef}>
                   <Pill to="/emergency" tone="outline">
                     {copy.urgentAction}
