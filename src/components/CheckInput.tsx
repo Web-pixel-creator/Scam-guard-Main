@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   ArrowRight as SignalArrowRight,
+  Check,
   CheckCircle as SignalCheckCircle,
   Sparkle as SignalSparkle,
   SpeakerHigh,
@@ -22,10 +22,13 @@ import {
   type MetaIntentCheckResult,
 } from "@/lib/check.functions";
 import type { CheckResult } from "./RiskResultCard";
-import { ADVICE, REASON_LABELS } from "@/lib/risk/rules";
-import { filterAdvice } from "@/lib/telegram/advice-filter";
+import { Pill } from "@/components/viper/kit";
+import { REASON_LABELS } from "@/lib/risk/rules";
+import { resultSteps } from "@/lib/risk/result-steps";
 import { reportedBankSms } from "@/lib/risk/reported-bank-sms";
 import { displayRiskScore } from "@/lib/risk/display-score";
+import { resultScrollOffset } from "@/lib/check-result-scroll";
+import type { CheckMemory } from "@/lib/check-memory";
 import { createWebOcrLifecycle, type WebOcrSelection } from "@/lib/web-ocr-lifecycle";
 import { digestWebOcrImage } from "@/lib/web-ocr-image-digest";
 
@@ -66,12 +69,14 @@ const SIGNAL_COPY = {
     loadingOcr: "Читаем скриншот",
     loadingSub: "Ссылки, давление, просьбы о кодах и переводах",
     resultLabel: "Результат проверки",
-    safe: "Явных признаков обмана нет",
-    suspicious: "Подозрительно — будьте осторожны",
-    highRisk: "Опасно — похоже на обман",
-    unknown: "Недостаточно данных",
+    verdict: {
+      safe: ["Явных признаков обмана нет"],
+      unknown: ["Недостаточно данных"],
+      suspicious: ["Подозрительно", "Будьте осторожны"],
+      high_risk: ["Опасно", "Похоже на обман"],
+    },
     scoreLabel: "Риск: {score} из 100",
-    noReasons: "Явных опасных признаков не найдено",
+    noReasons: "Пока нельзя сказать точно, безопасно ли это",
     next: "Что сделать сейчас",
     readAloud: "Прочитать вслух",
     stopReading: "Остановить чтение",
@@ -117,12 +122,14 @@ const SIGNAL_COPY = {
     loadingOcr: "Skrinshot o‘qilmoqda",
     loadingSub: "Havolalar, bosim, kod va pul o‘tkazish so‘rovlari",
     resultLabel: "Tekshiruv natijasi",
-    safe: "Aniq aldov belgilari yo‘q",
-    suspicious: "Shubhali — ehtiyot bo‘ling",
-    highRisk: "Xavfli — aldovga o‘xshaydi",
-    unknown: "Ma’lumot yetarli emas",
+    verdict: {
+      safe: ["Aniq aldov belgilari yo‘q"],
+      unknown: ["Ma’lumot yetarli emas"],
+      suspicious: ["Shubhali", "Ehtiyot bo‘ling"],
+      high_risk: ["Xavfli", "Aldovga o‘xshaydi"],
+    },
     scoreLabel: "Xavf: {score} / 100",
-    noReasons: "Aniq xavf belgilari topilmadi",
+    noReasons: "Xavfsiz yoki xavfli ekanini hozircha aniq aytib bo‘lmaydi",
     next: "Hozir nima qilish kerak",
     readAloud: "Ovoz chiqarib o‘qish",
     stopReading: "O‘qishni to‘xtatish",
@@ -167,12 +174,14 @@ const SIGNAL_COPY = {
     loadingOcr: "Reading the screenshot",
     loadingSub: "Links, pressure, requests for codes and transfers",
     resultLabel: "Check result",
-    safe: "No clear scam signs",
-    suspicious: "Suspicious — be careful",
-    highRisk: "Danger — likely a scam",
-    unknown: "Not enough data",
+    verdict: {
+      safe: ["No clear scam signs"],
+      unknown: ["Not enough data"],
+      suspicious: ["Suspicious", "Be careful"],
+      high_risk: ["Danger", "Likely a scam"],
+    },
     scoreLabel: "Risk: {score} / 100",
-    noReasons: "No clear danger signals found",
+    noReasons: "We can’t say for sure yet whether this is safe",
     next: "What to do now",
     readAloud: "Read aloud",
     stopReading: "Stop reading",
@@ -226,15 +235,39 @@ function validateInput(value: string, hasOcr: boolean, lang: Lang): string | nul
   return null;
 }
 
+/** What the hero checker keeps in tab memory (see `@/lib/check-memory`). */
+export type CheckInputSnapshot = Omit<CheckMemory, "detailsOpen">;
+
 export function CheckInput({
   defaultValue = "",
+  initial,
   onResult,
+  onSubmitStart,
+  onSnapshot,
+  onCleared,
+  outcomeIdle,
+  resultTool,
+  children,
 }: {
   defaultValue?: string;
+  /** A check restored after Back: shown as it was, without scrolling. */
+  initial?: CheckInputSnapshot | null;
   onResult?: (r: CheckResult | null) => void;
+  /** A real check was sent (the input passed validation). */
+  onSubmitStart?: () => void;
+  /** The text, verdict or answer changed. */
+  onSnapshot?: (snapshot: CheckInputSnapshot) => void;
+  /** The visitor pressed "Clear". */
+  onCleared?: () => void;
+  /** Shown in the result column while it has nothing else to show. */
+  outcomeIdle?: ReactNode;
+  /** One more quiet action beside "Read aloud" (the breakdown toggle). */
+  resultTool?: ReactNode;
+  /** More result content under the short verdict (the full breakdown). */
+  children?: ReactNode;
 }) {
   const { lang } = useLang();
-  const [value, setValue] = useState(defaultValue);
+  const [value, setValue] = useState(initial?.value ?? defaultValue);
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
   const [imageName, setImageName] = useState<string | null>(null);
   const [imageSelection, setImageSelection] = useState<WebOcrSelection | null>(null);
@@ -242,14 +275,22 @@ export function CheckInput({
   const [ocrPreviewOpen, setOcrPreviewOpen] = useState(false);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<CheckResult | null>(null);
-  const [checkedFromShot, setCheckedFromShot] = useState(false);
-  const [metaResponse, setMetaResponse] = useState<string | null>(null);
+  const [result, setResult] = useState<CheckResult | null>(initial?.result ?? null);
+  const [checkedFromShot, setCheckedFromShot] = useState(initial?.checkedFromShot ?? false);
+  const [metaResponse, setMetaResponse] = useState<string | null>(initial?.metaResponse ?? null);
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
+  // A check restored after Back is shown as it was: no entry motion and no
+  // scrolling, so the router's own scroll restoration stays exact.
+  const [restored] = useState(() => initial ?? null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const resultPanelRef = useRef<HTMLDivElement>(null);
+  const adviceRef = useRef<HTMLDivElement>(null);
+  const urgentRef = useRef<HTMLDivElement>(null);
+  const onSnapshotRef = useRef(onSnapshot);
   const [checkRevision] = useState(() => ({ value: 0 }));
   const [ocrLifecycle] = useState(() => createWebOcrLifecycle());
   const activeReadRef = useRef<{
@@ -284,6 +325,50 @@ export function CheckInput({
       }
     };
   }, [result, lang]);
+
+  useEffect(() => {
+    onSnapshotRef.current = onSnapshot;
+  });
+
+  useEffect(() => {
+    onSnapshotRef.current?.({ value, result, metaResponse, checkedFromShot });
+  }, [value, result, metaResponse, checkedFromShot]);
+
+  // Bring the verdict, its first step and (for risky results) the urgent-steps
+  // exit into view once, below the sticky header. While a check is running,
+  // only recover a spinner that the wider desktop layout moved above the screen.
+  useEffect(() => {
+    if (!loading && !result && !metaResponse && !error) return;
+    const showingRestored =
+      restored !== null &&
+      !loading &&
+      !error &&
+      result === restored.result &&
+      metaResponse === restored.metaResponse;
+    if (showingRestored) return;
+    const frame = window.requestAnimationFrame(() => {
+      const card = resultPanelRef.current;
+      const cardBox = card?.getBoundingClientRect();
+      // Nothing to align while the panel has no box (e.g. hidden mid-morph).
+      if (!card || !cardBox?.height) return;
+      const viewport = window.visualViewport;
+      const top = viewport?.offsetTop ?? 0;
+      const header = document.querySelector(".vp-header");
+      const visibleTop = Math.max(top, header?.getBoundingClientRect().bottom ?? 0);
+      const cardTop = cardBox.top;
+      if (loading && cardTop >= visibleTop) return;
+      const offset = resultScrollOffset(
+        cardTop,
+        (urgentRef.current ?? adviceRef.current ?? card).getBoundingClientRect().bottom,
+        visibleTop,
+        top + (viewport?.height ?? window.innerHeight),
+      );
+      if (!offset) return;
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollBy({ top: offset, behavior: reduceMotion ? "instant" : "smooth" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [loading, result, metaResponse, error, restored]);
 
   function stopSpeaking() {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -424,6 +509,7 @@ export function CheckInput({
     setResult(null);
     setMetaResponse(null);
     onResult?.(null);
+    onSubmitStart?.();
     const checkedImageSelection = ocrPreviewOpen ? imageSelection : null;
     try {
       const input = (
@@ -471,36 +557,19 @@ export function CheckInput({
   const charCount = value.trim().length;
 
   const copy = SIGNAL_COPY[lang];
-  const visualLevel = result?.level ?? "unknown";
-  const signalResultClass = {
-    safe: "signal-result-safe",
-    unknown: "signal-result-neutral",
-    suspicious: "signal-result-warn",
-    high_risk: "signal-result-danger",
-  }[visualLevel];
-  const levelLabel = result
-    ? {
-        safe: copy.safe,
-        unknown: copy.unknown,
-        suspicious: copy.suspicious,
-        high_risk: copy.highRisk,
-      }[result.level]
-    : "";
+  const verdictTitle: readonly string[] = result ? copy.verdict[result.level] : [];
+  const showUrgentAction =
+    result?.level === "high_risk" || result?.level === "suspicious" || result?.level === "unknown";
   const mappedReasons = result
     ? result.reasons.slice(0, 2).map((reason) => REASON_LABELS[reason][lang])
     : [];
-  const resultReasons = mappedReasons.length > 0 ? mappedReasons : [copy.noReasons];
-  const nextAction = result
-    ? (filterAdvice(result.level, result.reasons, lang, {
-        reportedBankSms: result.reportedBankSms,
-      })[0] ?? ADVICE[result.level][lang][0])
-    : "";
-  const displayScore = result ? displayRiskScore(result.score) : 0;
+  // "No clear signs" is already the whole safe verdict; do not repeat it.
+  const resultReasons =
+    mappedReasons.length > 0 || result?.level === "safe" ? mappedReasons : [copy.noReasons];
+  const nextAction = result ? resultSteps(result, lang)[0] : "";
+  const displayScore = result && result.level !== "unknown" ? displayRiskScore(result.score) : null;
   const scoreText =
-    result && result.level !== "unknown"
-      ? copy.scoreLabel.replace("{score}", String(displayScore))
-      : null;
-  const isUrgentResult = result?.level === "high_risk" || result?.level === "suspicious";
+    displayScore === null ? null : copy.scoreLabel.replace("{score}", String(displayScore));
   const hasContentToClear =
     value.length > 0 ||
     result !== null ||
@@ -525,7 +594,11 @@ export function CheckInput({
     clearImage();
     setValue("");
     setTouched(false);
+    onCleared?.();
+    // The Clear button disappears with the content; keep the visitor in the field.
+    window.requestAnimationFrame(() => textareaRef.current?.focus());
   };
+  const outcomeIdleNow = !(loading || ocrLoading || result || error || metaResponse);
   const toggleSpeak = () => {
     if (!result) return;
     const unavailableMsg = {
@@ -547,9 +620,10 @@ export function CheckInput({
     }
     setSpeechNotice(null);
     const parts = [
-      levelLabel,
+      ...verdictTitle,
       scoreText ?? "",
       ...resultReasons,
+      result.explanation ?? "",
       `${copy.next}: ${nextAction}`,
     ].filter(Boolean);
     const utter = new SpeechSynthesisUtterance(parts.join(". "));
@@ -569,252 +643,285 @@ export function CheckInput({
 
   return (
     <>
-      <div className="check-field">
-        <label>
-          <span className="sr-only">{copy.inputLabel}</span>
-          <textarea
-            value={value}
-            onChange={(event) => replaceValue(event.target.value)}
-            onBlur={() => setTouched(true)}
-            onKeyDown={(event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") void run();
-            }}
-            placeholder={copy.placeholder}
-            rows={5}
-            maxLength={MAX_INPUT_CHARS}
-            aria-invalid={!!validationMsg}
-          />
-        </label>
-        <div className="check-field-bar">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="hidden"
-            onChange={(event) => void onPickFile(event.target.files?.[0])}
-          />
-          <div className="check-field-bar-actions">
-            <button
-              className="upload-button"
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={ocrLoading}
-            >
-              <UploadSimple weight="bold" aria-hidden="true" />
-              {ocrLoading ? copy.reading : copy.attach}
-            </button>
-            {hasContentToClear && (
+      <div className="check-compose">
+        <div className="check-field">
+          <label>
+            <span className="sr-only">{copy.inputLabel}</span>
+            <textarea
+              ref={textareaRef}
+              value={value}
+              onChange={(event) => replaceValue(event.target.value)}
+              onBlur={() => setTouched(true)}
+              onKeyDown={(event) => {
+                if ((event.metaKey || event.ctrlKey) && event.key === "Enter") void run();
+              }}
+              placeholder={copy.placeholder}
+              rows={5}
+              maxLength={MAX_INPUT_CHARS}
+              aria-invalid={!!validationMsg}
+            />
+          </label>
+          <div className="check-field-bar">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={(event) => void onPickFile(event.target.files?.[0])}
+            />
+            <div className="check-field-bar-actions">
               <button
-                className="clear-button"
+                className="upload-button"
                 type="button"
-                onClick={clearAll}
+                onClick={() => fileInputRef.current?.click()}
+                disabled={ocrLoading}
+              >
+                <UploadSimple weight="bold" aria-hidden="true" />
+                {ocrLoading ? copy.reading : copy.attach}
+              </button>
+              {hasContentToClear && (
+                <button
+                  className="clear-button"
+                  type="button"
+                  onClick={clearAll}
+                  disabled={ocrLoading}
+                >
+                  <X weight="bold" aria-hidden="true" />
+                  {copy.clear}
+                </button>
+              )}
+            </div>
+            <span className="field-counter">
+              {charCount} / {MAX_INPUT_CHARS}
+            </span>
+          </div>
+        </div>
+
+        <div className="signal-examples" role="group" aria-label={copy.examplesLabel}>
+          <span aria-hidden="true">{copy.examplesLabel}:</span>
+          {copy.examples.map((example) => (
+            <button type="button" key={example.label} onClick={() => replaceValue(example.sample)}>
+              {example.label}
+            </button>
+          ))}
+        </div>
+
+        {imageDataUrl && !ocrPreviewOpen && (
+          <div className="signal-ocr-preview vp-ocr-card">
+            <div className="vp-ocr-top">
+              <img src={imageDataUrl} alt="" className="vp-ocr-thumb" />
+              <div className="vp-ocr-meta">
+                <span className="vp-ocr-step">{copy.ocrStep1}</span>
+                <strong className="vp-ocr-name">{imageName || copy.screenshot}</strong>
+                <span className="vp-ocr-status">{copy.ocrNotSent}</span>
+              </div>
+            </div>
+            <p className="vp-ocr-warning">{t("screenshot_warning", lang)}</p>
+            <div className="checker-actions vp-ocr-actions">
+              <button
+                type="button"
+                className="check-button vp-submit"
+                onClick={() => void requestOcrWithConsent()}
+                disabled={ocrLoading}
+              >
+                <span className="vp-pill-dot vp-pill-dot--arrow" aria-hidden="true">
+                  <SignalArrowRight weight="bold" />
+                </span>
+                {ocrLoading ? t("ocr_recognizing", lang) : t("ocr_consent_send", lang)}
+              </button>
+              <button
+                type="button"
+                className="upload-button vp-ocr-cancel"
+                onClick={clearImage}
                 disabled={ocrLoading}
               >
                 <X weight="bold" aria-hidden="true" />
-                {copy.clear}
+                {t("ocr_cancel", lang)}
               </button>
-            )}
-          </div>
-          <span className="field-counter">
-            {charCount} / {MAX_INPUT_CHARS}
-          </span>
-        </div>
-      </div>
-
-      <div className="signal-examples" role="group" aria-label={copy.examplesLabel}>
-        <span aria-hidden="true">{copy.examplesLabel}:</span>
-        {copy.examples.map((example) => (
-          <button type="button" key={example.label} onClick={() => replaceValue(example.sample)}>
-            {example.label}
-          </button>
-        ))}
-      </div>
-
-      {imageDataUrl && !ocrPreviewOpen && (
-        <div className="signal-ocr-preview vp-ocr-card">
-          <div className="vp-ocr-top">
-            <img src={imageDataUrl} alt="" className="vp-ocr-thumb" />
-            <div className="vp-ocr-meta">
-              <span className="vp-ocr-step">{copy.ocrStep1}</span>
-              <strong className="vp-ocr-name">{imageName || copy.screenshot}</strong>
-              <span className="vp-ocr-status">{copy.ocrNotSent}</span>
             </div>
           </div>
-          <p className="vp-ocr-warning">{t("screenshot_warning", lang)}</p>
-          <div className="checker-actions vp-ocr-actions">
-            <button
-              type="button"
-              className="check-button vp-submit"
-              onClick={() => void requestOcrWithConsent()}
-              disabled={ocrLoading}
-            >
-              <span className="vp-pill-dot vp-pill-dot--arrow" aria-hidden="true">
-                <SignalArrowRight weight="bold" />
-              </span>
-              {ocrLoading ? t("ocr_recognizing", lang) : t("ocr_consent_send", lang)}
-            </button>
-            <button
-              type="button"
-              className="upload-button vp-ocr-cancel"
-              onClick={clearImage}
-              disabled={ocrLoading}
-            >
-              <X weight="bold" aria-hidden="true" />
-              {t("ocr_cancel", lang)}
-            </button>
-          </div>
-        </div>
-      )}
+        )}
 
-      {ocrPreviewOpen && (
-        <div className="signal-ocr-preview vp-ocr-card vp-ocr-card--ready">
-          <div className="vp-ocr-top">
-            {imageDataUrl && <img src={imageDataUrl} alt="" className="vp-ocr-thumb" />}
-            <div className="vp-ocr-meta">
-              <span className="vp-ocr-step vp-ocr-step--ok">
-                <SignalCheckCircle weight="fill" aria-hidden="true" />
-                {copy.ocrStep2}
-              </span>
-              <strong className="vp-ocr-name">{imageName || copy.screenshot}</strong>
-            </div>
-            <button
-              type="button"
-              className="vp-ocr-remove"
-              onClick={removeImage}
-              disabled={loading}
-            >
-              <Trash weight="bold" aria-hidden="true" />
-              <span>{copy.removeShot}</span>
-            </button>
-          </div>
-          <textarea
-            className="vp-ocr-textarea"
-            value={ocrText}
-            onChange={(event) => editOcrText(event.target.value)}
-            rows={4}
-            aria-label={copy.ocrText}
-          />
-          <p className="vp-ocr-hint">{copy.ocrRecognized}</p>
-        </div>
-      )}
-
-      {!(imageDataUrl && !ocrPreviewOpen && !value.trim()) && (
-        <button
-          className="check-button vp-submit"
-          type="button"
-          onClick={() => void run()}
-          // Stays clickable when empty: run() explains what to paste instead
-          // of showing a greyed-out button that looks broken.
-          disabled={loading || ocrLoading}
-        >
-          <span className="vp-pill-dot vp-pill-dot--arrow" aria-hidden="true">
-            <SignalArrowRight weight="bold" />
-          </span>
-          {loading
-            ? copy.checking
-            : ocrPreviewOpen && !value.trim()
-              ? copy.ocrCheckBtn
-              : copy.check}
-        </button>
-      )}
-
-      <div
-        className={`result-panel ${
-          loading || ocrLoading
-            ? "result-loading"
-            : result
-              ? `result-result ${signalResultClass}`
-              : error
-                ? "result-error"
-                : "result-idle"
-        }`}
-        aria-live="polite"
-      >
-        {loading || ocrLoading ? (
-          <div className="loading-state">
-            <span className="loading-ring" />
-            <div>
-              <strong>{ocrLoading ? copy.loadingOcr : copy.loadingTitle}</strong>
-              <small>{copy.loadingSub}</small>
-            </div>
-          </div>
-        ) : result ? (
-          <>
-            {checkedFromShot && result.display && (
-              <p className="vp-checked-snippet">
-                <span>{copy.checkedFromScreenshot}</span>{" "}
-                <strong>
-                  «
-                  {result.display.length > 96
-                    ? `${result.display.slice(0, 95).trim()}…`
-                    : result.display}
-                  »
-                </strong>
-              </p>
-            )}
-            <div className="result-summary">
-              <span className="risk-icon" aria-hidden="true">
-                {visualLevel === "safe" ? (
-                  <SignalCheckCircle weight="fill" />
-                ) : (
-                  <WarningCircle weight="fill" />
-                )}
-              </span>
-              <div className="result-summary-main">
-                <span className="result-label">{copy.resultLabel}</span>
-                <strong>{levelLabel}</strong>
-                {scoreText && <span className="risk-score">{scoreText}</span>}
+        {ocrPreviewOpen && (
+          <div className="signal-ocr-preview vp-ocr-card vp-ocr-card--ready">
+            <div className="vp-ocr-top">
+              {imageDataUrl && <img src={imageDataUrl} alt="" className="vp-ocr-thumb" />}
+              <div className="vp-ocr-meta">
+                <span className="vp-ocr-step vp-ocr-step--ok">
+                  <SignalCheckCircle weight="fill" aria-hidden="true" />
+                  {copy.ocrStep2}
+                </span>
+                <strong className="vp-ocr-name">{imageName || copy.screenshot}</strong>
               </div>
-            </div>
-            <div className="reason-list">
-              {resultReasons.map((reason) => (
-                <span key={reason}>{reason}</span>
-              ))}
-            </div>
-            <div className="safe-action">
-              <SignalCheckCircle weight="fill" aria-hidden="true" />
-              <div>
-                <small>{copy.next}</small>
-                <strong>{nextAction}</strong>
-              </div>
-            </div>
-            <div className="vp-result-actions">
               <button
                 type="button"
-                className="vp-result-speak"
-                onClick={toggleSpeak}
-                aria-pressed={speaking}
+                className="vp-ocr-remove"
+                onClick={removeImage}
+                disabled={loading}
               >
-                <span className="vp-result-speak-icon" aria-hidden="true">
-                  {speaking ? <Stop weight="fill" /> : <SpeakerHigh weight="bold" />}
-                </span>
-                <span>{speaking ? copy.stopReading : copy.readAloud}</span>
+                <Trash weight="bold" aria-hidden="true" />
+                <span>{copy.removeShot}</span>
               </button>
-              {isUrgentResult && (
-                <Link to="/emergency" className="vp-result-emergency">
-                  <WarningCircle weight="fill" aria-hidden="true" />
-                  <span>{copy.urgentAction}</span>
-                  <SignalArrowRight weight="bold" aria-hidden="true" />
-                </Link>
-              )}
             </div>
-            {speechNotice && (
-              <p className="vp-report-speak-note" role="status" aria-live="polite">
-                {speechNotice}
-              </p>
-            )}
-          </>
-        ) : error ? (
-          <div className="idle-state signal-error-state">
-            <WarningCircle weight="fill" />
-            {error}
+            <textarea
+              className="vp-ocr-textarea"
+              value={ocrText}
+              onChange={(event) => editOcrText(event.target.value)}
+              rows={4}
+              aria-label={copy.ocrText}
+            />
+            <p className="vp-ocr-hint">{copy.ocrRecognized}</p>
           </div>
-        ) : metaResponse ? (
-          <div className="idle-state">
-            <SignalSparkle />
-            {metaResponse}
+        )}
+
+        {!(imageDataUrl && !ocrPreviewOpen && !value.trim()) && (
+          <button
+            className="check-button vp-submit"
+            type="button"
+            onClick={() => void run()}
+            // Stays clickable when empty: run() explains what to paste instead
+            // of showing a greyed-out button that looks broken.
+            disabled={loading || ocrLoading}
+          >
+            <span className="vp-pill-dot vp-pill-dot--arrow" aria-hidden="true">
+              <SignalArrowRight weight="bold" />
+            </span>
+            {loading
+              ? copy.checking
+              : ocrPreviewOpen && !value.trim()
+                ? copy.ocrCheckBtn
+                : copy.check}
+          </button>
+        )}
+      </div>
+
+      <div className="check-outcome">
+        <div
+          ref={resultPanelRef}
+          className={`result-panel ${
+            loading || ocrLoading
+              ? "result-loading"
+              : result
+                ? `result-result${result === restored?.result ? " result-instant" : ""}`
+                : error
+                  ? "result-error"
+                  : "result-idle"
+          }`}
+          aria-live="polite"
+        >
+          {loading || ocrLoading ? (
+            <>
+              <div className="vp-verdict vp-verdict--loading">
+                <div className="vp-verdict-top">
+                  <span className="vp-verdict-label">
+                    {ocrLoading ? copy.screenshot : copy.resultLabel}
+                  </span>
+                </div>
+                <p className="vp-verdict-title">
+                  {ocrLoading ? copy.loadingOcr : copy.loadingTitle}
+                </p>
+                <span className="vp-ruler" aria-hidden="true" />
+              </div>
+              {/* Holds the findings' place in the wide layout while they load. */}
+              <div className="vp-outcome-wait">
+                <p>{copy.loadingSub}</p>
+                <span aria-hidden="true" />
+                <span aria-hidden="true" />
+                <span aria-hidden="true" />
+              </div>
+            </>
+          ) : result ? (
+            <>
+              <div className={`vp-verdict vp-verdict--${result.level}`}>
+                <div className="vp-verdict-top">
+                  <span className="vp-verdict-label">{copy.resultLabel}</span>
+                  {scoreText && <span className="vp-verdict-score">{scoreText}</span>}
+                </div>
+                <h3 className="vp-verdict-title">
+                  {verdictTitle.map((line) => (
+                    <span key={line}>{line}. </span>
+                  ))}
+                </h3>
+                {displayScore !== null && (
+                  <span
+                    className="vp-ruler"
+                    style={{ "--vp-score": `${displayScore}%` } as CSSProperties}
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+              {checkedFromShot && result.display && (
+                <p className="vp-checked-snippet">
+                  <span>{copy.checkedFromScreenshot}</span>{" "}
+                  <strong>
+                    «
+                    {result.display.length > 96
+                      ? `${result.display.slice(0, 95).trim()}…`
+                      : result.display}
+                    »
+                  </strong>
+                </p>
+              )}
+              {resultReasons.length > 0 && (
+                <div className="vp-findings">
+                  <h4 className="vp-outcome-label">{t("why_title", lang)}</h4>
+                  <ol>
+                    {resultReasons.map((reason, index) => (
+                      <li key={reason}>
+                        <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                        {reason}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+              <div className="vp-next" ref={adviceRef}>
+                <h4 className="vp-outcome-label">
+                  <Check weight="bold" aria-hidden="true" />
+                  {copy.next}
+                </h4>
+                <p>{nextAction}</p>
+              </div>
+              {showUrgentAction && (
+                <div className="vp-result-urgent" ref={urgentRef}>
+                  <Pill to="/emergency" tone="outline">
+                    {copy.urgentAction}
+                  </Pill>
+                </div>
+              )}
+            </>
+          ) : error ? (
+            <div className="idle-state signal-error-state">
+              <WarningCircle weight="fill" />
+              {error}
+            </div>
+          ) : metaResponse ? (
+            <div className="idle-state">
+              <SignalSparkle />
+              {metaResponse}
+            </div>
+          ) : null}
+        </div>
+        {result && !loading && (
+          <div className={`vp-result-tools${result === restored?.result ? " result-instant" : ""}`}>
+            <button type="button" onClick={toggleSpeak} aria-pressed={speaking}>
+              {speaking ? (
+                <Stop weight="fill" aria-hidden="true" />
+              ) : (
+                <SpeakerHigh weight="bold" aria-hidden="true" />
+              )}
+              {speaking ? copy.stopReading : copy.readAloud}
+            </button>
+            {resultTool}
           </div>
-        ) : null}
+        )}
+        {speechNotice && (
+          <p className="vp-report-speak-note" role="status" aria-live="polite">
+            {speechNotice}
+          </p>
+        )}
+        {outcomeIdleNow && outcomeIdle}
+        {children}
       </div>
     </>
   );

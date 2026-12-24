@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MagnifyingGlass } from "@phosphor-icons/react";
-import { HeroChecker, HeroChips, KindsBand, UrgentPlaque } from "@/components/home/blocks";
+import { HeroChips, HeroGrid, KindsBand, UrgentPlaque } from "@/components/home/blocks";
 import { Rich } from "@/components/viper/kit";
 import { useLang } from "@/lib/lang-context";
 
@@ -34,7 +34,7 @@ function CheckPage() {
     <div className="vp-home vp-page vp-page--check">
       <section className="vp-hero">
         <span className="vp-shape vp-shape--hero-right" aria-hidden="true" />
-        <div className="vp-shell vp-hero-grid">
+        <HeroGrid>
           <div className="vp-hero-copy">
             <div className="vp-eyebrow">
               <span aria-hidden="true">
@@ -52,8 +52,7 @@ function CheckPage() {
             <HeroChips />
             <UrgentPlaque target="/emergency" />
           </div>
-          <HeroChecker />
-        </div>
+        </HeroGrid>
         <KindsBand />
       </section>
     </div>

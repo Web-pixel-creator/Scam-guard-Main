@@ -1,8 +1,9 @@
-import { useId, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowRight,
+  CaretDown,
   ChatText,
   Check,
   Image as ImageIcon,
@@ -11,8 +12,10 @@ import {
   Phone,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { CheckInput } from "@/components/CheckInput";
+import { CheckInput, type CheckInputSnapshot } from "@/components/CheckInput";
 import { RiskResultCard, type CheckResult } from "@/components/RiskResultCard";
+import { recallCheck, rememberCheck, type CheckMemory } from "@/lib/check-memory";
+import { morphHeroLayout } from "@/lib/hero-morph";
 import { useLang } from "@/lib/lang-context";
 import { getPublicEmergencyContacts } from "@/lib/risk/public-emergency-contacts";
 import { HOME_COPY } from "./home-copy";
@@ -26,29 +29,112 @@ import { HOME_COPY } from "./home-copy";
 // Icons follow the order of `kinds.items` in the copy.
 const KIND_ICONS = [Phone, LinkIcon, ChatText, ImageIcon] as const;
 
-/** The framed checker card: live CheckInput, short result and full breakdown. */
-export function HeroChecker() {
+/**
+ * Hero row shared by `/` and `/check`: the page copy (children) and the
+ * checker. Once a check is sent on a wide screen the copy steps aside and the
+ * checker spans the row, with the text and the verdict side by side. Back from
+ * a page opened from the verdict brings the same check back (tab memory only).
+ */
+export function HeroGrid({ children }: { children: ReactNode }) {
   const { lang } = useLang();
-  const copy = HOME_COPY[lang].hero;
-  const [result, setResult] = useState<CheckResult | null>(null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const getLabelId = useId();
+  const page = useLocation({ select: (location) => location.pathname });
+  const [restored] = useState(() => recallCheck(page, lang));
+  const [expanded, setExpanded] = useState(Boolean(restored?.result || restored?.metaResponse));
+  // Sending a check widens the checker; "Clear" brings the first layout back.
+  // On wide screens both directions morph instead of snapping.
+  const changeExpanded = (next: boolean) => {
+    if (next !== expanded) morphHeroLayout(() => setExpanded(next));
+  };
 
   return (
-    <div className="vp-checker" id="checker">
+    <div className={`vp-shell vp-hero-grid${expanded ? " is-result" : ""}`}>
+      {children}
+      <HeroChecker
+        page={page}
+        restored={restored}
+        expanded={expanded}
+        onExpandedChange={changeExpanded}
+      />
+    </div>
+  );
+}
+
+/** "What you get": under the form at first, in the result column once widened. */
+function CheckerPromise() {
+  const { lang } = useLang();
+  const copy = HOME_COPY[lang].hero;
+  const labelId = useId();
+  return (
+    <>
+      <p className="vp-get-label" id={labelId}>
+        {copy.getLabel}
+      </p>
+      <ul className="vp-get" aria-labelledby={labelId}>
+        {copy.get.map(([title, detail]) => (
+          <li key={title}>
+            <strong>{title}</strong>
+            <small>{detail}</small>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** The framed checker card: live CheckInput, short result and full breakdown. */
+function HeroChecker({
+  page,
+  restored,
+  expanded,
+  onExpandedChange,
+}: {
+  page: string;
+  restored: CheckMemory | null;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+}) {
+  const { lang } = useLang();
+  const copy = HOME_COPY[lang].hero;
+  const [result, setResult] = useState<CheckResult | null>(restored?.result ?? null);
+  const [detailsOpen, setDetailsOpen] = useState(restored?.detailsOpen ?? false);
+  const snapshotRef = useRef<CheckInputSnapshot | null>(null);
+
+  const remember = (snapshot: CheckInputSnapshot, open: boolean) => {
+    snapshotRef.current = snapshot;
+    rememberCheck(page, lang, { ...snapshot, detailsOpen: open });
+  };
+
+  // Keep the memory in step with the breakdown toggle and a language switch.
+  useEffect(() => {
+    if (snapshotRef.current) {
+      rememberCheck(page, lang, { ...snapshotRef.current, detailsOpen });
+    }
+  }, [page, lang, detailsOpen]);
+
+  return (
+    <div className={`vp-checker${expanded ? " is-expanded" : ""}`} id="checker">
       <div className="vp-checker-head">
         <span className="vp-checker-label">{copy.checkerLabel}</span>
       </div>
       <div className="vp-checker-body">
         <h2>{copy.checkerTitle}</h2>
         <CheckInput
+          initial={restored}
           onResult={(next) => {
             setResult(next);
             setDetailsOpen(false);
           }}
-        />
-        {result && (
-          <>
+          onSubmitStart={() => onExpandedChange(true)}
+          onCleared={() => onExpandedChange(false)}
+          onSnapshot={(snapshot) => remember(snapshot, detailsOpen)}
+          outcomeIdle={
+            expanded ? (
+              <div className="vp-outcome-idle">
+                <CheckerPromise />
+              </div>
+            ) : null
+          }
+          resultTool={
             <button
               type="button"
               className="vp-details-toggle"
@@ -57,31 +143,19 @@ export function HeroChecker() {
               onClick={() => setDetailsOpen((open) => !open)}
             >
               {detailsOpen ? copy.hideDetails : copy.details}
+              <CaretDown weight="bold" aria-hidden="true" />
             </button>
-            {detailsOpen && (
-              <div className="vp-details" id="check-details">
-                <RiskResultCard result={result} />
-              </div>
-            )}
-          </>
-        )}
+          }
+        >
+          {result && detailsOpen && (
+            <div className="vp-details" id="check-details">
+              <RiskResultCard result={result} />
+            </div>
+          )}
+        </CheckInput>
       </div>
       <div className="vp-checker-foot">
-        {!result && (
-          <>
-            <p className="vp-get-label" id={getLabelId}>
-              {copy.getLabel}
-            </p>
-            <ul className="vp-get" aria-labelledby={getLabelId}>
-              {copy.get.map(([title, detail]) => (
-                <li key={title}>
-                  <strong>{title}</strong>
-                  <small>{detail}</small>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+        {!result && !expanded && <CheckerPromise />}
         <p className="vp-checker-privacy">
           <Lock aria-hidden="true" />
           {copy.privacy}
